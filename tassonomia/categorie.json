@@ -1,0 +1,236 @@
+{
+  "versione": 1,
+  "note": "Tassonomia di sistema a 3 livelli: macro-categoria > categoria > sottocategoria. natura: fissa | variabile_ricorrente | variabile. necessita: essenziale | importante | discrezionale. conta_come_spesa=false per i movimenti che spostano denaro tra conti propri. rif730 indica il tipo di spesa da raccogliere per la dichiarazione (verificare sempre i requisiti).",
+  "spese": [
+    {
+      "key": "casa", "nome": "Casa", "icona": "home", "colore": "#4C6EF5",
+      "categorie": [
+        { "key": "abitazione", "nome": "Abitazione", "natura": "fissa", "necessita": "essenziale",
+          "sotto": ["Affitto", {"nome": "Rata mutuo", "rif730": "Interessi passivi mutuo prima casa"}, "Spese condominiali", "Deposito cauzionale", "Spese agenzia"] },
+        { "key": "utenze", "nome": "Utenze", "natura": "variabile_ricorrente", "necessita": "essenziale",
+          "sotto": ["Energia elettrica", "Gas", "Acqua", "Rifiuti (TARI)", "Teleriscaldamento"] },
+        { "key": "telecomunicazioni", "nome": "Telecomunicazioni", "natura": "fissa", "necessita": "importante",
+          "sotto": ["Internet casa", "Telefono fisso", "Telefonia mobile"] },
+        { "key": "manutenzione", "nome": "Manutenzione", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Riparazioni", "Idraulico/Elettricista", "Caldaia (revisione)", "Pulizie", "Giardino", "Ristrutturazione"] },
+        { "key": "arredamento", "nome": "Arredamento", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Mobili", "Elettrodomestici", "Biancheria", "Decorazioni", "Utensili cucina"] },
+        { "key": "prodotti_casa", "nome": "Prodotti casa", "natura": "variabile", "necessita": "essenziale",
+          "sotto": ["Detersivi", "Prodotti per la pulizia", "Piccoli acquisti"] },
+        { "key": "assicurazione_casa", "nome": "Assicurazione casa", "natura": "fissa", "necessita": "importante",
+          "sotto": ["Incendio/Scoppio", "Multirischi abitazione"] }
+      ]
+    },
+    {
+      "key": "alimentari", "nome": "Alimentari", "icona": "shopping_cart", "colore": "#40C057",
+      "categorie": [
+        { "key": "spesa", "nome": "Spesa", "natura": "variabile", "necessita": "essenziale",
+          "sotto": ["Supermercato", "Discount", "Mercato", "Macelleria", "Panetteria", "Pescheria", "Frutta e verdura", "Spesa online"] },
+        { "key": "bevande", "nome": "Bevande", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Acqua", "Vino e alcolici"] }
+      ]
+    },
+    {
+      "key": "ristorazione", "nome": "Ristorazione", "icona": "restaurant", "colore": "#FD7E14",
+      "categorie": [
+        { "key": "pasti_fuori", "nome": "Pasti fuori", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Ristorante", "Pizzeria", "Fast food", "Bar e colazioni", "Pausa pranzo", "Aperitivi", "Consegna a domicilio"] }
+      ]
+    },
+    {
+      "key": "trasporti", "nome": "Trasporti", "icona": "directions_car", "colore": "#15AABF",
+      "categorie": [
+        { "key": "auto", "nome": "Auto", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Carburante", "Ricarica elettrica", {"nome": "Rata auto/Leasing", "natura": "fissa"}, {"nome": "Noleggio lungo termine", "natura": "fissa"}] },
+        { "key": "auto_fisse", "nome": "Auto - spese fisse", "natura": "fissa", "necessita": "essenziale",
+          "sotto": ["Bollo auto", "Assicurazione RC auto", {"nome": "Furto/Incendio/Kasko", "necessita": "importante"}, "Revisione", {"nome": "Tagliando", "natura": "variabile_ricorrente"}, {"nome": "Pneumatici", "natura": "variabile"}] },
+        { "key": "auto_uso", "nome": "Auto - uso", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Parcheggio", "Pedaggi autostradali", {"nome": "Telepass", "natura": "fissa"}, {"nome": "Lavaggio", "necessita": "discrezionale"}, {"nome": "Multe", "necessita": "discrezionale"}, "ZTL"] },
+        { "key": "moto_bici", "nome": "Moto/Bici", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Carburante moto", {"nome": "Assicurazione moto", "natura": "fissa"}, {"nome": "Bollo moto", "natura": "fissa"}, "Manutenzione bici"] },
+        { "key": "mezzi_pubblici", "nome": "Mezzi pubblici", "natura": "variabile", "necessita": "essenziale",
+          "sotto": [{"nome": "Abbonamento bus/metro", "natura": "fissa", "rif730": "Abbonamento trasporto pubblico"}, "Biglietti", "Treno", "Sharing (auto, bici, monopattino)", {"nome": "Taxi/NCC", "necessita": "discrezionale"}] }
+      ]
+    },
+    {
+      "key": "salute", "nome": "Salute", "icona": "medical_services", "colore": "#E03131",
+      "categorie": [
+        { "key": "spese_mediche", "nome": "Spese mediche", "natura": "variabile", "necessita": "essenziale", "rif730": "Spese sanitarie",
+          "sotto": ["Visite specialistiche", "Ticket SSN", "Analisi", "Dentista", "Oculista", "Fisioterapia", "Psicologo"] },
+        { "key": "farmacia", "nome": "Farmacia", "natura": "variabile", "necessita": "essenziale",
+          "sotto": [{"nome": "Farmaci", "rif730": "Spese sanitarie"}, "Parafarmaci", {"nome": "Occhiali e lenti", "rif730": "Spese sanitarie"}] },
+        { "key": "assicurazione_sanitaria", "nome": "Assicurazione sanitaria", "natura": "fissa", "necessita": "importante",
+          "sotto": ["Polizza sanitaria", "Fondo sanitario integrativo"] }
+      ]
+    },
+    {
+      "key": "cura_persona", "nome": "Cura persona", "icona": "spa", "colore": "#E64980",
+      "categorie": [
+        { "key": "benessere", "nome": "Benessere", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Parrucchiere/Barbiere", {"nome": "Estetista", "necessita": "discrezionale"}, {"nome": "Cosmetici", "necessita": "discrezionale"}, "Igiene personale"] },
+        { "key": "sport", "nome": "Sport", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": [{"nome": "Palestra", "natura": "fissa"}, "Piscina", "Corsi sportivi", "Attrezzatura", "Abbigliamento sportivo"] }
+      ]
+    },
+    {
+      "key": "abbigliamento", "nome": "Abbigliamento", "icona": "checkroom", "colore": "#AE3EC9",
+      "categorie": [
+        { "key": "vestiario", "nome": "Vestiario", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Abiti", "Scarpe", {"nome": "Accessori", "necessita": "discrezionale"}, "Intimo", "Lavanderia/Sartoria"] }
+      ]
+    },
+    {
+      "key": "famiglia", "nome": "Famiglia e figli", "icona": "family_restroom", "colore": "#F59F00",
+      "categorie": [
+        { "key": "figli", "nome": "Figli", "natura": "variabile", "necessita": "essenziale",
+          "sotto": [{"nome": "Asilo/Nido", "natura": "fissa", "rif730": "Asili nido"}, {"nome": "Retta scolastica", "natura": "fissa", "rif730": "Spese di istruzione"}, {"nome": "Mensa", "rif730": "Spese di istruzione"}, "Libri scolastici", "Materiale scolastico", "Baby-sitter", {"nome": "Attivita extrascolastiche", "necessita": "importante", "rif730": "Attivita sportive ragazzi"}, {"nome": "Paghetta", "necessita": "discrezionale"}, {"nome": "Giocattoli", "necessita": "discrezionale"}, "Pannolini e prima infanzia"] },
+        { "key": "familiari", "nome": "Familiari", "natura": "variabile_ricorrente", "necessita": "importante",
+          "sotto": ["Aiuto a genitori", {"nome": "Assegno di mantenimento", "natura": "fissa", "necessita": "essenziale"}, "Badante"] }
+      ]
+    },
+    {
+      "key": "animali", "nome": "Animali", "icona": "pets", "colore": "#A0522D",
+      "categorie": [
+        { "key": "animali_domestici", "nome": "Animali domestici", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Cibo", {"nome": "Veterinario", "rif730": "Spese veterinarie"}, {"nome": "Toelettatura", "necessita": "discrezionale"}, "Accessori", {"nome": "Assicurazione animali", "natura": "fissa"}] }
+      ]
+    },
+    {
+      "key": "istruzione", "nome": "Istruzione", "icona": "school", "colore": "#1971C2",
+      "categorie": [
+        { "key": "formazione", "nome": "Formazione", "natura": "variabile", "necessita": "importante",
+          "sotto": [{"nome": "Universita (tasse)", "rif730": "Spese universitarie"}, "Corsi", "Libri", "Certificazioni", "Lingue"] }
+      ]
+    },
+    {
+      "key": "tempo_libero", "nome": "Tempo libero", "icona": "theater_comedy", "colore": "#7048E8",
+      "categorie": [
+        { "key": "svago", "nome": "Svago", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Cinema", "Teatro", "Concerti", "Musei", "Eventi sportivi", "Hobby", "Giochi e videogiochi"] },
+        { "key": "viaggi", "nome": "Viaggi", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Voli", "Treni viaggio", "Hotel/B&B", "Affitti brevi", "Pacchetti", "Noleggio auto", "Assicurazione viaggio", "Spese in loco"] }
+      ]
+    },
+    {
+      "key": "abbonamenti", "nome": "Abbonamenti digitali", "icona": "subscriptions", "colore": "#F03E3E",
+      "categorie": [
+        { "key": "streaming", "nome": "Streaming e media", "natura": "fissa", "necessita": "discrezionale",
+          "sotto": ["Video streaming", "Musica", "Giornali e riviste", "Audiolibri", "Gaming online"] },
+        { "key": "software", "nome": "Software e cloud", "natura": "fissa", "necessita": "importante",
+          "sotto": ["Archiviazione cloud", "Software", "App", "Servizi IA", "Domini e hosting", "VPN"] },
+        { "key": "altri_abbonamenti", "nome": "Altri abbonamenti", "natura": "fissa", "necessita": "discrezionale",
+          "sotto": ["Abbonamenti spedizioni", "Box e club", "Associazioni"] }
+      ]
+    },
+    {
+      "key": "tecnologia", "nome": "Tecnologia", "icona": "devices", "colore": "#495057",
+      "categorie": [
+        { "key": "dispositivi", "nome": "Dispositivi", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Smartphone", "Computer", "Tablet", "Accessori", {"nome": "Riparazioni", "necessita": "importante"}] }
+      ]
+    },
+    {
+      "key": "tasse", "nome": "Tasse e Stato", "icona": "account_balance", "colore": "#343A40",
+      "categorie": [
+        { "key": "imposte", "nome": "Imposte", "natura": "variabile_ricorrente", "necessita": "essenziale",
+          "sotto": ["IRPEF/Saldo e acconti", "IMU", "Addizionali", "F24", "Imposta di bollo conti/titoli"] },
+        { "key": "canoni_tributi", "nome": "Canoni e tributi", "natura": "variabile_ricorrente", "necessita": "essenziale",
+          "sotto": [{"nome": "Canone RAI", "natura": "fissa"}, "Passaporto/Documenti", "Marche da bollo", "Diritti e certificati"] },
+        { "key": "professionisti", "nome": "Professionisti", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Commercialista", "CAF/730", "Notaio", "Avvocato"] }
+      ]
+    },
+    {
+      "key": "finanza", "nome": "Finanza e banca", "icona": "credit_card", "colore": "#0CA678",
+      "categorie": [
+        { "key": "costi_bancari", "nome": "Costi bancari", "natura": "variabile_ricorrente", "necessita": "essenziale",
+          "sotto": [{"nome": "Canone conto", "natura": "fissa"}, "Commissioni bonifico", "Commissioni prelievo", "Commissioni cambio valuta", {"nome": "Canone carta", "natura": "fissa"}, "Interessi passivi"] },
+        { "key": "debiti", "nome": "Debiti", "natura": "fissa", "necessita": "essenziale",
+          "sotto": ["Rata prestito personale", "Finanziamento a rate", "Carta revolving", {"nome": "Restituzione a privati", "natura": "variabile"}] },
+        { "key": "assicurazioni_vita", "nome": "Assicurazioni vita", "natura": "fissa", "necessita": "importante", "rif730": "Premi assicurativi",
+          "sotto": ["Vita/TCM", "Infortuni"] }
+      ]
+    },
+    {
+      "key": "regali", "nome": "Regali e donazioni", "icona": "redeem", "colore": "#D6336C",
+      "categorie": [
+        { "key": "regali_fatti", "nome": "Regali", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Compleanni", "Natale", "Matrimoni/Cerimonie", "Ricorrenze"] },
+        { "key": "donazioni", "nome": "Donazioni", "natura": "variabile", "necessita": "discrezionale", "rif730": "Erogazioni liberali",
+          "sotto": ["Beneficenza", "Raccolte fondi"] }
+      ]
+    },
+    {
+      "key": "lavoro", "nome": "Lavoro", "icona": "work", "colore": "#5C7CFA",
+      "categorie": [
+        { "key": "spese_professionali", "nome": "Spese professionali", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Materiale ufficio", {"nome": "Contributi INPS (Partita IVA)", "natura": "variabile_ricorrente", "necessita": "essenziale"}, "Spese trasferta", "Abbigliamento lavoro"] }
+      ]
+    },
+    {
+      "key": "shopping", "nome": "Shopping vario", "icona": "shopping_bag", "colore": "#BE4BDB",
+      "categorie": [
+        { "key": "acquisti", "nome": "Acquisti", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Marketplace online", "Libri", "Casa e hobby", "Altro"] }
+      ]
+    },
+    {
+      "key": "risparmio", "nome": "Risparmio e investimenti", "icona": "savings", "colore": "#2F9E44", "conta_come_spesa": false,
+      "categorie": [
+        { "key": "accantonamenti", "nome": "Accantonamenti", "natura": "variabile", "necessita": "importante",
+          "sotto": ["Versamento obiettivo", "Salvadanaio Revolut", "Conto deposito", {"nome": "Fondo pensione", "rif730": "Previdenza complementare"}, "PAC", "Acquisto titoli/ETF", "Crypto"] }
+      ]
+    },
+    {
+      "key": "altro", "nome": "Altro", "icona": "more_horiz", "colore": "#868E96",
+      "categorie": [
+        { "key": "varie", "nome": "Varie", "natura": "variabile", "necessita": "discrezionale",
+          "sotto": ["Contanti prelevati non tracciati", "Da categorizzare", {"nome": "Rettifica saldo", "conta_come_spesa": false}] }
+      ]
+    }
+  ],
+  "entrate": [
+    {
+      "key": "lavoro_dipendente", "nome": "Lavoro", "icona": "payments", "colore": "#2B8A3E",
+      "categorie": [
+        { "key": "retribuzione", "nome": "Retribuzione", "natura": "fissa",
+          "sotto": ["Stipendio", "Tredicesima", "Quattordicesima", {"nome": "Straordinari", "natura": "variabile"}, {"nome": "Premi e bonus", "natura": "variabile"}, "Buoni pasto", {"nome": "Rimborsi spese aziendali", "natura": "variabile"}, {"nome": "TFR", "natura": "variabile"}] }
+      ]
+    },
+    {
+      "key": "lavoro_autonomo", "nome": "Lavoro autonomo", "icona": "work_outline", "colore": "#37B24D",
+      "categorie": [
+        { "key": "compensi", "nome": "Compensi", "natura": "variabile",
+          "sotto": ["Fatture incassate", "Consulenze", "Diritti d'autore"] }
+      ]
+    },
+    {
+      "key": "patrimonio", "nome": "Patrimonio", "icona": "trending_up", "colore": "#0B7285",
+      "categorie": [
+        { "key": "rendite", "nome": "Rendite", "natura": "variabile",
+          "sotto": [{"nome": "Affitti incassati", "natura": "fissa"}, "Interessi", "Interessi salvadanaio Revolut", "Dividendi", "Cedole", "Plusvalenze", "Vendita beni"] }
+      ]
+    },
+    {
+      "key": "stato_welfare", "nome": "Stato e welfare", "icona": "account_balance", "colore": "#1864AB",
+      "categorie": [
+        { "key": "prestazioni", "nome": "Prestazioni", "natura": "variabile_ricorrente",
+          "sotto": ["Assegno unico", {"nome": "Rimborso 730", "natura": "variabile"}, {"nome": "Bonus statali", "natura": "variabile"}, "Pensione", "Indennita (NASpI, malattia)"] }
+      ]
+    },
+    {
+      "key": "famiglia_entrate", "nome": "Famiglia", "icona": "volunteer_activism", "colore": "#F08C00",
+      "categorie": [
+        { "key": "trasferimenti_familiari", "nome": "Trasferimenti familiari", "natura": "variabile",
+          "sotto": ["Regali ricevuti", {"nome": "Versamento sul conto cointestato", "natura": "variabile_ricorrente"}, "Paghetta", {"nome": "Mantenimento ricevuto", "natura": "fissa"}] }
+      ]
+    },
+    {
+      "key": "altre_entrate", "nome": "Altro", "icona": "add_circle", "colore": "#868E96",
+      "categorie": [
+        { "key": "varie_entrate", "nome": "Varie", "natura": "variabile",
+          "sotto": ["Rimborsi da privati", "Cashback e premi", "Vincite", "Vendite usato", "Varie"] }
+      ]
+    }
+  ]
+}

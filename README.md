@@ -1,0 +1,43 @@
+# Gestione Fondi
+
+App per PC e telefono per gestire il conto cointestato Revolut (e, se servono, i conti personali),
+con categorie dettagliate, spese ricorrenti, obiettivi di risparmio, grafici in tempo reale ed export Excel.
+
+Specifica completa: documento "App Gestione Fondi — Documentazione di sviluppo".
+
+## Struttura
+
+| Cartella | Contenuto |
+| --- | --- |
+| `supabase/migrations/` | Schema PostgreSQL, permessi per spazio (RLS), viste per saldi e grafici, pubblicazione PowerSync |
+| `supabase/seed/categorie.sql` | Tassonomia di sistema (generata, non modificare a mano) |
+| `supabase/tests/` | Stub di Supabase e scenari di test (coppia, ospite, estraneo) |
+| `tassonomia/categorie.json` | Sorgente della tassonomia: 26 macro-categorie, 49 categorie, 235 sottocategorie |
+| `pacchetti/fondi_core/` | Logica Dart condivisa: importi in centesimi, lettore CSV, import estratto conto Revolut |
+| `strumenti/` | Generatore del seed e script di test del database |
+
+## Comandi
+
+```bash
+# rigenera il seed dopo aver modificato tassonomia/categorie.json
+python3 strumenti/genera_seed_categorie.py
+
+# test del database (serve PostgreSQL 15+ installato localmente)
+bash strumenti/test_db.sh
+
+# test della logica Dart
+cd pacchetti/fondi_core && dart pub get && dart test
+```
+
+## Regole del progetto
+
+- Importi sempre in centesimi interi (`bigint` / `int`), mai `double`.
+- Ogni record appartiene a uno spazio; i permessi sono applicati dal database (RLS).
+- Nessun vincolo tra più righe nel database: PowerSync carica una riga alla volta.
+  La coerenza degli split è controllata dall'app e dalla vista `v_controllo_split`.
+- Il saldo di un conto non si salva mai: si calcola dai movimenti (`v_saldi_conti`).
+
+## Da verificare
+
+- Il formato dell'estratto conto Revolut va confermato su un file reale
+  (nomi delle colonne, significato della colonna Fee, prodotto usato per i salvadanai e per il conto cointestato).

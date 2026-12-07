@@ -1,0 +1,17 @@
+Tipo,Prodotto,Data di inizio,Data di completamento,Descrizione,Importo,Costo,Valuta,State,Saldo
+Pagamento,Attuale,2026-11-01 09:00:00,2026-11-01 09:00:00,Prelievo da Pocket,10.00,0.00,EUR,COMPLETATO,10.00
+Ricarica,Attuale,2026-11-03 20:53:06,2026-11-03 20:53:07,Pagamento da AZIENDA ESEMPIO SPA,1800.00,0.00,EUR,COMPLETATO,1810.00
+Addebita,Attuale,2026-11-03 21:09:37,2026-11-03 21:09:37,Canone piano Metal,0.00,9.99,EUR,COMPLETATO,1800.01
+Pagamento,Attuale,2026-11-03 21:12:33,2026-11-03 21:12:34,Pagamento a favore di MARIO ROSSI & ANNA BIANCHI,-1500.00,0.00,EUR,COMPLETATO,300.01
+Pagamento,Attuale,2026-11-04 10:54:12,2026-11-04 10:54:12,Pagamento da parte di MARIO ROSSI & ANNA BIANCHI,4.20,0.00,EUR,COMPLETATO,304.21
+Pagamento con carta,Attuale,2026-11-04 10:54:23,2026-11-05 10:45:10,Bar Centrale,-4.20,0.00,EUR,COMPLETATO,300.01
+Pagamento,Attuale,2026-11-06 15:48:22,2026-11-06 15:48:23,Pagamento a favore di ANNA BIANCHI,-20.00,0.00,EUR,COMPLETATO,280.01
+Pagamento,Attuale,2026-11-07 10:11:07,2026-11-07 10:11:09,To Luigi Verdi,-35.00,0.00,EUR,COMPLETATO,245.01
+Pagamento con carta,Attuale,2026-11-12 17:31:54,2026-11-13 10:54:17,Google,-7.99,0.00,EUR,COMPLETATO,237.02
+Chargeback su carta,Attuale,2026-11-18 20:17:01,2026-11-18 20:17:01,Rimborso da Google Play Apps,7.99,0.00,EUR,COMPLETATO,245.01
+Pagamento con carta,Attuale,2026-11-22 16:28:16,2026-11-23 10:28:35,Pizzeria Esempio,-18.50,0.00,EUR,COMPLETATO,226.51
+Pagamento con carta,Attuale,2026-11-22 16:28:16,2026-11-23 10:28:35,Pizzeria Esempio,-18.50,0.00,EUR,COMPLETATO,208.01
+Pagamento con carta,Attuale,2026-11-30 12:00:00,,Negozio in attesa,-5.00,0.00,EUR,IN SOSPESO,
+Pagamento,Risparmi,2026-11-01 09:00:00,2026-11-01 09:00:00,Prelievo da Pocket,-10.00,0.00,EUR,COMPLETATO,15.00
+Pagamento,Risparmi,2026-11-18 09:39:52,2026-11-18 09:39:53,Pagamento a favore di ANNA BIANCHI,-15.00,0.00,EUR,COMPLETATO,0.00
+Pagamento,Risparmi,2026-11-18 09:40:40,2026-11-18 09:40:40,Closing transaction,0.00,0.00,EUR,COMPLETATO,0.00

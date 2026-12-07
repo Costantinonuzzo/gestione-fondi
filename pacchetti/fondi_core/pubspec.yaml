@@ -1,0 +1,14 @@
+name: fondi_core
+description: Logica condivisa dell'app Gestione Fondi (importi, import estratti conto Revolut).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.6
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^5.0.0

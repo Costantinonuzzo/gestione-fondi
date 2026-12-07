@@ -1,0 +1,29 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  database:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controlla che il seed sia aggiornato
+        run: |
+          python3 strumenti/genera_seed_categorie.py
+          git diff --exit-code supabase/seed/categorie.sql
+      - name: Migrazioni e scenari di test
+        run: bash strumenti/test_db.sh
+
+  dart:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: pacchetti/fondi_core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - run: dart analyze --fatal-infos
+      - run: dart test
