@@ -13,6 +13,7 @@ Specifica completa: documento "App Gestione Fondi — Documentazione di sviluppo
 | `supabase/seed/categorie.sql` | Tassonomia di sistema (generata, non modificare a mano) |
 | `supabase/tests/` | Stub di Supabase e scenari di test (coppia, ospite, estraneo) |
 | `tassonomia/categorie.json` | Sorgente della tassonomia: 26 macro-categorie, 49 categorie, 235 sottocategorie |
+| `app/` | App Flutter per Windows, macOS, Android, iOS e web: per ora struttura e anteprima dell'import Revolut |
 | `pacchetti/fondi_core/` | Logica Dart condivisa: importi in centesimi, lettore CSV, import estratto conto Revolut |
 | `strumenti/` | Generatore del seed e script di test del database |
 
@@ -27,7 +28,13 @@ bash strumenti/test_db.sh
 
 # test della logica Dart
 cd pacchetti/fondi_core && dart pub get && dart test
+
+# app: test e avvio (su Windows serve Visual Studio con "Sviluppo di applicazioni desktop C++")
+cd app && flutter test && flutter run -d windows
 ```
+
+Ogni push su GitHub esegue i test e compila l'app per Windows e Android: i file pronti
+si scaricano dalla pagina dell'esecuzione in Actions, sezione Artifacts.
 
 ## Regole del progetto
 
@@ -37,7 +44,9 @@ cd pacchetti/fondi_core && dart pub get && dart test
   La coerenza degli split è controllata dall'app e dalla vista `v_controllo_split`.
 - Il saldo di un conto non si salva mai: si calcola dai movimenti (`v_saldi_conti`).
 
-## Da verificare
+## Formato Revolut verificato
 
-- Il formato dell'estratto conto Revolut va confermato su un file reale
-  (nomi delle colonne, significato della colonna Fee, prodotto usato per i salvadanai e per il conto cointestato).
+Export in italiano verificato su un estratto reale (dicembre 2026): colonne Tipo, Prodotto,
+Data di inizio, Data di completamento, Descrizione, Importo, Costo, Valuta, State, Saldo;
+stato `COMPLETATO`; prodotti `Attuale` e `Risparmi`; saldo = saldo precedente + Importo − Costo.
+I file di test contengono solo dati inventati: non aggiungere mai estratti reali al repository.
