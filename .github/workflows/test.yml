@@ -133,7 +133,9 @@ jobs:
           cp gestione-fondi-android/app-release.apk GestioneFondi-Android.apk
       - name: Pubblica la release
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Il token delle Actions non puo' creare il tag se dall'ultima release sono cambiati i
+          # workflow: in quel caso serve il secret RILASCIO_TOKEN (token con Contents e Workflows).
+          GH_TOKEN: ${{ secrets.RILASCIO_TOKEN || github.token }}
           MESSAGGIO: ${{ github.event.head_commit.message }}
           NUMERO: ${{ github.run_number }}
         run: |
@@ -147,11 +149,14 @@ jobs:
             echo
             echo "Commit ${GITHUB_SHA::7}"
           } > note.md
-          gh release create "build-$NUMERO" \
+          if ! gh release create "build-$NUMERO" \
             artefatti/GestioneFondi-Setup.exe artefatti/GestioneFondi-Windows.zip artefatti/GestioneFondi-Android.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Versione $NUMERO del $(TZ=Europe/Rome date +%d/%m/%Y)" \
-            --notes-file note.md
+            --notes-file note.md; then
+            echo "::error::Release non creata. Se l'errore e' 403, dall'ultima release sono cambiati i workflow: serve il secret RILASCIO_TOKEN (vedi docs/rilasci.md)."
+            exit 1
+          fi
       - uses: supabase/setup-cli@v1
         with:
           version: latest
