@@ -74,6 +74,22 @@ jobs:
         with:
           name: gestione-fondi-windows
           path: app/build/windows/x64/runner/Release/
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          function Trova { Get-ChildItem "${env:ProgramFiles(x86)}", "$env:ProgramFiles" -Filter ISCC.exe -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          $iscc = Trova
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Trova
+          }
+          if (-not $iscc) { throw "Inno Setup non trovato" }
+          & $iscc.FullName /Q "/DVersione=${{ github.run_number }}" windows\installer\gestione_fondi.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestione-fondi-setup
+          path: app/build/installer/GestioneFondi-Setup.exe
 
   android:
     needs: app
@@ -113,6 +129,7 @@ jobs:
         working-directory: artefatti
         run: |
           (cd gestione-fondi-windows && zip -qr ../GestioneFondi-Windows.zip .)
+          cp gestione-fondi-setup/GestioneFondi-Setup.exe GestioneFondi-Setup.exe
           cp gestione-fondi-android/app-release.apk GestioneFondi-Android.apk
       - name: Pubblica la release
         env:
@@ -123,13 +140,15 @@ jobs:
           {
             echo "**Novità:** $(printf '%s\n' "$MESSAGGIO" | head -n 1)"
             echo
-            echo "- **Windows:** scarica \`GestioneFondi-Windows.zip\` ed estrailo al posto della cartella vecchia (i dati restano)."
+            echo "- **Windows:** scarica \`GestioneFondi-Setup.exe\` e aprilo: installa o aggiorna l'app e la riapre (i dati restano)."
+            echo "  Se Windows avvisa che l'app non è riconosciuta: \"Ulteriori informazioni\" > \"Esegui comunque\"."
+            echo "  In alternativa \`GestioneFondi-Windows.zip\`, da estrarre al posto della cartella vecchia."
             echo "- **Android:** scarica \`GestioneFondi-Android.apk\` sul telefono e installalo sopra la versione vecchia."
             echo
             echo "Commit ${GITHUB_SHA::7}"
           } > note.md
           gh release create "build-$NUMERO" \
-            artefatti/GestioneFondi-Windows.zip artefatti/GestioneFondi-Android.apk \
+            artefatti/GestioneFondi-Setup.exe artefatti/GestioneFondi-Windows.zip artefatti/GestioneFondi-Android.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Versione $NUMERO del $(TZ=Europe/Rome date +%d/%m/%Y)" \
             --notes-file note.md
@@ -151,6 +170,8 @@ jobs:
           export const versione = {
             numero: $NUMERO,
             pagina: 'https://github.com/$GITHUB_REPOSITORY/releases/tag/build-$NUMERO',
+            windows: 'https://github.com/$GITHUB_REPOSITORY/releases/download/build-$NUMERO/GestioneFondi-Setup.exe',
+            android: 'https://github.com/$GITHUB_REPOSITORY/releases/download/build-$NUMERO/GestioneFondi-Android.apk',
           };
           FINE
           cat supabase/functions/versione/versione.ts
