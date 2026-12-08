@@ -1,6 +1,7 @@
 /// Logica condivisa dell'app Gestione Fondi.
 library;
 
+export 'src/backup.dart';
 export 'src/banca.dart';
 export 'src/consigli.dart';
 export 'src/coppia.dart';

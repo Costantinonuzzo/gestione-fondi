@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/backup.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
@@ -1257,5 +1259,118 @@ void main() {
     expect(remoto.file, isEmpty);
     expect(File('${cartella.path}/scontrini/${s.percorso}').existsSync(), isFalse);
     expect((await archivio.movimenti().first).firstWhere((m) => m.id == pizza.id).numeroScontrini, 0);
+  });
+
+  test('backup completo e ripristino in un account nuovo', () async {
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    final cointestato = await archivio.creaConto(
+      spaceId: coppia,
+      nome: 'Revolut cointestato',
+      tipo: 'corrente',
+    );
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: mio},
+      nomeFile: 'estratto.csv',
+    );
+    final pizza = (await archivio.movimenti().first).firstWhere((m) => m.descrizione == 'Pizzeria Esempio');
+    final vacanza = await archivio.etichette.trovaOCrea(personale, 'Vacanza');
+    await archivio.etichette.aggiungi(transactionId: pizza.id, etichetta: vacanza);
+    final remoto = StorageFinto();
+    final scontrini = ArchivioScontrini(db, cartella: Directory('${cartella.path}/s1'), remoto: remoto);
+    final foto = Uint8List.fromList(List.generate(500, (i) => i % 251));
+    final s = await scontrini.aggiungi(
+      spaceId: personale,
+      transactionId: pizza.id,
+      byte: foto,
+      estensione: 'jpg',
+    );
+    await scontrini.invia();
+    await inviaModifiche(db, ScrittoreFinto());
+
+    final backup = ArchivioBackup(archivio, scontrini: scontrini);
+    final file = await backup.crea(adesso: DateTime(2026, 12, 8), comprimi: ZLibEncoder(raw: true).convert);
+    expect(file.movimenti, 12);
+    expect(file.scontrini, 1);
+    expect(file.scontriniMancanti, 0);
+    final contenuto = leggiZip(file.byte, decomprimi: ZLibDecoder(raw: true).convert);
+    expect(contenuto.keys, containsAll(['dati.json', 'movimenti.xlsx', 'scontrini/${s.percorso}']));
+    final letto = backup.leggi(file.byte, decomprimi: ZLibDecoder(raw: true).convert);
+    expect(letto.utenteId, utente);
+    expect(letto.righe('accounts'), hasLength(2));
+
+    // nello stesso account non cambia nulla
+    final stesso = await backup.ripristina(file.byte, decomprimi: ZLibDecoder(raw: true).convert);
+    expect(stesso.righe, 0);
+    expect(stesso.giaPresenti, greaterThan(12));
+    expect(await db.getNextCrudTransaction(), isNull);
+
+    // nuovo progetto: altro utente, altro spazio personale, nessuna coppia
+    const nuovo = '55555555-5555-5555-5555-555555555555';
+    final db2 = PowerSyncDatabase(schema: schema, path: '${cartella.path}/nuovo.db');
+    await db2.initialize();
+    addTearDown(db2.close);
+    final archivio2 = Archivio(db2, utenteId: () => nuovo);
+    await db2.execute(
+      "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES ('88888888-0000-0000-0000-000000000001', 'Personale', 'personale', ?)",
+      [nuovo],
+    );
+    await inviaModifiche(db2, ScrittoreFinto());
+    final remoto2 = StorageFinto();
+    final scontrini2 = ArchivioScontrini(db2, cartella: Directory('${cartella.path}/s2'), remoto: remoto2);
+    final esitoNuovo = await ArchivioBackup(
+      archivio2,
+      scontrini: scontrini2,
+    ).ripristina(file.byte, decomprimi: ZLibDecoder(raw: true).convert);
+    expect(esitoNuovo.movimenti, 12);
+    expect(esitoNuovo.spaziCreati, 1);
+    expect(esitoNuovo.scontrini, 1);
+    expect(esitoNuovo.creatoIl, DateTime(2026, 12, 8));
+
+    final spazi2 = await archivio2.spazi().first;
+    expect(spazi2.map((x) => x.nome), ['Coppia', 'Personale']);
+    final conti2 = {for (final c in await archivio2.conti().first) c.nome: c};
+    final conti1 = {for (final c in await archivio.conti().first) c.nome: c};
+    expect(conti2['Revolut personale']!.saldoCent, conti1['Revolut personale']!.saldoCent);
+    expect(conti2['Revolut personale']!.spaceId, '88888888-0000-0000-0000-000000000001');
+    expect(conti2['Revolut cointestato']!.id, cointestato);
+    expect(conti2['Revolut cointestato']!.spaceId, spazi2.first.id);
+    final mov2 = await archivio2.movimenti().first;
+    expect(mov2, hasLength(12));
+    final pizza2 = mov2.firstWhere((m) => m.id == pizza.id);
+    expect(pizza2.etichette, ['Vacanza']);
+    expect(pizza2.numeroScontrini, 1);
+    final creatori = await db2.getAll('SELECT DISTINCT created_by FROM transactions');
+    expect(creatori.map((r) => r['created_by']), [nuovo]);
+
+    // lo scontrino e' nella cartella del nuovo spazio e va al nuovo server
+    final s2 = (await scontrini2.diMovimento(pizza.id).first).single;
+    expect(s2.percorso, startsWith('88888888-0000-0000-0000-000000000001/'));
+    expect(remoto2.file[s2.percorso], foto);
+
+    // al server vanno prima lo spazio di coppia e i conti, poi i movimenti
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db2, scrittore);
+    final ordine = [for (final c in scrittore.chiamate) c.split(' ')[1]];
+    expect(ordine.first, 'spaces');
+    expect(ordine.indexOf('accounts'), lessThan(ordine.indexOf('transactions')));
+    expect(ordine.lastIndexOf('transactions'), lessThan(ordine.indexOf('transaction_splits')));
+
+    // ripristinare di nuovo non crea doppioni
+    final ancora = await ArchivioBackup(
+      archivio2,
+      scontrini: scontrini2,
+    ).ripristina(file.byte, decomprimi: ZLibDecoder(raw: true).convert);
+    expect(ancora.righe, 0);
+    expect(ancora.spaziCreati, 0);
+  });
+
+  test('un file qualsiasi non viene preso per un backup', () {
+    final backup = ArchivioBackup(archivio);
+    expect(() => backup.leggi(Uint8List.fromList(utf8.encode('ciao'))), throwsFormatException);
+    final zip = creaZip({'altro.txt': utf8.encode('x')});
+    expect(() => backup.leggi(zip), throwsFormatException);
   });
 }

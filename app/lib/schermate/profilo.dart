@@ -9,6 +9,7 @@ import '../comune/formati.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'backup.dart';
 import 'banca.dart';
 
 /// Account, stato della sincronizzazione e inviti nello spazio di coppia.
@@ -208,6 +209,9 @@ class _ProfiloState extends State<Profilo> {
               OutlinedButton(onPressed: _accetta, child: const Text('Entra')),
             ],
           ),
+          const SizedBox(height: 16),
+          Text('Backup dei dati', style: testo.titleMedium),
+          const SezioneBackup(),
           if (servizi.banca != null) ...[
             const SizedBox(height: 16),
             Text('Banca', style: testo.titleMedium),

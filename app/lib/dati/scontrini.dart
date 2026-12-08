@@ -157,6 +157,30 @@ class ArchivioScontrini {
     );
   }
 
+  /// Rimette sul dispositivo il file di uno scontrino ripristinato da un backup
+  /// e lo mette in coda per il server.
+  Future<void> ripristinaFile({
+    required String id,
+    required String percorso,
+    required Uint8List byte,
+    String? mime,
+  }) async {
+    final file = _fileLocale(percorso);
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(byte, flush: true);
+    await db.writeTransaction((tx) async {
+      await tx.execute('DELETE FROM scontrini_in_coda WHERE id = ?', [id]);
+      await tx.execute(
+        "INSERT INTO scontrini_in_coda (id, azione, percorso, mime) VALUES (?, 'carica', ?, ?)",
+        [
+          id,
+          percorso,
+          mime ?? mimeScontrino[p.extension(percorso).replaceFirst('.', '').toLowerCase()] ?? 'image/jpeg',
+        ],
+      );
+    });
+  }
+
   /// Il file sul dispositivo; se manca (scontrino aggiunto da un altro
   /// dispositivo) lo scarica. Null se non e' raggiungibile ora.
   Future<File?> file(Scontrino s) async {

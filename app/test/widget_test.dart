@@ -12,6 +12,7 @@ import 'package:gestione_fondi/dati/servizi.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
+import 'package:gestione_fondi/schermate/backup.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
 import 'package:gestione_fondi/schermate/coppia.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
@@ -938,6 +939,69 @@ void main() {
       expect(find.text('PDF'), findsOneWidget);
       // nei test la piattaforma e' Android: foto dalla galleria (o dalla fotocamera)
       expect(find.text('Dalla galleria'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'backup: crea il file e lo ripristina senza doppioni',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final spazio = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: spazio,
+          nome: 'Revolut cointestato',
+          tipo: 'corrente',
+        );
+        final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();
+        await archivio.importaRevolut(
+          esito: leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']),
+          contoPerProdotto: {ProdottoRevolut.corrente: conto},
+          nomeFile: 'estratto.csv',
+        );
+      });
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'chiave-di-prova',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      final salvati = <String, Uint8List>{};
+      await tester.pumpWidget(
+        Servizi(
+          archivio: archivio,
+          sinc: Sincronizzazione(db, client),
+          child: GestioneFondiApp(
+            home: Scaffold(
+              body: SezioneBackup(
+                oggi: () => DateTime(2026, 12, 8, 15, 30),
+                salva: (nome, byte) async {
+                  salvati[nome] = byte;
+                  return '/documenti/$nome';
+                },
+                scegli: () async => salvati.values.single,
+              ),
+            ),
+          ),
+        ),
+      );
+      await attendi(tester);
+      await tester.tap(find.text('Crea un backup completo'));
+      await aspetta(tester, find.textContaining('Backup salvato'));
+      expect(salvati.keys, ['Backup_Gestione_Fondi_2026-12-08.zip']);
+      expect(find.textContaining('(12 movimenti, 0 scontrini)'), findsOneWidget);
+
+      await tester.tap(find.text('Ripristina da un backup'));
+      await aspetta(tester, find.text('Ripristinare il backup?'));
+      expect(find.textContaining('8 dicembre 2026 alle 15:30, con 12 movimenti'), findsOneWidget);
+      await tester.tap(find.text('Ripristina'));
+      await aspetta(tester, find.text('Ripristino completato'));
+      expect(find.textContaining('Non mancava nulla'), findsOneWidget);
+      await tester.tap(find.text('Fatto'));
       await chiudi(tester);
     },
   );
