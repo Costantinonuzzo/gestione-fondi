@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'archivio.dart';
 import 'banca.dart';
 import 'notifiche.dart';
+import 'scontrini.dart';
 import 'sincronizzazione.dart';
 
 /// Rende disponibili archivio locale e sincronizzazione a tutte le schermate.
@@ -13,6 +14,7 @@ class Servizi extends InheritedWidget {
     required this.sinc,
     this.promemoria,
     this.banca,
+    this.scontrini,
     required super.child,
   });
 
@@ -24,6 +26,9 @@ class Servizi extends InheritedWidget {
 
   /// Movimenti dalla banca (PSD2); assente nei test che non lo usano.
   final SincronizzatoreBanca? banca;
+
+  /// Foto degli scontrini; assente nei test che non le usano.
+  final ArchivioScontrini? scontrini;
 
   static Servizi of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<Servizi>();
@@ -38,5 +43,6 @@ class Servizi extends InheritedWidget {
       archivio != oldWidget.archivio ||
       sinc != oldWidget.sinc ||
       promemoria != oldWidget.promemoria ||
-      banca != oldWidget.banca;
+      banca != oldWidget.banca ||
+      scontrini != oldWidget.scontrini;
 }

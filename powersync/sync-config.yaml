@@ -33,6 +33,7 @@ streams:
       - SELECT * FROM transaction_splits WHERE space_id IN miei_spazi
       - SELECT * FROM tags WHERE space_id IN miei_spazi
       - SELECT * FROM transaction_tags WHERE space_id IN miei_spazi
+      - SELECT * FROM attachments WHERE space_id IN miei_spazi
       - SELECT * FROM import_batches WHERE space_id IN miei_spazi
       - SELECT * FROM rules WHERE space_id IN miei_spazi
       - SELECT * FROM budgets WHERE space_id IN miei_spazi

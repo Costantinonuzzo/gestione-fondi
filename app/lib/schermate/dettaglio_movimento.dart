@@ -8,6 +8,8 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/coppia.dart';
 import '../dati/servizi.dart';
+import 'etichette.dart';
+import 'scontrini.dart';
 
 /// Tipo di categoria adatto al movimento: le uscite e i rimborsi sono spese.
 String tipoCategoriaPer(VoceMovimento m) =>
@@ -41,7 +43,8 @@ class _Dettaglio extends StatelessWidget {
     final testo = Theme.of(context).textTheme;
     final schema = Theme.of(context).colorScheme;
     final categoria = m.categoryId == null || albero == null ? null : albero!.nomeCompleto(m.categoryId!);
-    return Padding(
+    final scontrini = Servizi.of(context).scontrini;
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -84,6 +87,12 @@ class _Dettaglio extends StatelessWidget {
               trailing: FilledButton.tonal(onPressed: () => _cambia(context), child: const Text('Cambia')),
             ),
           _SezioneCoppia(m: m),
+          const SizedBox(height: 16),
+          SezioneEtichette(m: m),
+          if (scontrini != null) ...[
+            const SizedBox(height: 16),
+            SezioneScontrini(m: m, scontrini: scontrini),
+          ],
         ],
       ),
     );

@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import 'consigli.dart';
 import 'coppia.dart';
+import 'etichette.dart';
 import 'patrimonio.dart';
 import 'piani.dart';
 import 'previsione.dart';
@@ -54,6 +55,9 @@ class VoceMovimento {
     this.note,
     this.categoryId,
     this.numeroSplit = 0,
+    this.categoryIds = const [],
+    this.etichette = const [],
+    this.numeroScontrini = 0,
   });
   final String id;
   final DateTime data;
@@ -69,6 +73,15 @@ class VoceMovimento {
   /// Categoria (se il movimento ha una sola riga di categoria).
   final String? categoryId;
   final int numeroSplit;
+
+  /// Categorie di tutte le righe del movimento.
+  final List<String> categoryIds;
+
+  /// Nomi delle etichette.
+  final List<String> etichette;
+
+  /// Foto o PDF di scontrini allegati.
+  final int numeroScontrini;
 
   bool get giroconto => tipo == 'giroconto';
   bool get daCategorizzare => !giroconto && (categoryId == null || categorieDaSmistare.contains(categoryId));
@@ -193,6 +206,7 @@ class Archivio {
   late final patrimonio = ArchivioPatrimonio(this);
   late final coppia = ArchivioCoppia(this);
   late final previsione = ArchivioPrevisione(this);
+  late final etichette = ArchivioEtichette(db);
 
   String get _utente {
     final id = utenteId();
@@ -246,7 +260,13 @@ class Archivio {
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, t.importo_cent, t.tipo,
                t.space_id, t.account_id, t.note,
                a.nome AS conto, COALESCE(group_concat(c.nome, ', '), '') AS categorie,
-               MIN(s.category_id) AS category_id, COUNT(s.id) AS numero_split
+               MIN(s.category_id) AS category_id, COUNT(s.id) AS numero_split,
+               group_concat(s.category_id, ',') AS categorie_id,
+               (SELECT group_concat(g.nome, char(31)) FROM transaction_tags tt
+                  JOIN tags g ON g.id = tt.tag_id AND g.deleted_at IS NULL
+                 WHERE tt.transaction_id = t.id) AS etichette,
+               (SELECT COUNT(*) FROM attachments x
+                 WHERE x.transaction_id = t.id AND x.deleted_at IS NULL) AS scontrini
         FROM transactions t
         JOIN accounts a ON a.id = t.account_id
         LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
@@ -274,6 +294,10 @@ class Archivio {
               note: x['note'],
               categoryId: x['category_id'],
               numeroSplit: x['numero_split'] as int,
+              categoryIds: _elenco(x['categorie_id'], ','),
+              etichette: _elenco(x['etichette'], '\x1f')
+                ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
+              numeroScontrini: x['scontrini'] as int,
             ),
         ],
       );
@@ -652,6 +676,9 @@ typedef _Esegui = Future<Object?> Function(String sql, [List<Object?> parametri]
 
 /// `getAll` di una transazione.
 typedef _Leggi = Future<List<Map<String, Object?>>> Function(String sql, [List<Object?> parametri]);
+
+List<String> _elenco(Object? testo, String separatore) =>
+    testo is String && testo.isNotEmpty ? testo.split(separatore) : <String>[];
 
 String _data(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

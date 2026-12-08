@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
+import '../dati/ricerca.dart';
 import '../dati/servizi.dart';
 import 'banca.dart';
 import 'dettaglio_movimento.dart';
+import 'filtri_movimenti.dart';
 import 'importa_revolut.dart';
 
-/// Elenco dei movimenti di tutti i conti, raggruppati per giorno, con ricerca.
+/// Elenco dei movimenti di tutti i conti, raggruppati per giorno, con ricerca
+/// e filtri (periodo, importo, tipo, conto, categoria, etichetta, scontrino).
 class Movimenti extends StatefulWidget {
   const Movimenti({super.key});
 
@@ -21,8 +24,7 @@ class _MovimentiState extends State<Movimenti> {
   static final _giorno = DateFormat('EEEE d MMMM yyyy', 'it_IT');
   Stream<List<VoceMovimento>>? _movimenti;
   Stream<AlberoCategorie>? _categorie;
-  String _cerca = '';
-  bool _soloDaCategorizzare = false;
+  var _filtro = const FiltroMovimenti();
 
   @override
   void didChangeDependencies() {
@@ -32,14 +34,9 @@ class _MovimentiState extends State<Movimenti> {
     _categorie ??= archivio.categorie();
   }
 
-  bool _corrisponde(VoceMovimento m) {
-    if (_soloDaCategorizzare && !m.daCategorizzare) return false;
-    if (_cerca.isEmpty) return true;
-    final q = _cerca.toLowerCase();
-    return m.descrizione.toLowerCase().contains(q) ||
-        m.categorie.toLowerCase().contains(q) ||
-        m.conto.toLowerCase().contains(q) ||
-        euro(m.importoCent).contains(q);
+  Future<void> _apriFiltri(List<VoceMovimento> movimenti, AlberoCategorie? albero) async {
+    final f = await apriFiltri(context, filtro: _filtro, movimenti: movimenti, albero: albero);
+    if (f != null && mounted) setState(() => _filtro = f);
   }
 
   @override
@@ -69,9 +66,9 @@ class _MovimentiState extends State<Movimenti> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: SearchBar(
-              hintText: 'Cerca per descrizione, categoria, conto o importo',
+              hintText: 'Cerca per descrizione, categoria, conto, etichetta o importo',
               leading: const Icon(Icons.search),
-              onChanged: (v) => setState(() => _cerca = v.trim()),
+              onChanged: (v) => setState(() => _filtro = _filtro.copia(testo: v.trim())),
             ),
           ),
         ),
@@ -83,31 +80,47 @@ class _MovimentiState extends State<Movimenti> {
           builder: (context, s) {
             if (!s.hasData) return const Center(child: CircularProgressIndicator());
             final albero = cat.data;
-            final daFare = s.data!.where((m) => m.daCategorizzare).length;
+            final tutti = s.data!;
+            final daFare = tutti.where((m) => m.daCategorizzare).length;
+            final conti = <String, String>{for (final m in tutti) m.accountId: m.conto};
+            final elenco = tutti.where((m) => _filtro.corrisponde(m, albero: albero)).toList();
             final filtri = Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   FilterChip(
-                    label: Text('Da categorizzare ($daFare)'),
-                    selected: _soloDaCategorizzare,
-                    onSelected: (v) => setState(() => _soloDaCategorizzare = v),
+                    avatar: const Icon(Icons.tune, size: 18),
+                    label: Text(_filtro.avanzati == 0 ? 'Filtri' : 'Filtri (${_filtro.avanzati})'),
+                    selected: _filtro.avanzati > 0,
+                    showCheckmark: false,
+                    onSelected: (_) => _apriFiltri(tutti, albero),
                   ),
+                  FilterChip(
+                    label: Text('Da categorizzare ($daFare)'),
+                    selected: _filtro.soloDaCategorizzare,
+                    onSelected: (v) => setState(() => _filtro = _filtro.copia(soloDaCategorizzare: v)),
+                  ),
+                  for (final (nome, senza) in filtriAttivi(_filtro, conti: conti, albero: albero))
+                    InputChip(
+                      label: Text(nome),
+                      onPressed: () => _apriFiltri(tutti, albero),
+                      onDeleted: () => setState(() => _filtro = senza),
+                    ),
                 ],
               ),
             );
-            final elenco = s.data!.where(_corrisponde).toList();
             if (elenco.isEmpty) {
               return ListView(
                 children: [
-                  if (s.data!.isNotEmpty) filtri,
+                  if (tutti.isNotEmpty) filtri,
                   Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      s.data!.isEmpty
+                      tutti.isEmpty
                           ? 'Ancora nessun movimento.\nImporta un estratto conto Revolut con il pulsante in alto.'
-                          : _soloDaCategorizzare && _cerca.isEmpty
+                          : _filtro.soloDaCategorizzare && _filtro.testo.isEmpty && _filtro.avanzati == 0
                           ? 'Tutti i movimenti hanno una categoria.'
                           : 'Nessun movimento trovato.',
                       textAlign: TextAlign.center,
@@ -117,6 +130,22 @@ class _MovimentiState extends State<Movimenti> {
               );
             }
             final righe = <Widget>[filtri];
+            if (!_filtro.vuoto) {
+              final totali = TotaliRicerca(elenco);
+              righe.add(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(
+                    [
+                      totali.numero == 1 ? '1 movimento' : '${totali.numero} movimenti',
+                      if (totali.usciteCent != 0) 'uscite ${euro(totali.usciteCent)}',
+                      if (totali.entrateCent != 0) 'entrate ${euro(totali.entrateCent)}',
+                    ].join(' · '),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+              );
+            }
             DateTime? giorno;
             for (final m in elenco) {
               if (giorno == null || !DateUtils.isSameDay(giorno, m.data)) {
@@ -156,6 +185,7 @@ class RigaVoce extends StatelessWidget {
     final dettagli = [
       if (giroconto) 'Giroconto' else if (m.categorie.isNotEmpty) m.categorie,
       m.conto,
+      if (m.etichette.isNotEmpty) m.etichette.map((e) => '#$e').join(' '),
     ].join(' · ');
     final conCategoria = !giroconto && albero != null && m.categoryId != null && !m.daCategorizzare;
     return ListTile(
@@ -179,9 +209,22 @@ class RigaVoce extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(dettagli, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Text(
-        euro(m.importoCent),
-        style: TextStyle(color: colore, fontFeatures: const [FontFeature.tabularFigures()]),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (m.numeroScontrini > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Tooltip(
+                message: 'Con scontrino',
+                child: Icon(Icons.receipt_outlined, size: 16, color: schema.onSurfaceVariant),
+              ),
+            ),
+          Text(
+            euro(m.importoCent),
+            style: TextStyle(color: colore, fontFeatures: const [FontFeature.tabularFigures()]),
+          ),
+        ],
       ),
     );
   }

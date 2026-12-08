@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
@@ -10,8 +11,10 @@ import 'package:gestione_fondi/dati/piani.dart';
 import 'package:gestione_fondi/dati/previsione.dart';
 import 'package:gestione_fondi/dati/promemoria.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
+import 'package:gestione_fondi/dati/ricerca.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
+import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
@@ -46,6 +49,30 @@ class ScrittoreFinto implements ScrittoreRemoto {
   Future<void> elimina(String tabella, String id) async {
     _forse(tabella, null);
     chiamate.add('elimina $tabella');
+  }
+}
+
+/// Storage finto per gli scontrini.
+class StorageFinto implements ArchivioFileRemoto {
+  final file = <String, Uint8List>{};
+  Object? errore;
+
+  @override
+  Future<void> carica(String percorso, Uint8List byte, String mime) async {
+    if (errore != null) throw errore!;
+    file[percorso] = byte;
+  }
+
+  @override
+  Future<Uint8List> scarica(String percorso) async {
+    if (errore != null) throw errore!;
+    return file[percorso] ?? (throw StateError('non trovato'));
+  }
+
+  @override
+  Future<void> elimina(String percorso) async {
+    if (errore != null) throw errore!;
+    file.remove(percorso);
   }
 }
 
@@ -1014,5 +1041,221 @@ void main() {
     expect(elenco[1].realeMese[8], isNull);
     expect(elenco[1].previstoMese[6], isNull);
     expect(elenco[1].previstoMese.last, c.saldoFinaleCent);
+  });
+
+  test('etichette: nomi senza doppioni, sui movimenti, rinomina che unisce, eliminazione', () async {
+    final personale = await spazioPersonale();
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: mio},
+      nomeFile: 'estratto.csv',
+    );
+    await inviaModifiche(db, ScrittoreFinto());
+    final movimenti = await archivio.movimenti().first;
+    final pizza = movimenti.firstWhere((m) => m.descrizione == 'Pizzeria Esempio');
+    final bar = movimenti.firstWhere((m) => m.descrizione == 'Bar Centrale');
+    final e = archivio.etichette;
+
+    final vacanza = await e.trovaOCrea(personale, '  Vacanza   Sicilia ');
+    expect(vacanza.nome, 'Vacanza Sicilia');
+    expect((await e.trovaOCrea(personale, 'vacanza sicilia')).id, vacanza.id);
+    await e.aggiungi(transactionId: pizza.id, etichetta: vacanza);
+    await e.aggiungi(transactionId: pizza.id, etichetta: vacanza); // gia' presente: niente doppioni
+    await e.aggiungi(transactionId: bar.id, etichetta: vacanza);
+    final cene = await e.trovaOCrea(personale, 'Cene');
+    await e.aggiungi(transactionId: pizza.id, etichetta: cene);
+
+    expect((await e.diMovimento(pizza.id).first).map((x) => x.nome), ['Cene', 'Vacanza Sicilia']);
+    var aggiornati = {for (final m in await archivio.movimenti().first) m.id: m};
+    expect(aggiornati[pizza.id]!.etichette, ['Cene', 'Vacanza Sicilia']);
+    expect(aggiornati[bar.id]!.etichette, ['Vacanza Sicilia']);
+
+    // al server vanno etichette e collegamenti
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    expect(scrittore.valori['tags'], hasLength(2));
+    expect(scrittore.valori['transaction_tags'], hasLength(3));
+    expect(scrittore.valori['transaction_tags']!.every((v) => v['space_id'] == personale), isTrue);
+
+    // togliere da un movimento
+    await e.togli(transactionId: bar.id, tagId: vacanza.id);
+    expect(await e.diMovimento(bar.id).first, isEmpty);
+
+    // rinominare "Cene" in "vacanza sicilia" unisce le due etichette
+    await e.rinomina(cene, 'vacanza sicilia');
+    expect((await e.elenco(spaceId: personale).first).map((x) => x.nome), ['Vacanza Sicilia']);
+    expect((await e.diMovimento(pizza.id).first).map((x) => x.id), [vacanza.id]);
+
+    await e.elimina(vacanza.id);
+    expect(await e.elenco().first, isEmpty);
+    aggiornati = {for (final m in await archivio.movimenti().first) m.id: m};
+    expect(aggiornati[pizza.id]!.etichette, isEmpty);
+  });
+
+  test('ricerca avanzata: periodo, importo, tipo, conto, categoria con le sottocategorie, etichetta', () {
+    final albero = AlberoCategorie([
+      Categoria(id: 'casa', parentId: null, livello: 1, tipo: 'spesa', nome: 'Casa'),
+      Categoria(id: 'utenze', parentId: 'casa', livello: 2, tipo: 'spesa', nome: 'Utenze'),
+      Categoria(id: 'gas', parentId: 'utenze', livello: 3, tipo: 'spesa', nome: 'Gas'),
+      Categoria(id: 'cibo', parentId: null, livello: 1, tipo: 'spesa', nome: 'Cibo'),
+    ]);
+    VoceMovimento voce(
+      String id,
+      DateTime data,
+      int importo, {
+      String tipo = 'uscita',
+      String conto = 'a',
+      List<String> categorie = const [],
+      List<String> etichette = const [],
+      int scontrini = 0,
+      String descrizione = '',
+    }) => VoceMovimento(
+      id: id,
+      data: data,
+      descrizione: descrizione,
+      importoCent: importo,
+      tipo: tipo,
+      conto: 'Conto $conto',
+      categorie: '',
+      accountId: conto,
+      categoryId: categorie.length == 1 ? categorie.single : null,
+      categoryIds: categorie,
+      etichette: etichette,
+      numeroScontrini: scontrini,
+    );
+    final tutti = [
+      voce(
+        'gas',
+        DateTime(2026, 11, 10),
+        -6000,
+        categorie: ['gas'],
+        scontrini: 1,
+        descrizione: 'Bolletta gas',
+      ),
+      voce('pizza', DateTime(2026, 11, 22), -1850, categorie: ['cibo'], etichette: ['Vacanza Sicilia']),
+      voce('stipendio', DateTime(2026, 12, 1), 180000, tipo: 'entrata', conto: 'b'),
+      voce('giro', DateTime(2026, 12, 2), -50000, tipo: 'giroconto'),
+      voce('rimborso', DateTime(2026, 12, 3), 799, tipo: 'rimborso', categorie: ['cibo']),
+    ];
+    List<String> trova(FiltroMovimenti f) => [
+      for (final m in tutti)
+        if (f.corrisponde(m, albero: albero)) m.id,
+    ];
+
+    expect(trova(const FiltroMovimenti()), hasLength(5));
+    expect(const FiltroMovimenti().vuoto, isTrue);
+    expect(trova(FiltroMovimenti(dal: DateTime(2026, 11, 22), al: DateTime(2026, 12, 1))), [
+      'pizza',
+      'stipendio',
+    ]);
+    expect(trova(const FiltroMovimenti(minimoCent: 1000, massimoCent: 6000)), ['gas', 'pizza']);
+    expect(trova(const FiltroMovimenti(tipo: TipoCercato.uscite)), ['gas', 'pizza']);
+    expect(trova(const FiltroMovimenti(tipo: TipoCercato.entrate)), ['stipendio', 'rimborso']);
+    expect(trova(const FiltroMovimenti(tipo: TipoCercato.giroconti)), ['giro']);
+    expect(trova(const FiltroMovimenti(accountId: 'b')), ['stipendio']);
+    // "Casa" comprende Utenze > Gas
+    expect(trova(const FiltroMovimenti(categoryId: 'casa')), ['gas']);
+    expect(trova(const FiltroMovimenti(categoryId: 'cibo')), ['pizza', 'rimborso']);
+    expect(trova(const FiltroMovimenti(etichetta: 'vacanza sicilia')), ['pizza']);
+    expect(trova(const FiltroMovimenti(soloConScontrino: true)), ['gas']);
+    expect(trova(const FiltroMovimenti(testo: 'sicilia')), ['pizza']);
+    expect(trova(const FiltroMovimenti(testo: 'bolletta')), ['gas']);
+    expect(trova(const FiltroMovimenti(testo: '18,50')), ['pizza']);
+
+    final f = const FiltroMovimenti(categoryId: 'cibo', minimoCent: 100, testo: 'x');
+    expect(f.avanzati, 2);
+    expect(f.copia(categoryId: null).categoryId, isNull);
+    expect(f.copia(categoryId: null).minimoCent, 100);
+    expect(f.senzaAvanzati().avanzati, 0);
+    expect(f.senzaAvanzati().testo, 'x');
+
+    // totali come nel cruscotto: giroconti esclusi, rimborsi sottratti
+    final totali = TotaliRicerca(tutti);
+    expect(totali.numero, 5);
+    expect(totali.usciteCent, 6000 + 1850 - 799);
+    expect(totali.entrateCent, 180000);
+  });
+
+  test('scontrini: file sul dispositivo, invio in coda, download, eliminazione', () async {
+    final personale = await spazioPersonale();
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: mio},
+      nomeFile: 'estratto.csv',
+    );
+    await inviaModifiche(db, ScrittoreFinto());
+    final pizza = (await archivio.movimenti().first).firstWhere((m) => m.descrizione == 'Pizzeria Esempio');
+    final remoto = StorageFinto()..errore = const SocketException('rete assente');
+    final scontrini = ArchivioScontrini(
+      db,
+      cartella: Directory('${cartella.path}/scontrini'),
+      remoto: remoto,
+    );
+    final foto = Uint8List.fromList(List.generate(2000, (i) => i % 256));
+
+    // formati non accettati
+    await expectLater(
+      scontrini.aggiungi(spaceId: personale, transactionId: pizza.id, byte: foto, estensione: 'exe'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      scontrini.aggiungi(
+        spaceId: personale,
+        transactionId: pizza.id,
+        byte: Uint8List(maxByteScontrino + 1),
+        estensione: 'jpg',
+      ),
+      throwsArgumentError,
+    );
+
+    // senza rete il file resta sul dispositivo, in coda
+    final s = await scontrini.aggiungi(
+      spaceId: personale,
+      transactionId: pizza.id,
+      byte: foto,
+      estensione: 'JPEG',
+    );
+    await scontrini.invia();
+    expect(s.percorso, '$personale/${pizza.id}/${s.id}.jpg');
+    expect(s.mime, 'image/jpeg');
+    expect(remoto.file, isEmpty);
+    expect(scontrini.errore.value, contains('rete assente'));
+    expect(await scontrini.inCoda().first, 1);
+    var elenco = await scontrini.diMovimento(pizza.id).first;
+    expect(elenco.single.daInviare, isTrue);
+    expect(await (await scontrini.file(elenco.single))!.readAsBytes(), foto);
+    expect((await archivio.movimenti().first).firstWhere((m) => m.id == pizza.id).numeroScontrini, 1);
+
+    // la riga va al server con la sincronizzazione; la coda dei file resta solo qui
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    expect(scrittore.valori.keys, ['attachments']);
+    expect(scrittore.valori['attachments']!.single['percorso'], s.percorso);
+    expect(scrittore.valori['attachments']!.single['dimensione_byte'], foto.length);
+
+    // torna la rete
+    remoto.errore = null;
+    await scontrini.invia();
+    expect(remoto.file[s.percorso], foto);
+    expect(await scontrini.inCoda().first, 0);
+    expect(scontrini.errore.value, isNull);
+    elenco = await scontrini.diMovimento(pizza.id).first;
+    expect(elenco.single.daInviare, isFalse);
+
+    // su un altro dispositivo il file manca e viene scaricato
+    final altro = ArchivioScontrini(db, cartella: Directory('${cartella.path}/altro'), remoto: remoto);
+    final scaricato = await altro.file(elenco.single);
+    expect(scaricato!.path, startsWith('${cartella.path}/altro'));
+    expect(await scaricato.readAsBytes(), foto);
+
+    // eliminazione: via dal movimento, dal dispositivo e dal server
+    await scontrini.elimina(elenco.single);
+    await scontrini.invia();
+    expect(await scontrini.diMovimento(pizza.id).first, isEmpty);
+    expect(remoto.file, isEmpty);
+    expect(File('${cartella.path}/scontrini/${s.percorso}').existsSync(), isFalse);
+    expect((await archivio.movimenti().first).firstWhere((m) => m.id == pizza.id).numeroScontrini, 0);
   });
 }

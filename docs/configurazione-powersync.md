@@ -112,7 +112,13 @@ il file indicato e poi ripeti il passo 4 (Sync Streams → incolla
 | --- | --- | --- |
 | 8 dicembre 2026 | `supabase/aggiornamenti/2026-12-08_banca.sql` | collegamento con la banca (non cambia la sincronizzazione) |
 | 8 dicembre 2026 | `supabase/aggiornamenti/2026-12-08_coppia.sql` | divisione delle spese di coppia (tabella `split_entries`: ripeti il passo 4) |
+| 8 dicembre 2026 | `supabase/aggiornamenti/2026-12-08_scontrini.sql` | foto degli scontrini (bucket privato `scontrini` nello Storage e riga `attachments`: ripeti il passo 4) |
 
 Finché non lo fai, il resto dell'app funziona, ma il server rifiuta i nomi nei
 bonifici, le quote e le voci della divisione di coppia: spariscono alla
 sincronizzazione successiva e non arrivano all'altra persona.
+
+Senza il file degli scontrini le foto restano sul dispositivo dove le hai
+aggiunte (con l'icona della nuvola con la freccia): l'app riprova a inviarle a
+ogni apertura e, dopo l'aggiornamento, arrivano anche sugli altri dispositivi.
+Le etichette (tag) invece si sincronizzano già.

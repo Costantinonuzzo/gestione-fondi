@@ -49,9 +49,16 @@ Color? coloreCategoria(AlberoCategorie albero, String? id) {
 }
 
 /// Apre la scelta della categoria. [tipo]: 'spesa' o 'entrata'.
-Future<Categoria?> scegliCategoria(BuildContext context, {required String tipo, String? attuale}) {
+/// Con [gruppi] si possono scegliere anche le categorie che ne contengono
+/// altre (es. "Casa" per tutte le spese di casa), utile nei filtri.
+Future<Categoria?> scegliCategoria(
+  BuildContext context, {
+  required String tipo,
+  String? attuale,
+  bool gruppi = false,
+}) {
   final stretto = MediaQuery.sizeOf(context).width < 600;
-  final contenuto = _SceltaCategoria(tipoIniziale: tipo, attuale: attuale);
+  final contenuto = _SceltaCategoria(tipoIniziale: tipo, attuale: attuale, gruppi: gruppi);
   return showDialog<Categoria>(
     context: context,
     builder: (context) => stretto
@@ -61,9 +68,10 @@ Future<Categoria?> scegliCategoria(BuildContext context, {required String tipo, 
 }
 
 class _SceltaCategoria extends StatefulWidget {
-  const _SceltaCategoria({required this.tipoIniziale, this.attuale});
+  const _SceltaCategoria({required this.tipoIniziale, this.attuale, this.gruppi = false});
   final String tipoIniziale;
   final String? attuale;
+  final bool gruppi;
 
   @override
   State<_SceltaCategoria> createState() => _SceltaCategoriaState();
@@ -134,15 +142,15 @@ class _SceltaCategoriaState extends State<_SceltaCategoria> {
     );
   }
 
-  Widget _foglia(AlberoCategorie albero, Categoria c, {bool conPercorso = false}) {
+  Widget _foglia(AlberoCategorie albero, Categoria c, {bool conPercorso = false, String? titolo}) {
     final selezionata = c.id == widget.attuale;
     return ListTile(
       dense: true,
       selected: selezionata,
       contentPadding: EdgeInsets.only(left: conPercorso ? 16 : 32 + (c.livello - 2) * 16, right: 16),
       leading: conPercorso ? Icon(iconaCategoria(albero, c.id), color: coloreCategoria(albero, c.id)) : null,
-      title: Text(c.nome),
-      subtitle: conPercorso
+      title: Text(titolo ?? c.nome),
+      subtitle: conPercorso && c.livello > 1
           ? Text(albero.percorso(c.id).take(albero.percorso(c.id).length - 1).map((p) => p.nome).join(' › '))
           : null,
       trailing: selezionata ? const Icon(Icons.check) : null,
@@ -161,10 +169,14 @@ class _SceltaCategoriaState extends State<_SceltaCategoria> {
             initiallyExpanded:
                 widget.attuale != null && albero.percorso(widget.attuale!).first.id == macro.id,
             children: [
+              if (widget.gruppi) _foglia(albero, macro, titolo: 'Tutta la categoria'),
               for (final cat in albero.figliDi(macro.id))
                 if (albero.figliDi(cat.id).isEmpty)
                   _foglia(albero, cat)
-                else ...[
+                else if (widget.gruppi) ...[
+                  _foglia(albero, cat),
+                  for (final sotto in albero.figliDi(cat.id)) _foglia(albero, sotto),
+                ] else ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(32, 8, 16, 0),
                     child: Text(cat.nome, style: testo.labelLarge),
@@ -180,7 +192,8 @@ class _SceltaCategoriaState extends State<_SceltaCategoria> {
   Widget _risultati(AlberoCategorie albero) {
     final trovate =
         [
-          for (final c in albero.foglie(_tipo))
+          for (final c
+              in widget.gruppi ? albero.perId.values.where((c) => c.tipo == _tipo) : albero.foglie(_tipo))
             if (normalizzaTesto(albero.nomeCompleto(c.id)).contains(_cerca)) c,
         ]..sort((a, b) {
           // prima quelle il cui nome comincia con il testo cercato

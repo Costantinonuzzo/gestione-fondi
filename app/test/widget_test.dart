@@ -7,6 +7,7 @@ import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/schema.dart';
+import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/servizi.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:gestione_fondi/guscio.dart';
@@ -77,13 +78,20 @@ void main() {
     return futuro;
   }
 
+  /// Aspetta che compaia [f] (il database lavora fuori dal tempo finto).
+  Future<void> aspetta(WidgetTester tester, Finder f) async {
+    for (var i = 0; i < 6 && f.evaluate().isEmpty; i++) {
+      await attendi(tester);
+    }
+  }
+
   /// Smonta le schermate, cosi' le letture in ascolto sul database si chiudono.
   Future<void> chiudi(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await attendi(tester);
   }
 
-  Widget app({GestorePromemoria Function(Archivio)? promemoria}) {
+  Widget app({GestorePromemoria Function(Archivio)? promemoria, ArchivioScontrini? scontrini}) {
     // client che non viene mai usato per la rete in questi test
     final client = SupabaseClient(
       'http://localhost:54321',
@@ -95,6 +103,7 @@ void main() {
       archivio: archivio,
       sinc: Sincronizzazione(db, client),
       promemoria: promemoria?.call(archivio),
+      scontrini: scontrini,
       child: const GestioneFondiApp(home: Guscio()),
     );
   }
@@ -836,6 +845,99 @@ void main() {
       await finche(find.text('Siete in pari'));
       expect(find.text('Siete in pari'), findsOneWidget);
       expect(find.textContaining('Pareggio dato'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'movimenti: etichetta, scontrino e ricerca avanzata',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final scontrini = ArchivioScontrini(db, cartella: Directory('${cartella.path}/scontrini'));
+      await tester.runAsync(() async {
+        final spazio = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(spaceId: spazio, nome: 'Revolut personale', tipo: 'corrente');
+        final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();
+        await archivio.importaRevolut(
+          esito: leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']),
+          contoPerProdotto: {ProdottoRevolut.corrente: conto},
+          nomeFile: 'estratto.csv',
+        );
+        final bar = (await archivio.movimenti().first).firstWhere((m) => m.descrizione == 'Bar Centrale');
+        await scontrini.aggiungi(
+          spaceId: spazio,
+          transactionId: bar.id,
+          byte: Uint8List.fromList('%PDF-1.4 prova'.codeUnits),
+          estensione: 'pdf',
+        );
+      });
+
+      await tester.pumpWidget(app(scontrini: scontrini));
+      await attendi(tester);
+      await tester.tap(find.text('Movimenti').first);
+      await attendi(tester);
+      expect(find.byTooltip('Con scontrino'), findsOneWidget);
+
+      // etichetta nuova dalla scheda del movimento
+      await tester.tap(find.text('Pizzeria Esempio').first);
+      await attendi(tester);
+      await tester.tap(find.text('Aggiungi un\'etichetta'));
+      await attendi(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Vacanza Sicilia');
+      await attendi(tester);
+      await tester.tap(find.text('Crea "Vacanza Sicilia"'));
+      await attendi(tester);
+      await aspetta(tester, find.widgetWithText(InputChip, 'Vacanza Sicilia'));
+      expect(find.widgetWithText(InputChip, 'Vacanza Sicilia'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Etichette'))).pop();
+      await attendi(tester);
+      await aspetta(tester, find.textContaining('#Vacanza Sicilia'));
+      expect(find.textContaining('#Vacanza Sicilia'), findsOneWidget);
+
+      // ricerca avanzata per etichetta
+      await tester.tap(find.text('Filtri'));
+      await attendi(tester);
+      expect(find.text('Ricerca avanzata'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Vacanza Sicilia'));
+      await attendi(tester);
+      await tester.tap(find.text('Mostra 1 movimento'));
+      await attendi(tester);
+      expect(find.text('Filtri (1)'), findsOneWidget);
+      expect(find.text('1 movimento · uscite 18,50 €'), findsOneWidget);
+      expect(find.text('Bar Centrale'), findsNothing);
+
+      // tolto il filtro, poi solo i movimenti con scontrino
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(InputChip, '# Vacanza Sicilia'),
+          matching: find.byIcon(Icons.clear),
+        ),
+      );
+      await attendi(tester);
+      expect(find.text('Bar Centrale'), findsWidgets);
+      await tester.tap(find.text('Filtri'));
+      await attendi(tester);
+      await tester.tap(find.text('Solo con scontrino'));
+      await attendi(tester);
+      await tester.enterText(find.byKey(const Key('importo_minimo')), '4');
+      await attendi(tester);
+      await tester.tap(find.text('Mostra 1 movimento'));
+      await attendi(tester);
+      expect(find.text('Filtri (2)'), findsOneWidget);
+      expect(find.text('Pizzeria Esempio'), findsNothing);
+
+      // lo scontrino nella scheda del movimento
+      await tester.tap(find.text('Bar Centrale').first);
+      await attendi(tester);
+      expect(find.text('Scontrini'), findsOneWidget);
+      expect(find.text('PDF'), findsOneWidget);
+      // nei test la piattaforma e' Android: foto dalla galleria (o dalla fotocamera)
+      expect(find.text('Dalla galleria'), findsOneWidget);
       await chiudi(tester);
     },
   );

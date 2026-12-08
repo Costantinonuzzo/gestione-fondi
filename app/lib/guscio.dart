@@ -42,10 +42,16 @@ class _GuscioState extends State<Guscio> {
     super.didChangeDependencies();
     // movimenti dalla banca: all'apertura e quando l'app torna in primo piano
     // (al massimo ogni qualche ora, lo decide il sincronizzatore)
-    final banca = Servizi.maybeOf(context)?.banca;
-    if (banca != null && _vita == null) {
-      unawaited(banca.avvia());
-      _vita = AppLifecycleListener(onResume: () => unawaited(banca.avvia()));
+    // e scontrini rimasti da inviare
+    final servizi = Servizi.maybeOf(context);
+    if (servizi != null && _vita == null) {
+      void avvia() {
+        if (servizi.banca case final banca?) unawaited(banca.avvia());
+        if (servizi.scontrini case final scontrini?) unawaited(scontrini.invia());
+      }
+
+      avvia();
+      _vita = AppLifecycleListener(onResume: avvia);
     }
   }
 

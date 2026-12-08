@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -13,6 +14,7 @@ import 'dati/archivio.dart';
 import 'dati/banca.dart';
 import 'dati/notifiche.dart';
 import 'dati/schema.dart';
+import 'dati/scontrini.dart';
 import 'dati/servizi.dart';
 import 'dati/sincronizzazione.dart';
 import 'schermate/cancello.dart';
@@ -24,9 +26,8 @@ Future<void> main() async {
   await Supabase.initialize(url: Configurazione.supabaseUrl, publishableKey: Configurazione.supabaseChiave);
   final client = Supabase.instance.client;
 
-  final percorso = kIsWeb
-      ? 'gestione_fondi.db'
-      : p.join((await getApplicationSupportDirectory()).path, 'gestione_fondi.db');
+  final supporto = kIsWeb ? null : (await getApplicationSupportDirectory()).path;
+  final percorso = supporto == null ? 'gestione_fondi.db' : p.join(supporto, 'gestione_fondi.db');
   final db = PowerSyncDatabase(schema: schema, path: percorso);
   await db.initialize();
 
@@ -36,6 +37,13 @@ Future<void> main() async {
   final promemoria = NotificheDiSistema.supportato ? GestorePromemoria(archivio, NotificheDiSistema()) : null;
 
   final banca = SincronizzatoreBanca(archivio, PonteBancaSupabase(client));
+  final scontrini = supporto == null
+      ? null
+      : ArchivioScontrini(
+          db,
+          cartella: Directory(p.join(supporto, 'scontrini')),
+          remoto: StorageSupabase(client),
+        );
 
   runApp(
     Servizi(
@@ -43,6 +51,7 @@ Future<void> main() async {
       sinc: sinc,
       promemoria: promemoria,
       banca: banca,
+      scontrini: scontrini,
       child: const GestioneFondiApp(),
     ),
   );

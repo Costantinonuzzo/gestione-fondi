@@ -265,6 +265,46 @@ const schema = Schema([
       Index('voci_coppia_movimento', [IndexedColumn('transaction_id')]),
     ],
   ),
+  Table('tags', [
+    Column.text('space_id'),
+    Column.text('nome'),
+    Column.text('colore'),
+    Column.text('created_at'),
+    Column.text('updated_at'),
+    Column.text('deleted_at'),
+  ]),
+  Table(
+    'transaction_tags',
+    [
+      Column.text('space_id'),
+      Column.text('transaction_id'),
+      Column.text('tag_id'),
+      Column.text('created_at'),
+      Column.text('updated_at'),
+    ],
+    indexes: [
+      Index('etichette_movimento', [IndexedColumn('transaction_id')]),
+      Index('movimenti_etichetta', [IndexedColumn('tag_id')]),
+    ],
+  ),
+  Table(
+    'attachments',
+    [
+      Column.text('space_id'),
+      Column.text('transaction_id'),
+      Column.text('percorso'),
+      Column.text('mime'),
+      Column.integer('dimensione_byte'),
+      Column.text('created_at'),
+      Column.text('updated_at'),
+      Column.text('deleted_at'),
+    ],
+    indexes: [
+      Index('scontrini_movimento', [IndexedColumn('transaction_id')]),
+    ],
+  ),
+  // file degli scontrini ancora da inviare (o da cancellare) nello storage
+  Table.localOnly('scontrini_in_coda', [Column.text('azione'), Column.text('percorso'), Column.text('mime')]),
   Table('import_batches', [
     Column.text('space_id'),
     Column.text('account_id'),
