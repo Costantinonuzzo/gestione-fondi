@@ -7,6 +7,8 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import 'registro.dart';
+
 const _uuid = Uuid();
 
 /// Limite di un file, uguale a quello del bucket "scontrini" su Supabase.
@@ -194,7 +196,7 @@ class ArchivioScontrini {
       await f.writeAsBytes(byte, flush: true);
       return f;
     } catch (e) {
-      debugPrint('Scontrino non scaricato (${s.percorso}): $e');
+      Registro.avviso('Scontrino non scaricato (${s.percorso})', e);
       return null;
     }
   }
@@ -216,7 +218,7 @@ class ArchivioScontrini {
     try {
       if (await f.exists()) await f.delete();
     } on FileSystemException catch (e) {
-      debugPrint('File locale non cancellato: $e');
+      Registro.avviso('File locale non cancellato', e);
     }
     unawaited(invia());
   }
@@ -252,7 +254,7 @@ class ArchivioScontrini {
           }
         } catch (e) {
           errore.value = '$e';
-          debugPrint('Scontrino non inviato ($percorso): $e');
+          Registro.errore('Scontrino non inviato ($percorso)', e);
           return;
         }
         await db.execute('DELETE FROM scontrini_in_coda WHERE id = ? AND azione = ?', [x['id'], x['azione']]);

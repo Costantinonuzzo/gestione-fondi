@@ -7,6 +7,7 @@ import 'package:home_widget/home_widget.dart';
 
 import 'archivio.dart';
 import 'scadenze.dart';
+import 'registro.dart';
 
 /// Cosa mostra il widget della schermata Home di Android: saldo dei conti,
 /// spesa del mese e prossima scadenza. I testi si preparano qui, il widget
@@ -135,7 +136,7 @@ class AggiornaWidget {
     try {
       await schermo.mostra(await datiWidget(archivio));
     } catch (e) {
-      debugPrint('Widget della Home non aggiornato: $e');
+      Registro.avviso('Widget della Home non aggiornato', e);
     }
   }
 

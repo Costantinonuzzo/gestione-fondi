@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 import 'dart:isolate';
 import 'dart:ui' show DartPluginRegistrant, IsolateNameServer;
 
@@ -19,6 +19,7 @@ import 'notifiche.dart';
 import 'schema.dart';
 import 'sincronizzazione.dart';
 import 'widget_home.dart';
+import 'registro.dart';
 
 /// Nome del lavoro periodico registrato in Android.
 const compitoSfondo = 'aggiorna-banca-e-avvisi';
@@ -54,7 +55,7 @@ class LavoroInSfondo {
         await Workmanager().cancelByUniqueName(compitoSfondo);
       }
     } catch (e) {
-      debugPrint('Lavoro in sfondo non impostato: $e');
+      Registro.errore('Lavoro in sfondo non impostato', e);
     }
   }
 
@@ -73,7 +74,7 @@ class LavoroInSfondo {
       try {
         await aggiorna();
       } catch (e) {
-        debugPrint('Aggiornamento chiesto dal lavoro in sfondo non riuscito: $e');
+        Registro.errore('Aggiornamento chiesto dal lavoro in sfondo non riuscito', e);
       }
       messaggio.send('fatto');
     });
@@ -87,7 +88,7 @@ void eseguiInSfondo() {
     try {
       await lavoroInSfondo();
     } catch (e, st) {
-      debugPrint('Lavoro in sfondo non riuscito: $e\n$st');
+      Registro.errore('Lavoro in sfondo non riuscito', e, st);
     }
     // anche se non riesce, si riprova al prossimo giro
     return true;
@@ -111,6 +112,7 @@ Future<void> lavoroInSfondo() async {
   if (client.auth.currentSession == null) return;
 
   final supporto = (await getApplicationSupportDirectory()).path;
+  await Registro.avvia(Directory(supporto));
   final db = PowerSyncDatabase(schema: schema, path: p.join(supporto, 'gestione_fondi.db'));
   await db.initialize();
   try {
@@ -166,7 +168,7 @@ Future<void> _aspettaDati(PowerSyncDatabase db, DateTime dal) async {
   try {
     await db.statusStream.firstWhere(fatto).timeout(const Duration(minutes: 1));
   } on TimeoutException {
-    debugPrint('Dati del server non arrivati in tempo: si prosegue con quelli locali');
+    Registro.avviso('Dati del server non arrivati in tempo: si prosegue con quelli locali');
   }
 }
 

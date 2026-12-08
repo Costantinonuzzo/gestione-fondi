@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:powersync/powersync.dart';
 
+import 'registro.dart';
+
 /// PIN valido: da 4 a 8 cifre.
 bool pinValido(String pin) => RegExp(r'^\d{4,8}$').hasMatch(pin);
 
@@ -84,7 +86,7 @@ class BiometriaDispositivo implements Biometria {
     try {
       return await _auth.isDeviceSupported();
     } catch (e) {
-      debugPrint('Biometria non disponibile: $e');
+      Registro.avviso('Biometria non disponibile', e);
       return false;
     }
   }
@@ -94,7 +96,7 @@ class BiometriaDispositivo implements Biometria {
     try {
       return await _auth.authenticate(localizedReason: motivo, persistAcrossBackgrounding: true);
     } catch (e) {
-      debugPrint('Biometria non riuscita: $e');
+      Registro.errore('Biometria non riuscita', e);
       return false;
     }
   }

@@ -11,6 +11,7 @@ import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
+import 'package:gestione_fondi/dati/registro.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
@@ -31,6 +32,7 @@ import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/importa_estratto.dart';
 import 'package:gestione_fondi/schermate/letture.dart';
+import 'package:gestione_fondi/schermate/registro.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' hide Column;
@@ -1493,6 +1495,32 @@ void main() {
     await tester.tap(find.text('Più tardi'));
     await attendi(tester);
     await chiudi(tester);
+  });
+
+  testWidgets('registro degli errori: elenco, dettagli e testo da copiare', (tester) async {
+    Registro.azzera();
+    addTearDown(Registro.azzera);
+    Registro.errore('Scontrino non inviato', Exception('rete assente'));
+    String? copiato;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copiato = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: RigaRegistro())));
+    expect(find.text('1 errore negli ultimi 7 giorni'), findsOneWidget);
+    await tester.tap(find.text('Registro degli errori'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scontrino non inviato'), findsOneWidget);
+    await tester.tap(find.text('Scontrino non inviato'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('rete assente'), findsOneWidget);
+    await tester.tap(find.text('Copia'));
+    await tester.pumpAndSettle();
+    expect(copiato, contains('ERRORE: Scontrino non inviato'));
+    expect(find.textContaining('Registro copiato'), findsOneWidget);
   });
 
   testWidgets('aggiornamenti: "Aggiorna" scarica direttamente il file della nuova versione', (tester) async {

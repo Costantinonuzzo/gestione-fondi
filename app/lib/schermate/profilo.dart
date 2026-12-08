@@ -16,6 +16,7 @@ import 'aggiornamento.dart';
 import 'backup.dart';
 import 'banca.dart';
 import 'blocco.dart';
+import 'registro.dart';
 
 /// Account, stato della sincronizzazione e inviti nello spazio di coppia.
 class Profilo extends StatefulWidget {
@@ -258,6 +259,7 @@ class _ProfiloState extends State<Profilo> {
           const SizedBox(height: 16),
           Text('App', style: testo.titleMedium),
           SezioneVersione(controllo: servizi.aggiornamenti),
+          const RigaRegistro(),
         ],
       ),
     );

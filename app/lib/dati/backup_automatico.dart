@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'backup.dart';
+import 'registro.dart';
 
 /// Impostazioni del backup automatico di questo dispositivo.
 class ImpostazioniBackupAuto {
@@ -113,7 +114,7 @@ class BackupAutomatico {
       try {
         await f.delete();
       } on FileSystemException catch (e) {
-        debugPrint('Backup vecchio non cancellato: $e');
+        Registro.avviso('Backup vecchio non cancellato', e);
       }
     }
   }

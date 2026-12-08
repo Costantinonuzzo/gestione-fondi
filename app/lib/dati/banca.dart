@@ -5,6 +5,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'archivio.dart';
+import 'registro.dart';
 
 /// Un conto autorizzato dalla banca dentro un collegamento.
 class ContoBanca {
@@ -357,7 +358,7 @@ class SincronizzatoreBanca {
     try {
       await aggiornaTutti();
     } catch (e) {
-      debugPrint('Aggiornamento dalla banca non riuscito: $e');
+      Registro.errore('Aggiornamento dalla banca non riuscito', e);
     }
   }
 }

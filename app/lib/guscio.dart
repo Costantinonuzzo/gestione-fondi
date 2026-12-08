@@ -15,6 +15,7 @@ import 'schermate/nuovo_movimento.dart';
 import 'schermate/piani.dart';
 import 'schermate/profilo.dart';
 import 'schermate/scadenze.dart';
+import 'dati/registro.dart';
 
 /// Struttura principale: barra laterale su PC e tablet, barra in basso su telefono.
 class Guscio extends StatefulWidget {
@@ -63,7 +64,7 @@ class _GuscioState extends State<Guscio> {
         try {
           await backup?.forse();
         } catch (e) {
-          debugPrint('Backup automatico non riuscito: $e');
+          Registro.errore('Backup automatico non riuscito', e);
         }
       }
 
@@ -105,7 +106,7 @@ class _GuscioState extends State<Guscio> {
     try {
       await proponiAggiornamento(context, controllo);
     } catch (e) {
-      debugPrint('Controllo degli aggiornamenti non riuscito: $e');
+      Registro.errore('Controllo degli aggiornamenti non riuscito', e);
     } finally {
       _proponendo = false;
     }

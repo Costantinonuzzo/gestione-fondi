@@ -7,6 +7,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'archivio.dart';
+import 'registro.dart';
 
 /// Il modo in cui il dispositivo mostra le notifiche.
 abstract class CanaleNotifiche {
@@ -201,7 +202,7 @@ class GestorePromemoria {
       await p.segnaMostrati(recenti.where((x) => !gia.contains(x.chiave)).map((x) => x.chiave));
     } catch (e, st) {
       // un avviso mancato non deve fermare l'app
-      debugPrint('Promemoria non aggiornati: $e\n$st');
+      Registro.errore('Promemoria non aggiornati', e, st);
     }
   }
 

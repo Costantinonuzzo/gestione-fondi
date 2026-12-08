@@ -6,6 +6,7 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../configurazione.dart';
+import 'registro.dart';
 
 /// Esito dell'invio di una modifica al server.
 enum EsitoInvio { inviato, rifiutato }
@@ -134,7 +135,7 @@ class Sincronizzazione {
         ScrittoreSupabase(client),
         rifiuti: (voce, errore) {
           ultimoRifiuto.value = '${voce.table}: $errore';
-          debugPrint('Modifica rifiutata dal server (${voce.table} ${voce.id}): $errore');
+          Registro.errore('Modifica rifiutata dal server (${voce.table} ${voce.id})', errore);
         },
       ),
     );

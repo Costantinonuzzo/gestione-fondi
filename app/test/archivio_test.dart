@@ -19,6 +19,7 @@ import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
 import 'package:gestione_fondi/dati/previsione.dart';
+import 'package:gestione_fondi/dati/registro.dart';
 import 'package:gestione_fondi/dati/promemoria.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/ricerca.dart';
@@ -2689,6 +2690,52 @@ void main() {
       expect(nascosto.saldo, isNot(contains('€')));
       expect(nascosto.speso, contains('PIN'));
       await aggiorna.ferma();
+    },
+  );
+
+  test(
+    'registro degli errori: righe salvate su file, riletta all\'avvio, rapporto, limite e svuota',
+    () async {
+      final cartella = await Directory.systemTemp.createTemp('registro');
+      addTearDown(() async {
+        Registro.azzera();
+        await cartella.delete(recursive: true);
+      });
+      Registro.azzera();
+      await Registro.avvia(cartella);
+      expect(Registro.voci, isEmpty);
+      Registro.avviso('Biometria non disponibile');
+      Registro.errore('Aggiornamento dalla banca non riuscito', Exception('timeout'), StackTrace.current);
+      expect(Registro.voci.map((v) => v.messaggio), [
+        'Aggiornamento dalla banca non riuscito',
+        'Biometria non disponibile',
+      ]);
+      expect(Registro.voci.first.dettagli, contains('timeout'));
+      expect(Registro.erroriRecenti(), 1);
+      expect(Registro.erroriRecenti(adesso: DateTime.now().add(const Duration(days: 8))), 0);
+
+      final testo = Registro.rapporto(versione: 38);
+      expect(testo, startsWith('Gestione Fondi versione 38'));
+      expect(testo, contains('ERRORE: Aggiornamento dalla banca non riuscito'));
+      expect(testo, contains('avviso: Biometria non disponibile'));
+
+      // riaperta l'app, le righe ci sono ancora
+      Registro.azzera();
+      await Registro.avvia(cartella);
+      expect(Registro.voci, hasLength(2));
+
+      // il file non cresce oltre il doppio del massimo
+      for (var i = 0; i < Registro.massimo * 2 + 5; i++) {
+        Registro.avviso('riga $i');
+      }
+      expect(Registro.voci, hasLength(Registro.massimo));
+      final file = File('${cartella.path}${Platform.pathSeparator}registro_errori.jsonl');
+      expect(file.readAsLinesSync().length, lessThanOrEqualTo(Registro.massimo * 2));
+      expect(Registro.voci.first.messaggio, 'riga ${Registro.massimo * 2 + 4}');
+
+      await Registro.svuota();
+      expect(Registro.voci, isEmpty);
+      expect(file.existsSync(), isFalse);
     },
   );
 

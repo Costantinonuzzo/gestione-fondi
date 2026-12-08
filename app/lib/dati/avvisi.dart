@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:fondi_core/fondi_core.dart';
 
 import 'archivio.dart';
 import 'notifiche.dart';
+import 'registro.dart';
 
 /// Impostazioni degli avvisi su questo dispositivo e movimenti da valutare.
 class ArchivioAvvisi {
@@ -249,7 +249,7 @@ class GestoreAvvisi {
       return daMostrare;
     } catch (e, st) {
       // un avviso mancato non deve fermare l'app
-      debugPrint('Avvisi non controllati: $e\n$st');
+      Registro.errore('Avvisi non controllati', e, st);
       return const [];
     }
   }

@@ -23,6 +23,7 @@ import 'dati/sfondo.dart';
 import 'dati/sincronizzazione.dart';
 import 'schermate/blocco.dart';
 import 'schermate/cancello.dart';
+import 'dati/registro.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +33,16 @@ Future<void> main() async {
   final client = Supabase.instance.client;
 
   final supporto = kIsWeb ? null : (await getApplicationSupportDirectory()).path;
+  if (supporto != null) await Registro.avvia(Directory(supporto));
+  // gli errori imprevisti finiscono nel registro (Profilo > Registro degli errori)
+  FlutterError.onError = (dettagli) {
+    FlutterError.presentError(dettagli);
+    Registro.errore('Errore dello schermo', dettagli.exception, dettagli.stack);
+  };
+  PlatformDispatcher.instance.onError = (errore, pila) {
+    Registro.errore('Errore imprevisto', errore, pila);
+    return true;
+  };
   final percorso = supporto == null ? 'gestione_fondi.db' : p.join(supporto, 'gestione_fondi.db');
   final db = PowerSyncDatabase(schema: schema, path: percorso);
   await db.initialize();
@@ -96,7 +107,7 @@ Future<void> main() async {
         try {
           if (await archivio.promemoria.attivi()) await promemoria.canale.chiediPermesso();
         } catch (e) {
-          debugPrint('Permesso notifiche non chiesto: $e');
+          Registro.avviso('Permesso notifiche non chiesto', e);
         }
         await promemoria.aggiorna();
       }),
