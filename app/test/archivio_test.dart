@@ -1228,6 +1228,87 @@ void main() {
     expect(elenco[1].previstoMese.last, c.saldoFinaleCent);
   });
 
+  test('sezioni: personale e coppia separano conti, movimenti, totali, patrimonio e previsione', () async {
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    final comune = await archivio.creaConto(
+      spaceId: coppia,
+      nome: 'Cointestato',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: DateTime(2026, 11, 1),
+    );
+    final mio = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Personale',
+      tipo: 'corrente',
+      saldoInizialeCent: 20000,
+      dataSaldoIniziale: DateTime(2026, 11, 1),
+    );
+    for (final (id, spazio, conto, importo, tipo) in [
+      ('c1', coppia, comune, -5000, 'uscita'),
+      ('p1', personale, mio, -1500, 'uscita'),
+      ('p2', personale, mio, 200000, 'entrata'),
+    ]) {
+      await db.execute(
+        'INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) '
+        "VALUES (?, ?, ?, '2026-11-10', ?, ?, 'registrato', ?)",
+        [id, spazio, conto, importo, tipo, id],
+      );
+    }
+    await inviaModifiche(db, ScrittoreFinto());
+    final novembre = DateTime(2026, 11);
+    Future<Set<String>> movimenti() async => {for (final m in await archivio.movimenti().first) m.id};
+
+    // all'inizio si vede tutto
+    expect(await archivio.sezione().first, Sezione.tutto);
+    expect(await movimenti(), {'c1', 'p1', 'p2'});
+    expect((await archivio.totaliMese(novembre).first).usciteCent, 6500);
+    expect((await archivio.contiDellaSezione().first).map((c) => c.nome), ['Cointestato', 'Personale']);
+
+    // solo i conti personali
+    await archivio.scegliSezione(Sezione.personale);
+    expect(await movimenti(), {'p1', 'p2'});
+    final totali = await archivio.totaliMese(novembre).first;
+    expect((totali.entrateCent, totali.usciteCent), (200000, 1500));
+    expect(await archivio.spesePerCategoria(novembre).first, {null: 1500});
+    final andamento = await archivio.andamento(oggi: DateTime(2026, 12, 8)).first;
+    expect(andamento[10].$2.usciteCent, 1500);
+    expect((await archivio.contiDellaSezione().first).map((c) => c.nome), ['Personale']);
+    expect(await archivio.conti().first, hasLength(2), reason: 'gli altri elenchi restano completi');
+    final patrimonio = await archivio.patrimonio
+        .andamento(dal: DateTime(2026, 11, 1), al: DateTime(2026, 12, 8))
+        .first;
+    expect(patrimonio.attuale, 20000 - 1500 + 200000);
+    expect((await archivio.previsione.osserva().first).map((p) => p.nome), ['Personale']);
+
+    // solo il cointestato; uno stream gia' aperto passa alla sezione nuova
+    final visti = <Set<String>>[];
+    final ascolto = archivio.movimenti().listen((m) => visti.add({for (final x in m) x.id}));
+    Future<void> finche(bool Function() condizione) async {
+      for (var i = 0; i < 100 && !condizione(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(condizione(), isTrue);
+    }
+
+    await finche(() => visti.isNotEmpty);
+    expect(visti.last, {'p1', 'p2'});
+    await archivio.scegliSezione(Sezione.coppia);
+    await finche(() => visti.last.length == 1);
+    expect(visti.last, {'c1'});
+    await ascolto.cancel();
+    expect((await archivio.contiDellaSezione().first).map((c) => c.nome), ['Cointestato']);
+    expect((await archivio.previsione.osserva().first).map((p) => p.nome), ['Coppia']);
+
+    // la scelta resta su questo dispositivo, anche riaprendo l'app
+    final riaperto = Archivio(db, utenteId: () => utente);
+    await riaperto.caricaSezione();
+    expect(await riaperto.sezione().first, Sezione.coppia);
+    expect((await riaperto.contiDellaSezione().first).map((c) => c.nome), ['Cointestato']);
+    expect(await db.getAll('SELECT * FROM ps_crud'), isEmpty, reason: 'la scelta non va sul server');
+  });
+
   test('etichette: nomi senza doppioni, sui movimenti, rinomina che unisce, eliminazione', () async {
     final personale = await spazioPersonale();
     final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');

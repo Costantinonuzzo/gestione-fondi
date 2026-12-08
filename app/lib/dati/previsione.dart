@@ -14,9 +14,13 @@ class PrevisioneSpazio {
     required this.giorniMese,
     required this.realeMese,
     required this.entrateFisse,
+    this.tipoSpazio,
   });
 
   final String? spaceId;
+
+  /// 'personale' o 'condiviso'; null per la previsione di tutti i conti.
+  final String? tipoSpazio;
   final String nome;
   final Previsione previsione;
 
@@ -44,9 +48,22 @@ class ArchivioPrevisione {
   final Archivio archivio;
   final DateTime Function() _adesso;
 
-  Stream<List<PrevisioneSpazio>> osserva() => archivio.db
-      .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'recurrences', 'spaces'})
-      .asyncMap((_) => calcola());
+  /// Le previsioni della sezione scelta: tutte, o solo quella del suo spazio.
+  Stream<List<PrevisioneSpazio>> osserva() => archivio.perSezione(
+    (tipo) => archivio.db
+        .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'recurrences', 'spaces'})
+        .asyncMap((_) => calcola())
+        .map((elenco) => soloSezione(elenco, tipo)),
+  );
+
+  /// Con un solo spazio la previsione di "tutti i conti" e' gia' quella dello spazio.
+  static List<PrevisioneSpazio> soloSezione(List<PrevisioneSpazio> elenco, String? tipoSpazio) =>
+      tipoSpazio == null || elenco.length < 2
+      ? elenco
+      : [
+          for (final p in elenco)
+            if (p.tipoSpazio == tipoSpazio) p,
+        ];
 
   /// Prima la previsione di tutti i conti, poi quella di ogni spazio (coppia, personale).
   Future<List<PrevisioneSpazio>> calcola() async {
@@ -132,6 +149,7 @@ class ArchivioPrevisione {
         giorniMese: giorniMese,
         realeMese: [for (var i = 0; i < giorniMese.length; i++) i < reale.length ? reale[i] : null],
         entrateFisse: mie.any((s) => s.entrata),
+        tipoSpazio: tipoSpazio,
       );
     }
 

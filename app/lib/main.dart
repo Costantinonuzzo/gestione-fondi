@@ -36,6 +36,7 @@ Future<void> main() async {
 
   final sinc = Sincronizzazione(db, client);
   final archivio = Archivio(db, utenteId: () => sinc.utenteId);
+  await archivio.caricaSezione();
 
   final promemoria = NotificheDiSistema.supportato ? GestorePromemoria(archivio, NotificheDiSistema()) : null;
 

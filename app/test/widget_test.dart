@@ -159,13 +159,89 @@ void main() {
       expect(find.text('Crea spazio di coppia'), findsOneWidget);
 
       await tester.tap(find.text('Crea spazio di coppia'));
-      await attendi(tester);
+      await aspetta(tester, find.text('Conti condivisi'));
 
       expect(find.text('Crea spazio di coppia'), findsNothing);
       expect(find.text('Revolut cointestato'), findsWidgets);
       expect(find.text('Conti condivisi'), findsOneWidget);
       final spazi = await leggi(tester, () => db.getAll('SELECT nome, tipo FROM spaces'));
       expect(spazi.single['tipo'], 'condiviso');
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'sezioni: Personale mostra solo i propri conti e movimenti, Coppia solo il cointestato',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      const utente = '11111111-1111-1111-1111-111111111111';
+      final archivio = Archivio(db, utenteId: () => utente);
+      await tester.runAsync(() async {
+        const personale = '99999999-0000-0000-0000-000000000001';
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        final comune = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Revolut cointestato',
+          tipo: 'corrente',
+        );
+        final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+        final oggi = DateTime.now();
+        final data = '${oggi.year}-${oggi.month.toString().padLeft(2, '0')}-01';
+        for (final (id, spazio, conto, descrizione) in [
+          ('c1', coppia, comune, 'Spesa comune'),
+          ('p1', personale, mio, 'Regalo personale'),
+        ]) {
+          await db.execute(
+            'INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) '
+            "VALUES (?, ?, ?, ?, -1000, 'uscita', 'registrato', ?)",
+            [id, spazio, conto, data, descrizione],
+          );
+        }
+      });
+
+      Finder segmento(String nome) =>
+          find.descendant(of: find.byType(SegmentedButton<Sezione>), matching: find.text(nome));
+
+      await tester.pumpWidget(app());
+      await aspetta(tester, segmento('Tutto'));
+      await aspetta(tester, find.text('Conti condivisi'));
+      expect(segmento('Tutto'), findsOneWidget);
+      expect(find.text('Conti condivisi'), findsOneWidget);
+      expect(find.text('Conti personali'), findsOneWidget);
+
+      await tester.tap(find.text('Movimenti').first);
+      await aspetta(tester, find.text('Regalo personale'));
+      expect(find.text('Spesa comune'), findsOneWidget);
+      expect(find.text('Regalo personale'), findsOneWidget);
+
+      await aspetta(tester, segmento('Personale'));
+      await tester.tap(segmento('Personale'));
+      await attendi(tester);
+      expect(find.text('Spesa comune'), findsNothing);
+      expect(find.text('Regalo personale'), findsOneWidget);
+
+      // la scelta vale anche nel cruscotto
+      await tester.tap(find.text('Cruscotto').first);
+      await aspetta(tester, find.text('Conti personali'));
+      expect(find.text('Conti condivisi'), findsNothing);
+      expect(find.text('Conti personali'), findsOneWidget);
+
+      await tester.tap(segmento('Coppia'));
+      await attendi(tester);
+      expect(find.text('Conti condivisi'), findsOneWidget);
+      expect(find.text('Conti personali'), findsNothing);
+      await tester.tap(find.text('Movimenti').first);
+      await aspetta(tester, find.text('Spesa comune'));
+      expect(find.text('Spesa comune'), findsOneWidget);
+      expect(find.text('Regalo personale'), findsNothing);
       await chiudi(tester);
     },
   );
@@ -209,7 +285,7 @@ void main() {
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
-      await attendi(tester);
+      await aspetta(tester, find.textContaining('Da categorizzare ('));
       expect(find.textContaining('Da categorizzare ('), findsOneWidget);
 
       await tester.tap(find.text('Google').first);
@@ -1013,7 +1089,7 @@ void main() {
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
-      await attendi(tester);
+      await aspetta(tester, find.text('Bar Centrale'));
       await tester.tap(find.text('Bar Centrale').first);
       await attendi(tester);
       await tester.tap(find.textContaining('È un trasferimento interno'));
@@ -1062,7 +1138,7 @@ void main() {
       await tester.pumpWidget(app(scontrini: scontrini));
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
-      await attendi(tester);
+      await aspetta(tester, find.byTooltip('Con scontrino'));
       expect(find.byTooltip('Con scontrino'), findsOneWidget);
 
       // etichetta nuova dalla scheda del movimento

@@ -80,6 +80,29 @@ il codice in `supabase/functions/banca`.
 Se sul conto c'erano già movimenti importati dal CSV, la prima lettura parte dal
 giorno dopo l'ultimo, così non si creano doppioni.
 
+## Il conto personale dell'altra persona dello spazio
+
+Ognuno ha il suo spazio **Personale**, creato da solo alla registrazione: i
+conti e i movimenti che ci stanno li vede solo chi lo possiede. Il cointestato
+sta nello spazio di coppia e lo vedono entrambi, con il collegamento alla banca
+già fatto da chi l'ha collegato per primo (non va ricollegato).
+
+Per collegare anche il conto personale dell'altra persona:
+
+1. Chi ha creato lo spazio di coppia va in **Profilo → Invita** e manda il
+   codice all'altra persona, che si registra nell'app e lo inserisce nel
+   Cruscotto in "Hai ricevuto un codice di invito?".
+2. Nel Cruscotto preme **Crea** su "Aggiungi il tuo conto personale".
+3. Nel [Control Panel](https://enablebanking.com/cp/applications) di Enable
+   Banking, sull'applicazione di Gestione Fondi, **Link accounts**: sceglie
+   Revolut e accede con il **proprio** Revolut. In modalità gratuita l'app legge
+   solo i conti collegati qui.
+4. Nell'app, **Movimenti → Banca → Collega** sul suo conto personale.
+
+In alto in Cruscotto e Movimenti la scelta **Tutto · Personale · Coppia**
+mostra tutti i conti, solo i propri personali o solo quelli condivisi. Resta
+salvata sul dispositivo.
+
 ## Problemi comuni
 
 - **"Il server non è ancora pronto"**: la funzione non è pubblicata (passo 4) o

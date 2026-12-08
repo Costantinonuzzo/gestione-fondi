@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
+import '../comune/sezione.dart';
 import '../dati/archivio.dart';
 import '../dati/ricerca.dart';
 import '../dati/servizi.dart';
@@ -11,8 +12,9 @@ import 'dettaglio_movimento.dart';
 import 'filtri_movimenti.dart';
 import 'importa_revolut.dart';
 
-/// Elenco dei movimenti di tutti i conti, raggruppati per giorno, con ricerca
-/// e filtri (periodo, importo, tipo, conto, categoria, etichetta, scontrino).
+/// Elenco dei movimenti della sezione scelta (tutti, personali o di coppia),
+/// raggruppati per giorno, con ricerca e filtri (periodo, importo, tipo, conto,
+/// categoria, etichetta, scontrino).
 class Movimenti extends StatefulWidget {
   const Movimenti({super.key});
 
@@ -111,9 +113,11 @@ class _MovimentiState extends State<Movimenti> {
                 ],
               ),
             );
+            const sezione = SceltaSezione(padding: EdgeInsets.fromLTRB(16, 8, 16, 0));
             if (elenco.isEmpty) {
               return ListView(
                 children: [
+                  sezione,
                   if (tutti.isNotEmpty) filtri,
                   Padding(
                     padding: const EdgeInsets.all(24),
@@ -129,7 +133,7 @@ class _MovimentiState extends State<Movimenti> {
                 ],
               );
             }
-            final righe = <Widget>[filtri];
+            final righe = <Widget>[sezione, filtri];
             if (!_filtro.vuoto) {
               final totali = TotaliRicerca(elenco);
               righe.add(

@@ -7,20 +7,28 @@ class ArchivioPatrimonio {
   ArchivioPatrimonio(this.archivio);
   final Archivio archivio;
 
-  /// Andamento giorno per giorno da [dal] ad [al]; si aggiorna a ogni modifica.
-  Stream<AndamentoSaldi> andamento({required DateTime dal, required DateTime al}) => archivio.db
-      .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'spaces'})
-      .asyncMap((_) => calcola(dal: dal, al: al));
+  /// Andamento giorno per giorno da [dal] ad [al] dei conti della sezione scelta;
+  /// si aggiorna a ogni modifica.
+  Stream<AndamentoSaldi> andamento({required DateTime dal, required DateTime al}) => archivio.perSezione(
+    (tipo) => archivio.db
+        .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'spaces'})
+        .asyncMap((_) => calcola(dal: dal, al: al, tipoSpazio: tipo)),
+  );
 
-  Future<AndamentoSaldi> calcola({required DateTime dal, required DateTime al}) async {
-    final conti = await archivio.db.getAll('''
+  /// Con [tipoSpazio] ('personale' o 'condiviso') solo i conti di quel tipo di spazio.
+  Future<AndamentoSaldi> calcola({required DateTime dal, required DateTime al, String? tipoSpazio}) async {
+    final conti = await archivio.db.getAll(
+      '''
       SELECT a.id, a.nome, a.tipo, s.tipo AS tipo_spazio, COALESCE(a.saldo_iniziale_cent, 0) AS saldo,
              a.data_saldo_iniziale
       FROM accounts a JOIN spaces s ON s.id = a.space_id
       -- come il totale del cruscotto: i conti archiviati non contano
       WHERE a.deleted_at IS NULL AND s.deleted_at IS NULL AND COALESCE(a.archiviato, 0) = 0
+        AND (? IS NULL OR s.tipo = ?)
       ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
-    ''');
+    ''',
+      [tipoSpazio, tipoSpazio],
+    );
     final movimenti = await archivio.db.getAll(
       '''
       SELECT t.account_id, t.data, SUM(t.importo_cent) AS importo

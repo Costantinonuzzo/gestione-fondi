@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fondi_core/fondi_core.dart';
 import 'package:powersync/powersync.dart';
 import 'package:uuid/uuid.dart';
@@ -20,6 +22,21 @@ class Spazio {
   final String tipo; // personale | condiviso
   final String? ownerId;
   bool get condiviso => tipo == 'condiviso';
+}
+
+/// Cosa mostrano Cruscotto e Movimenti: tutti i conti, solo quelli personali
+/// di chi usa l'app (gli altri non arrivano mai sul suo dispositivo) o solo
+/// quelli dello spazio di coppia.
+enum Sezione {
+  tutto(null, 'Tutto'),
+  personale('personale', 'Personale'),
+  coppia('condiviso', 'Coppia');
+
+  const Sezione(this.tipoSpazio, this.nome);
+
+  /// Tipo di spazio da mostrare (null = tutti).
+  final String? tipoSpazio;
+  final String nome;
 }
 
 class Conto {
@@ -226,6 +243,81 @@ class Archivio {
   late final previsione = ArchivioPrevisione(this);
   late final etichette = ArchivioEtichette(db);
 
+  // ---------------------------------------------------------------- sezione
+
+  static const _chiaveSezione = 'sezione';
+  var _sezione = Sezione.tutto;
+  Future<void>? _sezioneLetta;
+  final _cambiSezione = StreamController<Sezione>.broadcast();
+
+  /// Legge la sezione salvata su questo dispositivo (all'avvio, prima di mostrare l'app).
+  Future<void> caricaSezione() => _sezioneLetta ??= () async {
+    final r = await db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [_chiaveSezione]);
+    final letta = Sezione.values.asNameMap()[r?['valore']] ?? Sezione.tutto;
+    if (letta != _sezione) {
+      _sezione = letta;
+      _cambiSezione.add(letta);
+    }
+  }();
+
+  /// La sezione attuale, poi ogni cambio.
+  Stream<Sezione> sezione() {
+    StreamSubscription<Sezione>? cambi;
+    late final StreamController<Sezione> uscita;
+    uscita = StreamController<Sezione>(
+      onListen: () {
+        uscita.add(_sezione);
+        cambi = _cambiSezione.stream.listen(uscita.add);
+        unawaited(caricaSezione());
+      },
+      onCancel: () => cambi?.cancel(),
+    );
+    return uscita.stream;
+  }
+
+  /// Sceglie la sezione (resta salvata solo su questo dispositivo).
+  Future<void> scegliSezione(Sezione s) async {
+    await caricaSezione();
+    if (s == _sezione) return;
+    _sezione = s;
+    _cambiSezione.add(s);
+    await db.writeTransaction((tx) async {
+      await tx.execute('DELETE FROM impostazioni WHERE id = ?', [_chiaveSezione]);
+      await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [_chiaveSezione, s.name]);
+    });
+  }
+
+  /// Ripete [crea] con il tipo di spazio della sezione, ogni volta che cambia.
+  /// Parte subito con la sezione gia' nota, senza aspettare il database.
+  Stream<T> perSezione<T>(Stream<T> Function(String? tipoSpazio) crea) {
+    StreamSubscription<Sezione>? cambi;
+    StreamSubscription<T>? interno;
+    Sezione? attuale;
+    late final StreamController<T> uscita;
+    void collega(Sezione s) {
+      if (s == attuale) return;
+      attuale = s;
+      unawaited(interno?.cancel());
+      interno = crea(s.tipoSpazio).listen(uscita.add, onError: uscita.addError);
+    }
+
+    uscita = StreamController<T>(
+      onListen: () {
+        collega(_sezione);
+        cambi = _cambiSezione.stream.listen(collega);
+        unawaited(caricaSezione());
+      },
+      onCancel: () async {
+        await cambi?.cancel();
+        await interno?.cancel();
+      },
+    );
+    return uscita.stream;
+  }
+
+  /// Condizione SQL sui movimenti della sezione: due parametri, entrambi il tipo di spazio.
+  static const _soloSezione = ' AND (? IS NULL OR t.space_id IN (SELECT id FROM spaces WHERE tipo = ?))';
+
   String get _utente {
     final id = utenteId();
     if (id == null) throw StateError('Nessun utente collegato');
@@ -250,13 +342,19 @@ class Archivio {
     FROM accounts a
     JOIN spaces s ON s.id = a.space_id
     LEFT JOIN transactions t ON t.account_id = a.id
-    WHERE a.deleted_at IS NULL AND COALESCE(a.archiviato, 0) = 0
+    WHERE a.deleted_at IS NULL AND COALESCE(a.archiviato, 0) = 0 AND (? IS NULL OR s.tipo = ?)
     GROUP BY a.id
     ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
   ''';
 
-  Stream<List<Conto>> conti() => db
-      .watch(_sqlConti)
+  /// Tutti i conti visibili, qualunque sia la sezione.
+  Stream<List<Conto>> conti() => _conti(null);
+
+  /// I conti della sezione scelta (per il cruscotto).
+  Stream<List<Conto>> contiDellaSezione() => perSezione(_conti);
+
+  Stream<List<Conto>> _conti(String? tipoSpazio) => db
+      .watch(_sqlConti, parameters: [tipoSpazio, tipoSpazio])
       .map(
         (r) => [
           for (final x in r)
@@ -272,7 +370,11 @@ class Archivio {
         ],
       );
 
-  Stream<List<VoceMovimento>> movimenti({int limite = 500}) => db
+  /// Movimenti della sezione scelta, dal piu' recente.
+  Stream<List<VoceMovimento>> movimenti({int limite = 500}) =>
+      perSezione((tipo) => _movimenti(limite: limite, tipoSpazio: tipo));
+
+  Stream<List<VoceMovimento>> _movimenti({required int limite, String? tipoSpazio}) => db
       .watch(
         '''
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, t.importo_cent, t.tipo,
@@ -289,12 +391,12 @@ class Archivio {
         JOIN accounts a ON a.id = t.account_id
         LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
         LEFT JOIN categories c ON c.id = s.category_id
-        WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato'$_soloSezione
         GROUP BY t.id
         ORDER BY t.data DESC, t.created_at DESC
         LIMIT ?
       ''',
-        parameters: [limite],
+        parameters: [tipoSpazio, tipoSpazio, limite],
       )
       .map(
         (r) => [
@@ -381,18 +483,20 @@ class Archivio {
   Stream<TotaliMese> totaliMese(DateTime mese) {
     final inizio = DateTime(mese.year, mese.month);
     final fine = DateTime(mese.year, mese.month + 1);
-    return db
-        .watch(
-          '''
+    return perSezione(
+      (tipo) => db
+          .watch(
+            '''
       SELECT
         COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
         COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
       FROM transactions t
-      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?$_soloSezione
     ''',
-          parameters: [_data(inizio), _data(fine)],
-        )
-        .map((r) => TotaliMese(r.first['entrate'] as int, r.first['uscite'] as int));
+            parameters: [_data(inizio), _data(fine), tipo, tipo],
+          )
+          .map((r) => TotaliMese(r.first['entrate'] as int, r.first['uscite'] as int)),
+    );
   }
 
   /// Spesa netta del mese per categoria (uscite meno rimborsi), in valore assoluto.
@@ -400,49 +504,53 @@ class Archivio {
   Stream<Map<String?, int>> spesePerCategoria(DateTime mese) {
     final inizio = DateTime(mese.year, mese.month);
     final fine = DateTime(mese.year, mese.month + 1);
-    return db
-        .watch(
-          '''
+    return perSezione(
+      (tipo) => db
+          .watch(
+            '''
       SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
       FROM transactions t
       LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
         AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
-        AND COALESCE(c.conta_come_spesa, 1) = 1
+        AND COALESCE(c.conta_come_spesa, 1) = 1$_soloSezione
       GROUP BY s.category_id
     ''',
-          parameters: [_data(inizio), _data(fine)],
-        )
-        .map((r) => {for (final x in r) x['category_id'] as String?: x['spesa'] as int});
+            parameters: [_data(inizio), _data(fine), tipo, tipo],
+          )
+          .map((r) => {for (final x in r) x['category_id'] as String?: x['spesa'] as int}),
+    );
   }
 
   /// Entrate e uscite degli ultimi [mesi] mesi (mese corrente compreso), dal piu' vecchio.
   Stream<List<(DateTime, TotaliMese)>> andamento({int mesi = 12, DateTime? oggi}) {
     final adesso = oggi ?? DateTime.now();
     final primo = DateTime(adesso.year, adesso.month - mesi + 1);
-    return db
-        .watch(
-          '''
+    return perSezione(
+      (tipo) => db
+          .watch(
+            '''
       SELECT substr(t.data, 1, 7) AS mese,
         COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
         COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
       FROM transactions t
-      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ?
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ?$_soloSezione
       GROUP BY mese
     ''',
-          parameters: [_data(primo)],
-        )
-        .map((r) {
-          final perMese = {
-            for (final x in r) x['mese'] as String: TotaliMese(x['entrate'] as int, x['uscite'] as int),
-          };
-          return [
-            for (var i = 0; i < mesi; i++)
-              if (DateTime(primo.year, primo.month + i) case final m)
-                (m, perMese[_data(m).substring(0, 7)] ?? TotaliMese(0, 0)),
-          ];
-        });
+            parameters: [_data(primo), tipo, tipo],
+          )
+          .map((r) {
+            final perMese = {
+              for (final x in r) x['mese'] as String: TotaliMese(x['entrate'] as int, x['uscite'] as int),
+            };
+            return [
+              for (var i = 0; i < mesi; i++)
+                if (DateTime(primo.year, primo.month + i) case final m)
+                  (m, perMese[_data(m).substring(0, 7)] ?? TotaliMese(0, 0)),
+            ];
+          }),
+    );
   }
 
   Future<Set<String>> hashEsistenti(Iterable<String> accountIds, {Set<String> esclusi = const {}}) async {

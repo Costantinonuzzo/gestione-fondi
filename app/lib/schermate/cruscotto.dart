@@ -8,6 +8,7 @@ import '../comune/conti.dart';
 import '../comune/errori.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
+import '../comune/sezione.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
@@ -81,6 +82,7 @@ class _Contenuto extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (!Configurazione.sincronizzazioneConfigurata) const _AvvisoSincronizzazione(),
+        const SceltaSezione(padding: EdgeInsets.only(bottom: 12)),
         if (condiviso == null)
           const _PrimoAvvio()
         else if (personale != null && contiPersonali.isEmpty)
@@ -88,10 +90,11 @@ class _Contenuto extends StatelessWidget {
         const PuntiDiAttenzione(),
         if (conti.isNotEmpty) const RiquadroPatrimonio(),
         if (conti.isNotEmpty) const RiquadroPrevisione(),
-        if (condiviso != null) const RiquadroCoppia(),
+        if (condiviso != null)
+          const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
         const _RiepilogoMese(),
         const SizedBox(height: 16),
-        _ElencoConti(spazi: spazi, conti: conti),
+        _ElencoConti(spazi: spazi),
       ],
     );
   }
@@ -442,13 +445,32 @@ class Riquadro extends StatelessWidget {
   );
 }
 
-class _ElencoConti extends StatelessWidget {
-  const _ElencoConti({required this.spazi, required this.conti});
+/// I conti della sezione scelta, con il loro totale.
+class _ElencoConti extends StatefulWidget {
+  const _ElencoConti({required this.spazi});
   final List<Spazio> spazi;
-  final List<Conto> conti;
 
   @override
-  Widget build(BuildContext context) {
+  State<_ElencoConti> createState() => _ElencoContiState();
+}
+
+class _ElencoContiState extends State<_ElencoConti> {
+  Stream<List<Conto>>? _conti;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _conti ??= Servizi.of(context).archivio.contiDellaSezione();
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<Conto>>(
+    stream: _conti,
+    builder: (context, s) => s.hasData ? _elenco(context, s.data!) : const SizedBox.shrink(),
+  );
+
+  Widget _elenco(BuildContext context, List<Conto> conti) {
+    final spazi = widget.spazi;
     final testo = Theme.of(context).textTheme;
     final totale = conti.fold<int>(0, (t, c) => t + c.saldoCent);
     final gruppi = [
