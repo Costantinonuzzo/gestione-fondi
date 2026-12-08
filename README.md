@@ -35,7 +35,10 @@ cd pacchetti/fondi_core && dart pub get && dart test
 cd app && flutter test && flutter run -d windows
 ```
 
-Ogni push su GitHub esegue i test e compila l'app per Windows e Android: i file pronti
+Ogni push su GitHub esegue i test e compila l'app per Windows e Android. Per `main`, se tutto
+è verde, la versione viene pubblicata in **Releases** (`GestioneFondi-Windows.zip` e
+`GestioneFondi-Android.apk`): l'ultima è sempre in
+https://github.com/Costantinonuzzo/gestione-fondi/releases/latest. Per gli altri rami i file
 si scaricano dalla pagina dell'esecuzione in Actions, sezione Artifacts.
 
 ## Regole del progetto

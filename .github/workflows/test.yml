@@ -95,3 +95,40 @@ jobs:
         with:
           name: gestione-fondi-android
           path: app/build/app/outputs/flutter-apk/app-release.apk
+
+  rilascio:
+    # Ogni versione di main va anche in GitHub > Releases: zip per Windows e APK per Android,
+    # sempre scaricabili (gli artifact delle Actions scadono dopo 90 giorni).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [database, funzioni, core, windows, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefatti
+      - name: Prepara i file
+        working-directory: artefatti
+        run: |
+          (cd gestione-fondi-windows && zip -qr ../GestioneFondi-Windows.zip .)
+          cp gestione-fondi-android/app-release.apk GestioneFondi-Android.apk
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGGIO: ${{ github.event.head_commit.message }}
+          NUMERO: ${{ github.run_number }}
+        run: |
+          {
+            echo "**Novità:** $(printf '%s\n' "$MESSAGGIO" | head -n 1)"
+            echo
+            echo "- **Windows:** scarica \`GestioneFondi-Windows.zip\` ed estrailo al posto della cartella vecchia (i dati restano)."
+            echo "- **Android:** scarica \`GestioneFondi-Android.apk\` sul telefono e installalo sopra la versione vecchia."
+            echo
+            echo "Commit ${GITHUB_SHA::7}"
+          } > note.md
+          gh release create "build-$NUMERO" \
+            artefatti/GestioneFondi-Windows.zip artefatti/GestioneFondi-Android.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Versione $NUMERO del $(TZ=Europe/Rome date +%d/%m/%Y)" \
+            --notes-file note.md
