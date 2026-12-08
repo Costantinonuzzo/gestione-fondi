@@ -6,6 +6,7 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'dettaglio_movimento.dart';
+import 'importa_revolut.dart';
 
 /// Elenco dei movimenti di tutti i conti, raggruppati per giorno, con ricerca.
 class Movimenti extends StatefulWidget {
@@ -45,6 +46,17 @@ class _MovimentiState extends State<Movimenti> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Movimenti'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextButton.icon(
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ImportaRevolut())),
+              icon: const Icon(Icons.upload_file_outlined),
+              label: const Text('Importa estratto conto'),
+            ),
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(64),
           child: Padding(
@@ -87,7 +99,7 @@ class _MovimentiState extends State<Movimenti> {
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       s.data!.isEmpty
-                          ? 'Ancora nessun movimento.\nImporta un estratto conto Revolut dalla sezione Importa.'
+                          ? 'Ancora nessun movimento.\nImporta un estratto conto Revolut con il pulsante in alto.'
                           : _soloDaCategorizzare && _cerca.isEmpty
                           ? 'Tutti i movimenti hanno una categoria.'
                           : 'Nessun movimento trovato.',

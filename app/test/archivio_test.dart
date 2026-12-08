@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/piani.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
@@ -431,5 +432,128 @@ void main() {
     expect(tutti.righe, hasLength(r.righe.length));
     expect(tutti.spazio, 'Tutti gli spazi');
     expect(creaResocontoXlsx(tutti).length, greaterThan(1000));
+  });
+
+  test('budget del mese: speso nel ramo della categoria, limite riusato dopo averlo tolto', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: conto},
+      nomeFile: 'estratto.csv',
+    );
+    // rami delle categorie dei costi bancari (come arrivano dal server)
+    for (final (chiave, parent, livello) in [
+      ('spesa.finanza', null, 1),
+      ('spesa.finanza.costi_bancari', 'spesa.finanza', 2),
+      (CategoriePredefinite.canoneConto, 'spesa.finanza.costi_bancari', 3),
+      (CategoriePredefinite.commissioniBonifico, 'spesa.finanza.costi_bancari', 3),
+      (CategoriePredefinite.commissioniPrelievo, 'spesa.finanza.costi_bancari', 3),
+      (CategoriePredefinite.commissioniCambio, 'spesa.finanza.costi_bancari', 3),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+        [idCategoria(chiave), parent == null ? null : idCategoria(parent), livello, 'spesa', chiave, chiave],
+      );
+    }
+    final spese = await archivio.spesePerCategoria(DateTime(2026, 11)).first;
+    final bancari = [
+      CategoriePredefinite.canoneConto,
+      CategoriePredefinite.commissioniBonifico,
+      CategoriePredefinite.commissioniPrelievo,
+      CategoriePredefinite.commissioniCambio,
+    ].fold<int>(0, (t, k) => t + (spese[idCategoria(k)] ?? 0));
+    expect(bancari, greaterThanOrEqualTo(999));
+
+    final piani = ArchivioPiani(archivio, oggi: () => DateTime(2026, 11, 20));
+    final ramo = idCategoria('spesa.finanza.costi_bancari');
+    await piani.impostaLimite(spaceId: personale, categoryId: ramo, importoCent: 2000);
+    await piani.impostaLimite(
+      spaceId: personale,
+      categoryId: idCategoria(CategoriePredefinite.canoneConto),
+      importoCent: 500,
+    );
+    var b = await piani.budgetDelMese(personale);
+    expect(b.mese, DateTime(2026, 11));
+    expect(b.righe, hasLength(2));
+    final riga = b.righe.firstWhere((r) => r.categoryId == ramo);
+    expect(riga.andamento.spesoCent, bancari);
+    expect(riga.nome, 'spesa.finanza › spesa.finanza.costi_bancari');
+    final canone = b.righe.firstWhere((r) => r.categoryId != ramo);
+    expect(canone.andamento.stato, StatoBudget.superato); // 9,99 € su 5 €
+    expect(b.righe.first, canone, reason: 'prima le categorie piu\' vicine al limite');
+
+    await piani.togliLimite(riga.id);
+    expect((await piani.budgetDelMese(personale)).righe, hasLength(1));
+    await piani.impostaLimite(spaceId: personale, categoryId: ramo, importoCent: 3000);
+    final righe = await db.getAll(
+      'SELECT id, importo_cent, deleted_at FROM budget_lines WHERE category_id = ?',
+      [ramo],
+    );
+    expect(righe, hasLength(1));
+    expect(righe.single['id'], riga.id);
+    expect(righe.single['importo_cent'], 3000);
+    expect(righe.single['deleted_at'], isNull);
+    expect((await db.getAll('SELECT id FROM budgets')), hasLength(1));
+
+    // a dicembre i limiti proposti guardano settembre, ottobre e novembre
+    final dopo = ArchivioPiani(archivio, oggi: () => DateTime(2026, 12, 8));
+    expect((await dopo.suggerimenti(personale)).map((s) => s.$1.id), isNot(contains(ramo)));
+    await piani.togliLimite(riga.id);
+    for (final r in (await piani.budgetDelMese(personale)).righe) {
+      await piani.togliLimite(r.id);
+    }
+    final proposte = await dopo.suggerimenti(personale);
+    if (bancari >= 3000) {
+      expect(proposte.map((s) => s.$1.id), contains(ramo));
+    }
+
+    // cosa arriva al server
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    expect(scrittore.valori['budgets']!.first['modello'], 'categorie');
+    expect(scrittore.valori['budget_lines']!.first['riporto'], 0);
+  });
+
+  test('obiettivi: versamenti per persona, prelievi, conto collegato', () async {
+    final personale = await spazioPersonale();
+    final piani = ArchivioPiani(archivio, oggi: () => DateTime(2026, 12, 8));
+    final id = await piani.salvaObiettivo(
+      spaceId: personale,
+      nome: ' Viaggio ',
+      importoCent: 120000,
+      scadenza: DateTime(2027, 5, 31),
+    );
+    await piani.versa(goalId: id, spaceId: personale, importoCent: 30000);
+    await piani.versa(goalId: id, spaceId: personale, importoCent: -5000);
+    var o = (await piani.elencoObiettivi()).single;
+    expect(o.nome, 'Viaggio');
+    expect(o.andamento.versatoCent, 25000);
+    expect(o.perPersona, {'Tu': 25000});
+    expect(o.andamento.mesiRimasti, 6);
+    expect(o.andamento.alMeseCent, 15834);
+
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Salvadanaio', tipo: 'risparmio');
+    await db.execute('UPDATE accounts SET saldo_iniziale_cent = 40000 WHERE id = ?', [conto]);
+    await piani.salvaObiettivo(
+      id: id,
+      spaceId: personale,
+      nome: 'Viaggio',
+      importoCent: 120000,
+      scadenza: DateTime(2027, 5, 31),
+      accountId: conto,
+    );
+    o = (await piani.elencoObiettivi()).single;
+    expect(o.conto, 'Salvadanaio');
+    expect(o.andamento.versatoCent, 40000);
+    expect(o.perPersona, isEmpty);
+
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    expect(scrittore.valori['goal_contributions'], hasLength(2));
+    expect(scrittore.valori['goal_contributions']!.first['user_id'], utente);
+
+    await piani.eliminaObiettivo(id);
+    expect(await piani.elencoObiettivi(), isEmpty);
   });
 }

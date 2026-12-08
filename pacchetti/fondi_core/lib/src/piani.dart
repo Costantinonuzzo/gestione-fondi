@@ -1,0 +1,118 @@
+/// Budget mensili per categoria e obiettivi di risparmio: i calcoli.
+library;
+
+enum StatoBudget {
+  /// Entro il limite e al ritmo giusto.
+  ok,
+
+  /// Oltre l'80% del limite, o al ritmo attuale lo supererai a fine mese.
+  attenzione,
+
+  /// Limite superato.
+  superato,
+}
+
+int _giorniNelMese(DateTime m) => DateTime(m.year, m.month + 1, 0).day;
+
+class AndamentoBudget {
+  AndamentoBudget._(this.limiteCent, this.spesoCent, this.previstoCent, this.stato);
+
+  /// [spesoCent] positivo (spesa netta del mese). [mese] = primo giorno del mese.
+  factory AndamentoBudget({
+    required int limiteCent,
+    required int spesoCent,
+    required DateTime mese,
+    required DateTime oggi,
+  }) {
+    final inCorso = oggi.year == mese.year && oggi.month == mese.month;
+    final giorni = _giorniNelMese(mese);
+    // nei primi giorni la proiezione non dice ancora nulla
+    final previsto =
+        inCorso && oggi.day >= 5 && oggi.day < giorni ? (spesoCent * giorni / oggi.day).round() : spesoCent;
+    final StatoBudget stato;
+    if (spesoCent > limiteCent) {
+      stato = StatoBudget.superato;
+    } else if (limiteCent > 0 && (spesoCent >= limiteCent * 0.8 || (inCorso && previsto > limiteCent))) {
+      stato = StatoBudget.attenzione;
+    } else {
+      stato = StatoBudget.ok;
+    }
+    return AndamentoBudget._(limiteCent, spesoCent, previsto, stato);
+  }
+
+  final int limiteCent;
+  final int spesoCent;
+
+  /// Spesa a fine mese se si continua al ritmo dei giorni passati.
+  final int previstoCent;
+  final StatoBudget stato;
+
+  int get restanteCent => limiteCent - spesoCent;
+
+  /// Quota del limite gia' spesa (puo' superare 1).
+  double get quota => limiteCent <= 0 ? (spesoCent > 0 ? 1 : 0) : spesoCent / limiteCent;
+}
+
+/// Limite proposto da una serie di spese mensili (positive): la media,
+/// arrotondata per eccesso ai 5 euro. Null se non c'e' spesa.
+int? limiteSuggerito(List<int> speseMensili) {
+  if (speseMensili.isEmpty) return null;
+  final media = speseMensili.fold<int>(0, (t, v) => t + v) / speseMensili.length;
+  if (media <= 0) return null;
+  const passo = 500;
+  return (media / passo).ceil() * passo;
+}
+
+class AndamentoObiettivo {
+  AndamentoObiettivo({
+    required this.obiettivoCent,
+    required this.versatoCent,
+    required DateTime oggi,
+    this.scadenza,
+    DateTime? inizio,
+  })  : _oggi = DateTime(oggi.year, oggi.month, oggi.day),
+        _inizio = inizio == null ? null : DateTime(inizio.year, inizio.month, inizio.day);
+
+  final int obiettivoCent;
+  final int versatoCent;
+  final DateTime? scadenza;
+  final DateTime _oggi;
+  final DateTime? _inizio;
+
+  bool get raggiunto => versatoCent >= obiettivoCent;
+  int get mancanteCent => raggiunto ? 0 : obiettivoCent - versatoCent;
+  double get quota => obiettivoCent <= 0 ? 0 : (versatoCent / obiettivoCent).clamp(0, 1).toDouble();
+
+  bool get scaduto => scadenza != null && !raggiunto && scadenza!.isBefore(_oggi);
+
+  /// Mesi da oggi alla scadenza, contando il mese in corso (almeno 1).
+  int? get mesiRimasti {
+    final s = scadenza;
+    if (s == null) return null;
+    final mesi = (s.year - _oggi.year) * 12 + s.month - _oggi.month + (s.day >= _oggi.day ? 1 : 0);
+    return mesi < 1 ? 1 : mesi;
+  }
+
+  /// Quanto mettere da parte ogni mese per arrivare in tempo.
+  int? get alMeseCent {
+    final m = mesiRimasti;
+    if (m == null || raggiunto) return null;
+    return (mancanteCent / m).ceil();
+  }
+
+  /// Quanto si dovrebbe aver versato oggi andando a ritmo costante
+  /// dall'inizio alla scadenza. Null se mancano le date.
+  int? get attesoOggiCent {
+    final s = scadenza, i = _inizio;
+    if (s == null || i == null || !s.isAfter(i)) return null;
+    final totale = s.difference(i).inDays;
+    final passati = _oggi.difference(i).inDays.clamp(0, totale);
+    return (obiettivoCent * passati / totale).round();
+  }
+
+  /// In ritardo rispetto al ritmo costante (di oltre il 5% dell'obiettivo).
+  bool get inRitardo {
+    final atteso = attesoOggiCent;
+    return atteso != null && !raggiunto && atteso - versatoCent > obiettivoCent * 0.05;
+  }
+}

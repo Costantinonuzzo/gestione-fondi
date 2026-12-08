@@ -40,6 +40,18 @@ void main() {
     }
   }
 
+  /// Legge dal database facendo intanto girare lo schermo: una lettura diretta con
+  /// runAsync può restare in coda dietro alle letture della UI, ferme nel tempo finto.
+  Future<T> leggi<T>(WidgetTester tester, Future<T> Function() lettura) async {
+    var fatta = false;
+    final futuro = lettura();
+    futuro.whenComplete(() => fatta = true).ignore();
+    for (var i = 0; i < 20 && !fatta; i++) {
+      await attendi(tester);
+    }
+    return futuro;
+  }
+
   /// Smonta le schermate, cosi' le letture in ascolto sul database si chiudono.
   Future<void> chiudi(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
@@ -69,7 +81,7 @@ void main() {
 
     await tester.pumpWidget(app());
     await attendi(tester);
-    for (final s in ['Cruscotto', 'Movimenti', 'Scadenze', 'Importa', 'Profilo']) {
+    for (final s in ['Cruscotto', 'Movimenti', 'Scadenze', 'Piani', 'Profilo']) {
       expect(find.text(s), findsWidgets);
     }
     await tester.tap(find.text('Scadenze').first);
@@ -96,8 +108,8 @@ void main() {
       expect(find.text('Crea spazio di coppia'), findsNothing);
       expect(find.text('Revolut cointestato'), findsWidgets);
       expect(find.text('Conti condivisi'), findsOneWidget);
-      final spazi = await tester.runAsync(() => db.getAll('SELECT nome, tipo FROM spaces'));
-      expect(spazi!.single['tipo'], 'condiviso');
+      final spazi = await leggi(tester, () => db.getAll('SELECT nome, tipo FROM spaces'));
+      expect(spazi.single['tipo'], 'condiviso');
       await chiudi(tester);
     },
   );
@@ -166,10 +178,11 @@ void main() {
       await attendi(tester);
       await attendi(tester);
 
-      final righe = await tester.runAsync(
+      final righe = await leggi(
+        tester,
         () => db.getAll('SELECT COUNT(*) AS n FROM transaction_splits WHERE category_id = ?', [musica]),
       );
-      expect(righe!.single['n'], 2);
+      expect(righe.single['n'], 2);
       expect(find.textContaining('assegnata ad altri 1 movimenti'), findsOneWidget);
 
       // il cruscotto mostra la spesa per categoria e porta al dettaglio
@@ -261,10 +274,11 @@ void main() {
       expect(find.text('Tutte le scadenze'), findsOneWidget);
       expect(find.text('-12,99 €'), findsWidgets);
       expect(find.text('Streaming, musica e TV'), findsOneWidget);
-      final righe = await tester.runAsync(
+      final righe = await leggi(
+        tester,
         () => db.getAll('SELECT rrule, fornitore, tipo, category_id FROM recurrences'),
       );
-      expect(righe!.single['rrule'], 'FREQ=MONTHLY;BYMONTHDAY=3');
+      expect(righe.single['rrule'], 'FREQ=MONTHLY;BYMONTHDAY=3');
       expect(righe.single['fornitore'], 'netflix');
       expect(righe.single['tipo'], 'abbonamento');
       expect(righe.single['category_id'], idCategoria('spesa.abbonamenti.streaming'));
@@ -399,4 +413,50 @@ void main() {
       await attendi(tester);
     },
   );
+
+  testWidgets('piani: obiettivo di risparmio con versamento', timeout: const Timeout(Duration(seconds: 90)), (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    await tester.runAsync(() => archivio.creaSpazioCondiviso('Coppia'));
+
+    await tester.pumpWidget(app());
+    await attendi(tester);
+    await tester.tap(find.text('Piani').first);
+    // Il budget fa più letture in sequenza: serve qualche giro in più.
+    for (var i = 0; i < 4; i++) {
+      await attendi(tester);
+    }
+    expect(find.textContaining('Nessun limite ancora'), findsOneWidget);
+
+    await tester.tap(find.text('Obiettivi di risparmio'));
+    for (var i = 0; i < 3; i++) {
+      await attendi(tester);
+    }
+    expect(find.textContaining('Nessun obiettivo ancora'), findsOneWidget);
+    await tester.tap(find.text('Nuovo obiettivo'));
+    await attendi(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Fondo emergenze');
+    await tester.enterText(find.widgetWithText(TextField, 'Quanto vuoi mettere da parte (€)'), '1000');
+    await tester.tap(find.text('Salva'));
+    for (var i = 0; i < 3; i++) {
+      await attendi(tester);
+    }
+    expect(find.text('Fondo emergenze'), findsOneWidget);
+    expect(find.text('0,00 € di 1.000,00 € · 0%'), findsOneWidget);
+
+    await tester.tap(find.text('Metti da parte'));
+    await attendi(tester);
+    await tester.enterText(find.byType(TextField), '250');
+    await tester.tap(find.text('Versa'));
+    for (var i = 0; i < 3; i++) {
+      await attendi(tester);
+    }
+    expect(find.text('250,00 € di 1.000,00 € · 25%'), findsOneWidget);
+    expect(find.text('Tu 250,00 €'), findsOneWidget);
+    await chiudi(tester);
+  });
 }

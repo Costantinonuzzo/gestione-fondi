@@ -1,0 +1,322 @@
+import 'package:fondi_core/fondi_core.dart';
+import 'package:uuid/uuid.dart';
+
+import 'archivio.dart';
+
+const _uuid = Uuid();
+
+String _data(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+String _adesso() => DateTime.now().toUtc().toIso8601String();
+
+class RigaBudget {
+  RigaBudget({required this.id, required this.categoryId, required this.nome, required this.andamento});
+  final String id;
+  final String categoryId;
+
+  /// Percorso leggibile della categoria ("Alimentari › Spesa").
+  final String nome;
+  final AndamentoBudget andamento;
+}
+
+class BudgetMese {
+  BudgetMese(this.mese, this.righe);
+  final DateTime mese;
+  final List<RigaBudget> righe;
+
+  int get limiteCent => righe.fold(0, (t, r) => t + r.andamento.limiteCent);
+  int get spesoCent => righe.fold(0, (t, r) => t + r.andamento.spesoCent);
+}
+
+class Obiettivo {
+  Obiettivo({
+    required this.id,
+    required this.spaceId,
+    required this.nome,
+    required this.andamento,
+    required this.perPersona,
+    this.scadenza,
+    this.accountId,
+    this.conto,
+  });
+  final String id;
+  final String spaceId;
+  final String nome;
+  final DateTime? scadenza;
+
+  /// Conto collegato (es. il salvadanaio): il progresso segue il suo saldo.
+  final String? accountId;
+  final String? conto;
+  final AndamentoObiettivo andamento;
+
+  /// Versamenti per persona (nome -> centesimi), se non collegato a un conto.
+  final Map<String, int> perPersona;
+}
+
+/// Budget mensili per categoria e obiettivi di risparmio.
+class ArchivioPiani {
+  ArchivioPiani(this.archivio, {DateTime Function()? oggi}) : oggi = oggi ?? DateTime.now;
+
+  final Archivio archivio;
+  final DateTime Function() oggi;
+
+  /// Rilancia [calcola] a ogni modifica delle tabelle indicate.
+  Stream<T> _osserva<T>(Set<String> tabelle, Future<T> Function() calcola) =>
+      archivio.db.watch('SELECT 1', triggerOnTables: tabelle).asyncMap((_) => calcola());
+
+  /// Spesa netta (positiva) per categoria in uno spazio, tra [da] e [a] esclusa.
+  Future<Map<String?, int>> _spese(String spaceId, DateTime da, DateTime a) async {
+    final r = await archivio.db.getAll(
+      '''
+      SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.space_id = ?
+        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+        AND COALESCE(c.conta_come_spesa, 1) = 1
+      GROUP BY s.category_id
+    ''',
+      [spaceId, _data(da), _data(a)],
+    );
+    return {for (final x in r) x['category_id'] as String?: x['spesa'] as int};
+  }
+
+  /// Somma le spese di ogni categoria su se stessa e su tutte quelle sopra.
+  Map<String, int> _perRamo(AlberoCategorie albero, Map<String?, int> spese) {
+    final out = <String, int>{};
+    for (final e in spese.entries) {
+      final id = e.key;
+      if (id == null) continue;
+      for (final c in albero.percorso(id)) {
+        out.update(c.id, (v) => v + e.value, ifAbsent: () => e.value);
+      }
+    }
+    return out;
+  }
+
+  /// Limiti e spesa del mese per lo spazio, aggiornati in tempo reale.
+  Stream<BudgetMese> budget(String spaceId, {DateTime? mese}) => _osserva(const {
+    'budgets',
+    'budget_lines',
+    'transactions',
+    'transaction_splits',
+    'categories',
+  }, () => budgetDelMese(spaceId, mese: mese));
+
+  Future<BudgetMese> budgetDelMese(String spaceId, {DateTime? mese}) async {
+    final adesso = oggi();
+    final m = mese ?? DateTime(adesso.year, adesso.month);
+    final albero = await archivio.categorie().first;
+    final righe = await archivio.db.getAll(
+      '''
+      SELECT l.id, l.category_id, l.importo_cent FROM budget_lines l
+      JOIN budgets b ON b.id = l.budget_id AND b.deleted_at IS NULL
+      WHERE l.space_id = ? AND l.deleted_at IS NULL
+    ''',
+      [spaceId],
+    );
+    final spese = _perRamo(albero, await _spese(spaceId, m, DateTime(m.year, m.month + 1)));
+    final elenco = [
+      for (final r in righe)
+        RigaBudget(
+          id: r['id'] as String,
+          categoryId: r['category_id'] as String,
+          nome: albero.percorso(r['category_id'] as String).map((c) => c.nome).join(' › '),
+          andamento: AndamentoBudget(
+            limiteCent: r['importo_cent'] as int,
+            spesoCent: spese[r['category_id']] ?? 0,
+            mese: m,
+            oggi: adesso,
+          ),
+        ),
+    ]..sort((a, b) => b.andamento.quota.compareTo(a.andamento.quota));
+    return BudgetMese(m, elenco);
+  }
+
+  /// Imposta (o cambia) il limite mensile di una categoria nello spazio.
+  Future<void> impostaLimite({
+    required String spaceId,
+    required String categoryId,
+    required int importoCent,
+  }) async {
+    final adesso = oggi();
+    await archivio.db.writeTransaction((tx) async {
+      var budgetId =
+          (await tx.getOptional(
+                'SELECT id FROM budgets WHERE space_id = ? AND deleted_at IS NULL ORDER BY valido_dal LIMIT 1',
+                [spaceId],
+              ))?['id']
+              as String?;
+      if (budgetId == null) {
+        budgetId = _uuid.v4();
+        await tx.execute(
+          "INSERT INTO budgets (id, space_id, nome, modello, valido_dal) VALUES (?, ?, 'Budget mensile', 'categorie', ?)",
+          [budgetId, spaceId, _data(DateTime(adesso.year, adesso.month))],
+        );
+      }
+      // sul server (budget, categoria) e' unico anche per le righe tolte: si riusa
+      final esistente = await tx.getOptional(
+        'SELECT id FROM budget_lines WHERE budget_id = ? AND category_id = ?',
+        [budgetId, categoryId],
+      );
+      if (esistente == null) {
+        await tx.execute(
+          'INSERT INTO budget_lines (id, space_id, budget_id, category_id, importo_cent, riporto) '
+          'VALUES (?, ?, ?, ?, ?, 0)',
+          [_uuid.v4(), spaceId, budgetId, categoryId, importoCent],
+        );
+      } else {
+        await tx.execute('UPDATE budget_lines SET importo_cent = ?, deleted_at = NULL WHERE id = ?', [
+          importoCent,
+          esistente['id'],
+        ]);
+      }
+    });
+  }
+
+  Future<void> togliLimite(String rigaId) =>
+      archivio.db.execute('UPDATE budget_lines SET deleted_at = ? WHERE id = ?', [_adesso(), rigaId]);
+
+  /// Categorie di secondo livello con spesa negli ultimi 3 mesi interi e senza
+  /// limite: limite proposto dalla media, dalla piu' pesante.
+  Future<List<(Categoria, int)>> suggerimenti(String spaceId) async {
+    final adesso = oggi();
+    final albero = await archivio.categorie().first;
+    final gia = {
+      for (final r in await archivio.db.getAll(
+        'SELECT category_id FROM budget_lines WHERE space_id = ? AND deleted_at IS NULL',
+        [spaceId],
+      ))
+        r['category_id'] as String,
+    };
+    final perMese = <Map<String, int>>[
+      for (var i = 3; i >= 1; i--)
+        _perRamo(
+          albero,
+          await _spese(
+            spaceId,
+            DateTime(adesso.year, adesso.month - i),
+            DateTime(adesso.year, adesso.month - i + 1),
+          ),
+        ),
+    ];
+    final proposte = <(Categoria, int)>[];
+    for (final c in albero.perId.values) {
+      if (c.livello != 2 || c.tipo != 'spesa' || gia.contains(c.id)) continue;
+      // 'Altro' (da categorizzare, rettifiche) non e' un capitolo di spesa
+      if (c.chiave?.startsWith('spesa.altro') ?? false) continue;
+      // non proporre un ramo gia' coperto da un limite sopra o sotto
+      if (albero.percorso(c.id).any((p) => gia.contains(p.id))) continue;
+      if (albero.figliDi(c.id).any((f) => gia.contains(f.id))) continue;
+      final limite = limiteSuggerito([for (final m in perMese) m[c.id] ?? 0]);
+      if (limite != null && limite >= 1000) proposte.add((c, limite));
+    }
+    proposte.sort((a, b) => b.$2.compareTo(a.$2));
+    return proposte;
+  }
+
+  /// Obiettivi di risparmio di tutti gli spazi, aggiornati in tempo reale.
+  Stream<List<Obiettivo>> obiettivi() => _osserva(const {
+    'goals',
+    'goal_contributions',
+    'accounts',
+    'transactions',
+    'profiles',
+  }, elencoObiettivi);
+
+  Future<List<Obiettivo>> elencoObiettivi() async {
+    final adesso = oggi();
+    final saldi = {for (final c in await archivio.conti().first) c.id: c};
+    final goals = await archivio.db.getAll(
+      'SELECT * FROM goals WHERE deleted_at IS NULL ORDER BY COALESCE(scadenza, \'9999\'), nome',
+    );
+    final versamenti = await archivio.db.getAll('''
+      SELECT v.goal_id, v.user_id, p.nome, p.email, SUM(v.importo_cent) AS totale
+      FROM goal_contributions v LEFT JOIN profiles p ON p.id = v.user_id
+      WHERE v.deleted_at IS NULL
+      GROUP BY v.goal_id, v.user_id
+    ''');
+    final io = archivio.utenteId();
+    return [
+      for (final g in goals)
+        () {
+          final per = <String, int>{};
+          for (final v in versamenti.where((v) => v['goal_id'] == g['id'])) {
+            final chi = v['user_id'] == io
+                ? 'Tu'
+                : (v['nome'] as String?)?.trim().isNotEmpty == true
+                ? v['nome'] as String
+                : (v['email'] as String?)?.split('@').first ?? 'Altri';
+            per.update(chi, (x) => x + (v['totale'] as int), ifAbsent: () => v['totale'] as int);
+          }
+          final conto = saldi[g['account_id']];
+          final versato = conto?.saldoCent ?? per.values.fold<int>(0, (t, v) => t + v);
+          final scadenza = DateTime.tryParse(g['scadenza'] as String? ?? '');
+          return Obiettivo(
+            id: g['id'] as String,
+            spaceId: g['space_id'] as String,
+            nome: g['nome'] as String? ?? '',
+            scadenza: scadenza,
+            accountId: conto?.id,
+            conto: conto?.nome,
+            perPersona: conto == null ? per : const {},
+            andamento: AndamentoObiettivo(
+              obiettivoCent: g['importo_obiettivo_cent'] as int? ?? 0,
+              versatoCent: versato,
+              scadenza: scadenza,
+              inizio: DateTime.tryParse(g['created_at'] as String? ?? '')?.toLocal(),
+              oggi: adesso,
+            ),
+          );
+        }(),
+    ];
+  }
+
+  Future<String> salvaObiettivo({
+    String? id,
+    required String spaceId,
+    required String nome,
+    required int importoCent,
+    DateTime? scadenza,
+    String? accountId,
+  }) async {
+    final nuovo = id ?? _uuid.v4();
+    if (id == null) {
+      await archivio.db.execute(
+        'INSERT INTO goals (id, space_id, nome, importo_obiettivo_cent, scadenza, account_id, priorita, created_at) '
+        'VALUES (?, ?, ?, ?, ?, ?, 3, ?)',
+        [
+          nuovo,
+          spaceId,
+          nome.trim(),
+          importoCent,
+          scadenza == null ? null : _data(scadenza),
+          accountId,
+          _adesso(),
+        ],
+      );
+    } else {
+      await archivio.db.execute(
+        'UPDATE goals SET nome = ?, importo_obiettivo_cent = ?, scadenza = ?, account_id = ? WHERE id = ?',
+        [nome.trim(), importoCent, scadenza == null ? null : _data(scadenza), accountId, id],
+      );
+    }
+    return nuovo;
+  }
+
+  /// Registra un versamento (negativo = prelievo) verso un obiettivo.
+  Future<void> versa({
+    required String goalId,
+    required String spaceId,
+    required int importoCent,
+    DateTime? data,
+  }) => archivio.db.execute(
+    'INSERT INTO goal_contributions (id, space_id, goal_id, user_id, importo_cent, data) VALUES (?, ?, ?, ?, ?, ?)',
+    [_uuid.v4(), spaceId, goalId, archivio.utenteId(), importoCent, _data(data ?? oggi())],
+  );
+
+  Future<void> eliminaObiettivo(String id) =>
+      archivio.db.execute('UPDATE goals SET deleted_at = ? WHERE id = ?', [_adesso(), id]);
+}

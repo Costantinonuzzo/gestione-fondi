@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'schermate/cruscotto.dart';
-import 'schermate/importa_revolut.dart';
 import 'schermate/movimenti.dart';
+import 'schermate/piani.dart';
 import 'schermate/profilo.dart';
 import 'schermate/scadenze.dart';
 
@@ -26,17 +26,31 @@ const _sezioni = <_Sezione>[
   _Sezione('Cruscotto', Icons.dashboard_outlined, Icons.dashboard, Cruscotto()),
   _Sezione('Movimenti', Icons.receipt_long_outlined, Icons.receipt_long, Movimenti()),
   _Sezione('Scadenze', Icons.event_outlined, Icons.event, Scadenze()),
-  _Sezione('Importa', Icons.upload_file_outlined, Icons.upload_file, ImportaRevolut()),
+  _Sezione('Piani', Icons.savings_outlined, Icons.savings, Piani()),
   _Sezione('Profilo', Icons.account_circle_outlined, Icons.account_circle, Profilo()),
 ];
 
 class _GuscioState extends State<Guscio> {
   int _indice = 0;
 
+  /// Sezioni già aperte: le altre si costruiscono solo alla prima visita,
+  /// così all'avvio non partono le letture di tutte le schermate insieme.
+  final _aperte = <int>{0};
+
+  void _apri(int i) => setState(() {
+    _indice = i;
+    _aperte.add(i);
+  });
+
   @override
   Widget build(BuildContext context) {
     final largo = MediaQuery.sizeOf(context).width >= 840;
-    final pagina = IndexedStack(index: _indice, children: [for (final s in _sezioni) s.pagina]);
+    final pagina = IndexedStack(
+      index: _indice,
+      children: [
+        for (final (i, s) in _sezioni.indexed) _aperte.contains(i) ? s.pagina : const SizedBox.shrink(),
+      ],
+    );
 
     if (largo) {
       return Scaffold(
@@ -45,7 +59,7 @@ class _GuscioState extends State<Guscio> {
             NavigationRail(
               extended: MediaQuery.sizeOf(context).width >= 1200,
               selectedIndex: _indice,
-              onDestinationSelected: (i) => setState(() => _indice = i),
+              onDestinationSelected: _apri,
               labelType: MediaQuery.sizeOf(context).width >= 1200
                   ? NavigationRailLabelType.none
                   : NavigationRailLabelType.all,
@@ -68,7 +82,7 @@ class _GuscioState extends State<Guscio> {
       body: SafeArea(child: pagina),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _indice,
-        onDestinationSelected: (i) => setState(() => _indice = i),
+        onDestinationSelected: _apri,
         destinations: [
           for (final s in _sezioni)
             NavigationDestination(
