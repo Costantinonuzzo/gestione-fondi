@@ -7,6 +7,7 @@ import '../comune/categorie.dart';
 import '../comune/conti.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
+import '../dati/lettura_scontrini.dart';
 import '../dati/servizi.dart';
 
 enum TipoInserimento { spesa, entrata, trasferimento }
@@ -49,6 +50,11 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
   String? _errore;
   bool _salvataggio = false;
   Stream<List<Conto>>? _conti;
+  List<Conto> _elencoConti = const [];
+
+  /// Foto dello scontrino letto: si allega al movimento salvato.
+  FotoScontrino? _foto;
+  bool _lettura = false;
 
   static DateTime _oggi() {
     final n = DateTime.now();
@@ -100,6 +106,26 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
     if (d != null) setState(() => _data = d);
   }
 
+  /// Fotografa lo scontrino e riempie importo, data e descrizione con quello che legge.
+  Future<void> _leggiScontrino(LettoreScontrini lettore, {bool galleria = false}) async {
+    setState(() => _lettura = true);
+    try {
+      final f = await lettore.scatta(galleria: galleria);
+      if (f == null || !mounted) return;
+      final l = f.lettura;
+      setState(() {
+        _foto = f;
+        if (l.totaleCent != null) _importo.text = euroSenzaSimbolo(l.totaleCent!);
+        if (l.data != null) _data = l.data!;
+        if (l.negozio != null && _descrizione.text.trim().isEmpty) _descrizione.text = l.negozio!;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _errore = 'Non sono riuscito a usare la fotocamera: $e');
+    } finally {
+      if (mounted) setState(() => _lettura = false);
+    }
+  }
+
   Future<void> _scegliCategoria() async {
     final c = await scegliCategoria(
       context,
@@ -110,7 +136,8 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
   }
 
   Future<void> _salva() async {
-    final archivio = Servizi.of(context).archivio;
+    final servizi = Servizi.of(context);
+    final archivio = servizi.archivio;
     final int importo;
     try {
       importo = centesimiDaTesto(_importo.text).abs();
@@ -162,7 +189,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
           });
           return;
         }
-        await archivio.creaMovimento(
+        final id = await archivio.creaMovimento(
           accountId: _conto!,
           entrata: _tipo == TipoInserimento.entrata,
           importoCent: importo,
@@ -173,6 +200,21 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
           categoryId: _categoria?.id,
           note: note,
         );
+        final foto = _foto;
+        final scontrini = servizi.scontrini;
+        final spazio = _elencoConti.where((c) => c.id == _conto).firstOrNull?.spaceId;
+        if (foto != null && scontrini != null && spazio != null && _tipo == TipoInserimento.spesa) {
+          try {
+            await scontrini.aggiungi(
+              spaceId: spazio,
+              transactionId: id,
+              byte: foto.byte,
+              estensione: foto.estensione,
+            );
+          } catch (_) {
+            // il movimento e' salvato; lo scontrino si puo' riallegare dalla sua scheda
+          }
+        }
       }
     } catch (e) {
       setState(() {
@@ -242,6 +284,8 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
         builder: (context, s) {
           final conti = s.data;
           if (conti == null) return const Center(child: CircularProgressIndicator());
+          _elencoConti = conti;
+          final lettore = Servizi.of(context).lettore;
           if (!_modifica) {
             if (_conto == null || !conti.any((c) => c.id == _conto)) _conto = _predefinito(conti);
             if (_tipo == TipoInserimento.trasferimento &&
@@ -300,6 +344,15 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                       }),
                     ),
                     const SizedBox(height: 16),
+                    if (lettore != null && _tipo == TipoInserimento.spesa) ...[
+                      _LeggiScontrino(
+                        foto: _foto,
+                        lettura: _lettura,
+                        fotografa: () => _leggiScontrino(lettore),
+                        galleria: () => _leggiScontrino(lettore, galleria: true),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                   ],
                   TextField(
                     controller: _importo,
@@ -407,3 +460,57 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
 /// Importo senza simbolo, nel formato che si scrive a mano (es. 12,50).
 String euroSenzaSimbolo(int centesimi) =>
     '${centesimi ~/ 100},${(centesimi % 100).toString().padLeft(2, '0')}';
+
+/// Pulsanti per leggere lo scontrino e riquadro con quello che si e' letto.
+class _LeggiScontrino extends StatelessWidget {
+  const _LeggiScontrino({
+    required this.foto,
+    required this.lettura,
+    required this.fotografa,
+    required this.galleria,
+  });
+
+  final FotoScontrino? foto;
+  final bool lettura;
+  final VoidCallback fotografa;
+  final VoidCallback galleria;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final l = foto?.lettura;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.tonalIcon(
+              onPressed: lettura ? null : fotografa,
+              icon: lettura
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.document_scanner_outlined),
+              label: Text(foto == null ? 'Leggi lo scontrino' : 'Rifai la foto'),
+            ),
+            TextButton.icon(
+              onPressed: lettura ? null : galleria,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Dalla galleria'),
+            ),
+          ],
+        ),
+        if (l != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              l.vuota
+                  ? 'Non sono riuscito a leggere i dati: scrivili tu. La foto resta allegata alla spesa.'
+                  : 'Letto dallo scontrino: ${[if (l.totaleCent != null) euro(l.totaleCent!), if (l.data != null) data(l.data!), ?l.negozio].join(' · ')}. Controlla prima di salvare; la foto resta allegata.',
+              style: testo.bodySmall,
+            ),
+          ),
+      ],
+    );
+  }
+}

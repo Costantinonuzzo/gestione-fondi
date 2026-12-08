@@ -16,6 +16,7 @@ import 'dati/avvisi.dart';
 import 'dati/banca.dart';
 import 'dati/blocco.dart';
 import 'dati/coppia.dart';
+import 'dati/lettura_scontrini.dart';
 import 'dati/notifiche.dart';
 import 'dati/schema.dart';
 import 'dati/scontrini.dart';
@@ -84,6 +85,7 @@ Future<void> main() async {
       scontrini: scontrini,
       blocco: blocco,
       aggiornamenti: aggiornamenti,
+      lettore: lettoreDelDispositivo(),
       child: const GestioneFondiApp(),
     ),
   );

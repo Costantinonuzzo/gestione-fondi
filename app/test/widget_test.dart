@@ -10,6 +10,7 @@ import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/letture.dart';
+import 'package:gestione_fondi/dati/lettura_scontrini.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/registro.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
@@ -79,6 +80,19 @@ class FonteVersioneFissa implements FonteVersioni {
   );
 }
 
+/// Lettore di scontrini che restituisce sempre la stessa foto.
+class LettoreFinto implements LettoreScontrini {
+  LettoreFinto(this.foto);
+  final FotoScontrino foto;
+  bool? galleria;
+
+  @override
+  Future<FotoScontrino?> scatta({bool galleria = false}) async {
+    this.galleria = galleria;
+    return foto;
+  }
+}
+
 void main() {
   setUpAll(() => initializeDateFormatting('it_IT'));
 
@@ -140,6 +154,7 @@ void main() {
     ArchivioScontrini? scontrini,
     GestoreBlocco? blocco,
     ControlloAggiornamenti? aggiornamenti,
+    LettoreScontrini? lettore,
     Widget home = const Guscio(),
   }) {
     // client che non viene mai usato per la rete in questi test
@@ -156,6 +171,7 @@ void main() {
       scontrini: scontrini,
       blocco: blocco,
       aggiornamenti: aggiornamenti,
+      lettore: lettore,
       child: GestioneFondiApp(home: home),
     );
   }
@@ -729,6 +745,60 @@ void main() {
       expect(find.text('1 movimenti segnati come trasferimento interno'), findsOneWidget);
       final tipo = await leggi(tester, () => db.get('SELECT tipo FROM transactions'));
       expect(tipo['tipo'], 'giroconto');
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'nuova spesa: legge lo scontrino dalla foto e lo allega',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+      });
+      final scontrini = ArchivioScontrini(db, cartella: Directory('${cartella.path}/scontrini'));
+      final lettore = LettoreFinto(
+        FotoScontrino(
+          byte: Uint8List.fromList(List.filled(64, 7)),
+          estensione: 'jpg',
+          lettura: LetturaScontrino(
+            totaleCent: 1028,
+            data: DateTime(2026, 12, 6),
+            negozio: 'Supermercato Esempio',
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(app(scontrini: scontrini, lettore: lettore));
+      await attendi(tester);
+      await tester.tap(find.text('Movimenti').first);
+      await aspetta(tester, find.text('Nuovo movimento'));
+      await tester.tap(find.text('Nuovo movimento'));
+      await aspetta(tester, find.text('Leggi lo scontrino'));
+      await tester.tap(find.text('Leggi lo scontrino'));
+      await aspetta(tester, find.textContaining('Letto dallo scontrino'));
+      expect(find.textContaining('10,28 € · 6 dic 2026 · Supermercato Esempio'), findsOneWidget);
+      expect(find.text('10,28'), findsOneWidget);
+      expect(lettore.galleria, isFalse);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Salva'));
+      await aspetta(tester, find.textContaining('salvata'));
+      final riga = await leggi(
+        tester,
+        () => db.get(
+          'SELECT t.importo_cent, t.data, t.descrizione, '
+          '(SELECT COUNT(*) FROM attachments x WHERE x.transaction_id = t.id) AS foto FROM transactions t',
+        ),
+      );
+      expect(
+        (riga['importo_cent'], riga['data'], riga['descrizione'], riga['foto']),
+        (-1028, '2026-12-06', 'Supermercato Esempio', 1),
+      );
       await chiudi(tester);
     },
   );

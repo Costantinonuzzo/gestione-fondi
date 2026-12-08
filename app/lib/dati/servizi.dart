@@ -5,6 +5,7 @@ import 'archivio.dart';
 import 'avvisi.dart';
 import 'banca.dart';
 import 'blocco.dart';
+import 'lettura_scontrini.dart';
 import 'notifiche.dart';
 import 'scontrini.dart';
 import 'sincronizzazione.dart';
@@ -21,6 +22,7 @@ class Servizi extends InheritedWidget {
     this.scontrini,
     this.blocco,
     this.aggiornamenti,
+    this.lettore,
     required super.child,
   });
 
@@ -45,6 +47,9 @@ class Servizi extends InheritedWidget {
   /// Controllo delle versioni nuove; assente nei test che non lo usano.
   final ControlloAggiornamenti? aggiornamenti;
 
+  /// Lettura degli scontrini con la fotocamera; solo sul telefono.
+  final LettoreScontrini? lettore;
+
   static Servizi of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<Servizi>();
     assert(s != null, 'Servizi non trovato nell\'albero dei widget');
@@ -62,5 +67,6 @@ class Servizi extends InheritedWidget {
       banca != oldWidget.banca ||
       scontrini != oldWidget.scontrini ||
       blocco != oldWidget.blocco ||
-      aggiornamenti != oldWidget.aggiornamenti;
+      aggiornamenti != oldWidget.aggiornamenti ||
+      lettore != oldWidget.lettore;
 }
