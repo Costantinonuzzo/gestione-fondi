@@ -9,6 +9,7 @@ import 'package:gestione_fondi/dati/analisi.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/avvisi.dart';
 import 'package:gestione_fondi/dati/backup.dart';
+import 'package:gestione_fondi/dati/backup_automatico.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
@@ -2569,5 +2570,70 @@ void main() {
     expect(a.titolo, 'Resoconto di coppia di novembre');
     expect(a.testo, contains('Avete speso 140,00'));
     expect(await ArchivioAvvisi(archivio, oggi: () => DateTime(2026, 12, 6)).resocontoCoppia(), isNull);
+  });
+  test('ricerche salvate: tutti i filtri tornano uguali, stesso nome sostituisce, eliminazione', () async {
+    final filtri = ArchivioFiltri(archivio);
+    expect(await filtri.salvati().first, isEmpty);
+    final f = FiltroMovimenti(
+      testo: 'benzina',
+      dal: DateTime(2026, 1, 1),
+      al: DateTime(2026, 12, 31),
+      minimoCent: 1000,
+      massimoCent: 20000,
+      tipo: TipoCercato.uscite,
+      accountId: 'conto',
+      categoryId: 'cat',
+      etichetta: 'Auto',
+      soloConScontrino: true,
+      soloDaCategorizzare: true,
+    );
+    await filtri.salva('Auto', f);
+    await filtri.salva('Vuota', const FiltroMovimenti(tipo: TipoCercato.giroconti));
+    var salvati = await filtri.salvati().first;
+    expect(salvati.map((x) => x.nome), ['Auto', 'Vuota']);
+    expect(jsonEncode(salvati.first.filtro.comeJson()), jsonEncode(f.comeJson()));
+    expect(salvati.first.filtro.dal, DateTime(2026, 1, 1));
+    expect(salvati.first.filtro.tipo, TipoCercato.uscite);
+    expect(salvati.last.filtro.comeJson(), {'tipo': 'giroconti'});
+
+    await filtri.salva(' auto ', const FiltroMovimenti(testo: 'gasolio'));
+    salvati = await filtri.salvati().first;
+    expect(salvati.map((x) => x.nome), ['Vuota', 'auto']);
+    expect(salvati.last.filtro.testo, 'gasolio');
+    await expectLater(filtri.salva('  ', f), throwsArgumentError);
+
+    await filtri.elimina('Vuota');
+    expect((await filtri.salvati().first).map((x) => x.nome), ['auto']);
+  });
+  test('backup automatico: ogni settimana in una cartella, tiene gli ultimi 8', () async {
+    final spazio = await spazioPersonale();
+    await archivio.creaConto(spaceId: spazio, nome: 'Conto', tipo: 'corrente');
+    var adesso = DateTime(2026, 1, 1, 9);
+    final auto = BackupAutomatico(ArchivioBackup(archivio), adesso: () => adesso);
+    expect(await auto.forse(), isNull); // spento
+    final dir = Directory('${cartella.path}/backup automatici');
+    await auto.imposta(cartella: dir.path);
+    final primo = await auto.forse();
+    expect(primo, endsWith('GestioneFondi_backup_2026-01-01_0900.zip'));
+    final backup = ArchivioBackup(archivio)
+        .leggi(await File(primo!).readAsBytes(), decomprimi: ZLibDecoder(raw: true).convert);
+    expect(backup.righe('accounts'), hasLength(1));
+    expect((await auto.impostazioni()).ultimo, adesso);
+
+    adesso = DateTime(2026, 1, 5, 9);
+    expect(await auto.forse(), isNull); // non ancora una settimana
+    expect(await auto.forse(forza: true), isNotNull);
+    for (var i = 1; i <= 10; i++) {
+      adesso = DateTime(2026, 1, 5 + 7 * i, 9);
+      expect(await auto.forse(), isNotNull);
+    }
+    final rimasti = await auto.elenco();
+    expect(rimasti, hasLength(8));
+    expect(rimasti.first.path, endsWith('2026-03-16_0900.zip'));
+    // nessun file a metà
+    expect(dir.listSync().whereType<File>().where((f) => f.path.endsWith('.tmp')), isEmpty);
+
+    await auto.imposta(cartella: null);
+    expect((await auto.impostazioni()).attivo, isFalse);
   });
 }

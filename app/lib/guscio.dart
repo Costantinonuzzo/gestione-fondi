@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'dati/aggiornamenti.dart';
+import 'dati/backup.dart';
+import 'dati/backup_automatico.dart';
 import 'dati/servizi.dart';
 import 'schermate/aggiornamento.dart';
 import 'schermate/cruscotto.dart';
@@ -39,6 +41,7 @@ class _GuscioState extends State<Guscio> {
   int _indice = 0;
   AppLifecycleListener? _vita;
   Timer? _ogniMezzora;
+  Timer? _primoBackup;
 
   @override
   void didChangeDependencies() {
@@ -48,6 +51,17 @@ class _GuscioState extends State<Guscio> {
     // e scontrini rimasti da inviare
     final servizi = Servizi.maybeOf(context);
     if (servizi != null && _vita == null) {
+      final backup = BackupAutomatico.supportato
+          ? BackupAutomatico(ArchivioBackup(servizi.archivio, scontrini: servizi.scontrini))
+          : null;
+      Future<void> faiBackup() async {
+        try {
+          await backup?.forse();
+        } catch (e) {
+          debugPrint('Backup automatico non riuscito: $e');
+        }
+      }
+
       void avvia() {
         if (servizi.banca case final banca?) unawaited(banca.avvia());
         if (servizi.scontrini case final scontrini?) unawaited(scontrini.invia());
@@ -56,10 +70,13 @@ class _GuscioState extends State<Guscio> {
 
       avvia();
       _vita = AppLifecycleListener(onResume: avvia);
+      // il backup automatico parte con calma, dopo la sincronizzazione dei dati
+      _primoBackup = Timer(const Duration(minutes: 2), () => unawaited(faiBackup()));
       // con l'app sempre aperta (es. sul PC) la banca si rilegge da sola ogni qualche ora
-      if (servizi.banca case final banca?) {
-        _ogniMezzora = Timer.periodic(const Duration(minutes: 30), (_) => unawaited(banca.avvia()));
-      }
+      _ogniMezzora = Timer.periodic(const Duration(minutes: 30), (_) {
+        if (servizi.banca case final banca?) unawaited(banca.avvia());
+        unawaited(faiBackup());
+      });
     }
   }
 
@@ -82,6 +99,7 @@ class _GuscioState extends State<Guscio> {
   void dispose() {
     _vita?.dispose();
     _ogniMezzora?.cancel();
+    _primoBackup?.cancel();
     super.dispose();
   }
 

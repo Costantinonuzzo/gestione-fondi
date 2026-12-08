@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/errori.dart';
 import '../dati/backup.dart';
+import '../dati/backup_automatico.dart';
 import '../dati/servizi.dart';
 
 /// Salva i byte di un file scelto dall'utente; restituisce dove (null = annullato).
@@ -40,11 +41,20 @@ Future<Uint8List?> _scegliConDialogo() async {
   return f?.readAsBytes();
 }
 
+/// Sceglie la cartella dei backup automatici; null = annullato.
+typedef ScegliCartella = Future<String?> Function();
+
+Future<String?> _scegliCartellaConDialogo() async {
+  final uri = await FilePicker.pickDirectory(dialogTitle: 'Dove salvare i backup automatici');
+  return uri == null || uri.scheme != 'file' ? null : uri.toFilePath();
+}
+
 /// Sezione del profilo: backup completo e ripristino.
 class SezioneBackup extends StatelessWidget {
-  const SezioneBackup({super.key, this.salva, this.scegli, this.oggi});
+  const SezioneBackup({super.key, this.salva, this.scegli, this.scegliCartella, this.oggi});
   final SalvaBackup? salva;
   final ScegliBackup? scegli;
+  final ScegliCartella? scegliCartella;
   final DateTime Function()? oggi;
 
   ArchivioBackup _archivio(BuildContext context) {
@@ -200,8 +210,130 @@ class SezioneBackup extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _ripristina(context),
           ),
+          if (BackupAutomatico.supportato || scegliCartella != null) ...[
+            const Divider(height: 1),
+            _Automatico(scegliCartella: scegliCartella ?? _scegliCartellaConDialogo, oggi: oggi),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// Backup automatico ogni settimana in una cartella del PC.
+class _Automatico extends StatefulWidget {
+  const _Automatico({required this.scegliCartella, this.oggi});
+  final ScegliCartella scegliCartella;
+  final DateTime Function()? oggi;
+
+  @override
+  State<_Automatico> createState() => _AutomaticoState();
+}
+
+class _AutomaticoState extends State<_Automatico> {
+  BackupAutomatico? _auto;
+  ImpostazioniBackupAuto? _imp;
+  bool _lavoro = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_auto == null) {
+      final servizi = Servizi.of(context);
+      _auto = BackupAutomatico(
+        ArchivioBackup(servizi.archivio, scontrini: servizi.scontrini),
+        adesso: widget.oggi,
+      );
+      _carica();
+    }
+  }
+
+  Future<void> _carica() async {
+    final i = await _auto!.impostazioni();
+    if (mounted) setState(() => _imp = i);
+  }
+
+  Future<void> _accendi(bool attivo) async {
+    if (!attivo) {
+      await _auto!.imposta(cartella: null);
+      return _carica();
+    }
+    final cartella = await widget.scegliCartella();
+    if (cartella == null) return;
+    await _auto!.imposta(cartella: cartella);
+    await _ora(primo: true);
+  }
+
+  Future<void> _ora({bool primo = false}) async {
+    final messaggi = ScaffoldMessenger.of(context);
+    setState(() => _lavoro = true);
+    try {
+      final file = await _auto!.forse(forza: true);
+      if (file != null) {
+        messaggi.showSnackBar(
+          SnackBar(
+            content: Text(primo ? 'Backup automatico attivo. Primo backup: $file' : 'Backup salvato: $file'),
+          ),
+        );
+      }
+    } catch (e) {
+      messaggi.showSnackBar(SnackBar(content: Text('Backup non riuscito: ${messaggioErrore(e)}')));
+    } finally {
+      if (mounted) setState(() => _lavoro = false);
+      await _carica();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i = _imp;
+    if (i == null) return const SizedBox.shrink();
+    final ultimo = i.ultimo;
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.schedule),
+          title: const Text('Backup automatico ogni settimana'),
+          subtitle: Text(
+            i.attivo
+                ? [
+                    'In ${i.cartella}',
+                    if (ultimo != null) 'ultimo il ${_quando.format(ultimo)}',
+                    'tiene gli ultimi ${i.tieni}',
+                  ].join(' · ')
+                : 'Su questo PC, in una cartella a tua scelta (anche una cartella di OneDrive o Google Drive).',
+          ),
+          value: i.attivo,
+          onChanged: _lavoro ? null : _accendi,
+        ),
+        if (i.attivo)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _lavoro ? null : () => _ora(),
+                  icon: _lavoro
+                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.backup_outlined),
+                  label: const Text('Fai ora un backup'),
+                ),
+                TextButton(
+                  onPressed: _lavoro
+                      ? null
+                      : () async {
+                          final c = await widget.scegliCartella();
+                          if (c == null) return;
+                          await _auto!.imposta(cartella: c);
+                          await _carica();
+                        },
+                  child: const Text('Cambia cartella'),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

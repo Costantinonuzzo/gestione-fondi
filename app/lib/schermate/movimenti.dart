@@ -29,6 +29,59 @@ class _MovimentiState extends State<Movimenti> {
   Stream<List<VoceMovimento>>? _movimenti;
   Stream<AlberoCategorie>? _categorie;
   var _filtro = const FiltroMovimenti();
+  final _ricerca = TextEditingController();
+  Stream<List<FiltroSalvato>>? _salvati;
+
+  @override
+  void dispose() {
+    _ricerca.dispose();
+    super.dispose();
+  }
+
+  void _usa(FiltroMovimenti f) => setState(() {
+    _filtro = f;
+    _ricerca.text = f.testo;
+  });
+
+  Future<void> _salvaRicerca() async {
+    final filtri = ArchivioFiltri(Servizi.of(context).archivio);
+    final nome = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Salva la ricerca'),
+        content: TextField(
+          controller: nome,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Nome', hintText: 'es. Spese auto, Cene fuori'),
+          onSubmitted: (_) => Navigator.pop(context, true),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Salva')),
+        ],
+      ),
+    );
+    if (ok != true || nome.text.trim().isEmpty) return;
+    await filtri.salva(nome.text, _filtro);
+    if (mounted) _avvisa('Ricerca "${nome.text.trim()}" salvata: la trovi tra i filtri');
+  }
+
+  Future<void> _eliminaRicerca(FiltroSalvato f) async {
+    final filtri = ArchivioFiltri(Servizi.of(context).archivio);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Eliminare la ricerca "${f.nome}"?'),
+        content: const Text('I movimenti non cambiano: sparisce solo la scorciatoia.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Elimina')),
+        ],
+      ),
+    );
+    if (ok == true) await filtri.elimina(f.nome);
+  }
 
   /// Movimenti scelti per una modifica multipla (vuoto = nessuna selezione).
   final _scelti = <String>{};
@@ -157,11 +210,12 @@ class _MovimentiState extends State<Movimenti> {
     final archivio = Servizi.of(context).archivio;
     _movimenti ??= archivio.movimenti(limite: 5000);
     _categorie ??= archivio.categorie();
+    _salvati ??= ArchivioFiltri(archivio).salvati();
   }
 
   Future<void> _apriFiltri(List<VoceMovimento> movimenti, AlberoCategorie? albero) async {
     final f = await apriFiltri(context, filtro: _filtro, movimenti: movimenti, albero: albero);
-    if (f != null && mounted) setState(() => _filtro = f);
+    if (f != null && mounted) _usa(f);
   }
 
   @override
@@ -202,6 +256,7 @@ class _MovimentiState extends State<Movimenti> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: SearchBar(
+                    controller: _ricerca,
                     hintText: 'Cerca per descrizione, categoria, conto, etichetta o importo',
                     leading: const Icon(Icons.search),
                     onChanged: (v) => setState(() => _filtro = _filtro.copia(testo: v.trim())),
@@ -209,118 +264,139 @@ class _MovimentiState extends State<Movimenti> {
                 ),
               ),
             ),
-      body: StreamBuilder<AlberoCategorie>(
-        stream: _categorie,
-        builder: (context, cat) => StreamBuilder<List<VoceMovimento>>(
-          stream: _movimenti,
-          builder: (context, s) {
-            if (!s.hasData) return const Center(child: CircularProgressIndicator());
-            final albero = cat.data;
-            final tutti = s.data!;
-            final daFare = tutti.where((m) => m.daCategorizzare).length;
-            final conti = <String, String>{for (final m in tutti) m.accountId: m.conto};
-            final elenco = tutti.where((m) => _filtro.corrisponde(m, albero: albero)).toList();
-            _visibili = elenco;
-            final filtri = Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilterChip(
-                    avatar: const Icon(Icons.tune, size: 18),
-                    label: Text(_filtro.avanzati == 0 ? 'Filtri' : 'Filtri (${_filtro.avanzati})'),
-                    selected: _filtro.avanzati > 0,
-                    showCheckmark: false,
-                    onSelected: (_) => _apriFiltri(tutti, albero),
-                  ),
-                  if (_scelti.isEmpty)
-                    ActionChip(
-                      avatar: const Icon(Icons.checklist, size: 18),
-                      label: const Text('Seleziona'),
-                      tooltip: 'Scegli più movimenti per cambiarli insieme',
-                      onPressed: elenco.isEmpty ? null : () => setState(() => _scelti.add(elenco.first.id)),
+      body: StreamBuilder<List<FiltroSalvato>>(
+        stream: _salvati,
+        builder: (context, salvati) => StreamBuilder<AlberoCategorie>(
+          stream: _categorie,
+          builder: (context, cat) => StreamBuilder<List<VoceMovimento>>(
+            stream: _movimenti,
+            builder: (context, s) {
+              if (!s.hasData) return const Center(child: CircularProgressIndicator());
+              final albero = cat.data;
+              final tutti = s.data!;
+              final daFare = tutti.where((m) => m.daCategorizzare).length;
+              final conti = <String, String>{for (final m in tutti) m.accountId: m.conto};
+              final elenco = tutti.where((m) => _filtro.corrisponde(m, albero: albero)).toList();
+              _visibili = elenco;
+              final filtri = Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilterChip(
+                      avatar: const Icon(Icons.tune, size: 18),
+                      label: Text(_filtro.avanzati == 0 ? 'Filtri' : 'Filtri (${_filtro.avanzati})'),
+                      selected: _filtro.avanzati > 0,
+                      showCheckmark: false,
+                      onSelected: (_) => _apriFiltri(tutti, albero),
                     ),
-                  FilterChip(
-                    label: Text('Da categorizzare ($daFare)'),
-                    selected: _filtro.soloDaCategorizzare,
-                    onSelected: (v) => setState(() => _filtro = _filtro.copia(soloDaCategorizzare: v)),
-                  ),
-                  for (final (nome, senza) in filtriAttivi(_filtro, conti: conti, albero: albero))
-                    InputChip(
-                      label: Text(nome),
-                      onPressed: () => _apriFiltri(tutti, albero),
-                      onDeleted: () => setState(() => _filtro = senza),
+                    ...?salvati.data?.map(
+                      (f) => GestureDetector(
+                        onLongPress: () => _eliminaRicerca(f),
+                        onSecondaryTap: () => _eliminaRicerca(f),
+                        child: ActionChip(
+                          avatar: const Icon(Icons.bookmark_outline, size: 18),
+                          label: Text(f.nome),
+                          tooltip: 'Ricerca salvata: tieni premuto per eliminarla',
+                          onPressed: () => _usa(f.filtro),
+                        ),
+                      ),
                     ),
-                ],
-              ),
-            );
-            const sezione = SceltaSezione(padding: EdgeInsets.fromLTRB(16, 8, 16, 0));
-            if (elenco.isEmpty) {
-              return ListView(
-                children: [
-                  sezione,
-                  if (tutti.isNotEmpty) filtri,
-                  if (_filtro.vuoto) const InAttesa(),
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      tutti.isEmpty
-                          ? 'Ancora nessun movimento.\nImporta un estratto conto Revolut con il pulsante in alto.'
-                          : _filtro.soloDaCategorizzare && _filtro.testo.isEmpty && _filtro.avanzati == 0
-                          ? 'Tutti i movimenti hanno una categoria.'
-                          : 'Nessun movimento trovato.',
-                      textAlign: TextAlign.center,
+                    if (!_filtro.vuoto)
+                      ActionChip(
+                        avatar: const Icon(Icons.bookmark_add_outlined, size: 18),
+                        label: const Text('Salva ricerca'),
+                        onPressed: _salvaRicerca,
+                      ),
+                    if (_scelti.isEmpty)
+                      ActionChip(
+                        avatar: const Icon(Icons.checklist, size: 18),
+                        label: const Text('Seleziona'),
+                        tooltip: 'Scegli più movimenti per cambiarli insieme',
+                        onPressed: elenco.isEmpty ? null : () => setState(() => _scelti.add(elenco.first.id)),
+                      ),
+                    FilterChip(
+                      label: Text('Da categorizzare ($daFare)'),
+                      selected: _filtro.soloDaCategorizzare,
+                      onSelected: (v) => setState(() => _filtro = _filtro.copia(soloDaCategorizzare: v)),
                     ),
-                  ),
-                ],
-              );
-            }
-            final righe = <Widget>[sezione, filtri];
-            if (_filtro.vuoto) righe.add(const InAttesa());
-            if (!_filtro.vuoto) {
-              final totali = TotaliRicerca(elenco);
-              righe.add(
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Text(
-                    [
-                      totali.numero == 1 ? '1 movimento' : '${totali.numero} movimenti',
-                      if (totali.usciteCent != 0) 'uscite ${euro(totali.usciteCent)}',
-                      if (totali.entrateCent != 0) 'entrate ${euro(totali.entrateCent)}',
-                    ].join(' · '),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+                    for (final (nome, senza) in filtriAttivi(_filtro, conti: conti, albero: albero))
+                      InputChip(
+                        label: Text(nome),
+                        onPressed: () => _apriFiltri(tutti, albero),
+                        onDeleted: () => setState(() => _filtro = senza),
+                      ),
+                  ],
                 ),
               );
-            }
-            DateTime? giorno;
-            for (final m in elenco) {
-              if (giorno == null || !DateUtils.isSameDay(giorno, m.data)) {
-                giorno = m.data;
-                final t = _giorno.format(m.data);
+              const sezione = SceltaSezione(padding: EdgeInsets.fromLTRB(16, 8, 16, 0));
+              if (elenco.isEmpty) {
+                return ListView(
+                  children: [
+                    sezione,
+                    if (tutti.isNotEmpty) filtri,
+                    if (_filtro.vuoto) const InAttesa(),
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        tutti.isEmpty
+                            ? 'Ancora nessun movimento.\nImporta un estratto conto Revolut con il pulsante in alto.'
+                            : _filtro.soloDaCategorizzare && _filtro.testo.isEmpty && _filtro.avanzati == 0
+                            ? 'Tutti i movimenti hanno una categoria.'
+                            : 'Nessun movimento trovato.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              final righe = <Widget>[sezione, filtri];
+              if (_filtro.vuoto) righe.add(const InAttesa());
+              if (!_filtro.vuoto) {
+                final totali = TotaliRicerca(elenco);
                 righe.add(
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     child: Text(
-                      '${t[0].toUpperCase()}${t.substring(1)}',
-                      style: Theme.of(context).textTheme.labelLarge,
+                      [
+                        totali.numero == 1 ? '1 movimento' : '${totali.numero} movimenti',
+                        if (totali.usciteCent != 0) 'uscite ${euro(totali.usciteCent)}',
+                        if (totali.entrateCent != 0) 'entrate ${euro(totali.entrateCent)}',
+                      ].join(' · '),
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
                 );
               }
-              righe.add(
-                RigaVoce(
-                  m,
-                  albero: albero,
-                  selezionato: _scelti.isEmpty ? null : _scelti.contains(m.id),
-                  onTap: () => _scelti.isEmpty ? apriMovimento(context, m, albero) : _scegli(m),
-                  onLongPress: () => _scegli(m),
-                ),
-              );
-            }
-            return ListView(padding: const EdgeInsets.only(bottom: 88), children: righe);
-          },
+              DateTime? giorno;
+              for (final m in elenco) {
+                if (giorno == null || !DateUtils.isSameDay(giorno, m.data)) {
+                  giorno = m.data;
+                  final t = _giorno.format(m.data);
+                  righe.add(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Text(
+                        '${t[0].toUpperCase()}${t.substring(1)}',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+                  );
+                }
+                righe.add(
+                  RigaVoce(
+                    m,
+                    albero: albero,
+                    selezionato: _scelti.isEmpty ? null : _scelti.contains(m.id),
+                    onTap: () => _scelti.isEmpty ? apriMovimento(context, m, albero) : _scegli(m),
+                    onLongPress: () => _scegli(m),
+                  ),
+                );
+              }
+              return ListView(padding: const EdgeInsets.only(bottom: 88), children: righe);
+            },
+          ),
         ),
       ),
     );

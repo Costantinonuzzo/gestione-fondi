@@ -11,6 +11,7 @@ import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import '../dati/sfondo.dart';
+import 'accesso.dart' show cambiaPassword;
 import 'aggiornamento.dart';
 import 'backup.dart';
 import 'banca.dart';
@@ -163,7 +164,13 @@ class _ProfiloState extends State<Profilo> {
               leading: const Icon(Icons.account_circle_outlined),
               title: Text(sinc.email ?? ''),
               subtitle: const Text('Account'),
-              trailing: TextButton(onPressed: _esci, child: const Text('Esci')),
+              trailing: Wrap(
+                spacing: 4,
+                children: [
+                  TextButton(onPressed: () => cambiaPassword(context), child: const Text('Cambia password')),
+                  TextButton(onPressed: _esci, child: const Text('Esci')),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 8),

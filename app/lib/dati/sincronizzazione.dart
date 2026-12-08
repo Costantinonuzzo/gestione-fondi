@@ -162,6 +162,20 @@ class Sincronizzazione {
     return r.session == null;
   }
 
+  /// Password dimenticata: manda l'email col codice di recupero (serve che il
+  /// modello "Reset Password" di Supabase contenga {{ .Token }}).
+  Future<void> inviaCodiceRecupero(String email) => auth.resetPasswordForEmail(email.trim());
+
+  /// Entra col codice ricevuto per email e imposta la nuova password.
+  Future<void> recuperaConCodice(String email, String codice, String nuovaPassword) async {
+    await auth.verifyOTP(email: email.trim(), token: codice.trim(), type: OtpType.recovery);
+    await auth.updateUser(UserAttributes(password: nuovaPassword));
+  }
+
+  /// Cambia la password di chi e' collegato.
+  Future<void> cambiaPassword(String nuovaPassword) =>
+      auth.updateUser(UserAttributes(password: nuovaPassword));
+
   Future<void> esci() async {
     await db.disconnectAndClear();
     await auth.signOut();

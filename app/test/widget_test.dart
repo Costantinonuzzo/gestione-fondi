@@ -24,6 +24,7 @@ import 'package:gestione_fondi/schermate/coppia.dart';
 import 'package:gestione_fondi/schermate/resoconto_coppia.dart';
 import 'package:gestione_fondi/schermate/detraibili.dart';
 import 'package:gestione_fondi/schermate/abbonamenti.dart';
+import 'package:gestione_fondi/schermate/accesso.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/importa_revolut.dart';
@@ -554,6 +555,27 @@ void main() {
       await chiudi(tester);
     },
   );
+
+  testWidgets('accesso: password dimenticata chiede l\'email e poi il codice', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(home: const Accesso()));
+    await attendi(tester);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'mario@example.com');
+    await tester.tap(find.text('Password dimenticata?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mandami il codice'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('mario@example.com')),
+      findsOneWidget,
+    );
+    expect(find.text('Codice dall\'email'), findsNothing);
+    await tester.tap(find.text('Annulla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mandami il codice'), findsNothing);
+    await chiudi(tester);
+  });
 
   testWidgets(
     'controllo abbonamenti: rincari, doppioni, fermi e disattiva',
@@ -1225,7 +1247,7 @@ void main() {
       await attendi(tester);
       expect(canale.mostrate, ['Promemoria attivi']);
 
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Promemoria delle scadenze'));
       await attendi(tester);
       expect(await leggi(tester, () => archivio.promemoria.attivi()), isFalse);
       await chiudi(tester);
@@ -1706,6 +1728,25 @@ void main() {
       await tester.enterText(find.byKey(const Key('importo_minimo')), '4');
       await attendi(tester);
       await tester.tap(find.text('Mostra 1 movimento'));
+      await attendi(tester);
+      expect(find.text('Filtri (2)'), findsOneWidget);
+      expect(find.text('Pizzeria Esempio'), findsNothing);
+
+      // ricerca salvata e ripresa con un tocco
+      await tester.tap(find.text('Salva ricerca'));
+      await attendi(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Con scontrino');
+      await tester.tap(find.widgetWithText(FilledButton, 'Salva'));
+      await aspetta(tester, find.widgetWithText(ActionChip, 'Con scontrino'));
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(
+          find.descendant(of: find.byType(InputChip), matching: find.byIcon(Icons.clear)).first,
+        );
+        await attendi(tester);
+      }
+      expect(find.text('Filtri'), findsOneWidget);
+      expect(find.text('Pizzeria Esempio'), findsWidgets);
+      await tester.tap(find.widgetWithText(ActionChip, 'Con scontrino'));
       await attendi(tester);
       expect(find.text('Filtri (2)'), findsOneWidget);
       expect(find.text('Pizzeria Esempio'), findsNothing);
