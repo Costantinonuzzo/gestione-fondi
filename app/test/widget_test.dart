@@ -205,6 +205,24 @@ void main() {
       final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
       final oggi = DateTime.now();
       await tester.runAsync(() async {
+        // categorie sincronizzate solo fino al secondo livello: la voce
+        // "Film e serie TV" ricade sul ramo Streaming
+        for (final (chiave, parent, livello, nome) in [
+          ('spesa.abbonamenti', null, 1, 'Abbonamenti'),
+          ('spesa.abbonamenti.streaming', 'spesa.abbonamenti', 2, 'Streaming'),
+        ]) {
+          await db.execute(
+            'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+              idCategoria(chiave),
+              parent == null ? null : idCategoria(parent),
+              livello,
+              'spesa',
+              nome,
+              chiave,
+            ],
+          );
+        }
         final spazio = await archivio.creaSpazioCondiviso('Coppia');
         final conto = await archivio.creaConto(
           spaceId: spazio,
@@ -231,6 +249,7 @@ void main() {
       await attendi(tester);
       expect(find.text('Nuova scadenza'), findsWidgets);
       expect(find.widgetWithText(TextField, 'Netflix'), findsOneWidget);
+      expect(find.text('Streaming, musica e TV › Film e serie TV'), findsOneWidget);
       await tester.tap(find.text('Salva'));
       await attendi(tester);
       await attendi(tester);
@@ -239,9 +258,35 @@ void main() {
       expect(find.textContaining('Trovati'), findsNothing);
       expect(find.text('Tutte le scadenze'), findsOneWidget);
       expect(find.text('-12,99 €'), findsWidgets);
-      final righe = await tester.runAsync(() => db.getAll('SELECT rrule, fornitore FROM recurrences'));
+      expect(find.text('Streaming, musica e TV'), findsOneWidget);
+      final righe = await tester.runAsync(
+        () => db.getAll('SELECT rrule, fornitore, tipo, category_id FROM recurrences'),
+      );
       expect(righe!.single['rrule'], 'FREQ=MONTHLY;BYMONTHDAY=3');
       expect(righe.single['fornitore'], 'netflix');
+      expect(righe.single['tipo'], 'abbonamento');
+      expect(righe.single['category_id'], idCategoria('spesa.abbonamenti.streaming'));
+
+      // nuova scadenza: il nome suggerisce la voce, il catalogo si cerca
+      tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(FloatingActionButton));
+      await attendi(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Enel casa');
+      await tester.pump();
+      await tester.tap(find.text('È Luce? (Luce, gas, acqua e rifiuti)'));
+      await tester.pump();
+      expect(find.text('Luce, gas, acqua e rifiuti › Luce'), findsOneWidget);
+      expect(find.text('Bimestrale'), findsOneWidget);
+      await tester.tap(find.text('Luce, gas, acqua e rifiuti › Luce'));
+      await attendi(tester);
+      await tester.enterText(find.byType(SearchBar), 'bollo auto');
+      await tester.pump();
+      await tester.tap(find.text('Bollo auto'));
+      await attendi(tester);
+      expect(find.text('Auto e moto › Bollo auto'), findsOneWidget);
+      expect(find.text('Annuale'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Enel casa'), findsOneWidget);
       await chiudi(tester);
     },
   );

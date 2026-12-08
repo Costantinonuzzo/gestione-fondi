@@ -14,7 +14,7 @@ Specifica completa: documento "App Gestione Fondi — Documentazione di sviluppo
 | `supabase/migrations/` | Schema PostgreSQL, permessi per spazio (RLS), viste per saldi e grafici, pubblicazione PowerSync |
 | `supabase/seed/categorie.sql` | Tassonomia di sistema (generata, non modificare a mano) |
 | `supabase/tests/` | Stub di Supabase e scenari di test (coppia, ospite, estraneo) |
-| `tassonomia/categorie.json` | Sorgente della tassonomia: 26 macro-categorie, 49 categorie, 235 sottocategorie |
+| `tassonomia/categorie.json` | Sorgente della tassonomia: 26 macro-categorie, 49 categorie, 250 sottocategorie |
 | `app/` | App Flutter per Windows, macOS, Android, iOS e web: per ora struttura e anteprima dell'import Revolut |
 | `pacchetti/fondi_core/` | Logica Dart condivisa: importi in centesimi, lettore CSV, import estratto conto Revolut |
 | `strumenti/` | Generatore del seed e script di test del database |

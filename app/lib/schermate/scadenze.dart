@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
+import '../comune/grafici.dart';
+import '../comune/settori.dart';
 import '../dati/archivio.dart';
 import '../dati/scadenze.dart';
 import '../dati/servizi.dart';
@@ -71,6 +73,7 @@ class _ScadenzeState extends State<Scadenze> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
               _Riepilogo(elenco),
+              _PerSettore(elenco),
               FutureBuilder<List<RicorrenzaProposta>>(
                 future: _proposte,
                 builder: (context, p) => p.data == null || p.data!.isEmpty
@@ -147,12 +150,17 @@ class _Proposte extends StatelessWidget {
                 'Aggiungili come scadenze per vederli arrivare e tenerli sotto controllo.',
               ),
             ),
-            for (final p in proposte)
+            for (final (p, voce) in [
+              for (final p in proposte)
+                (p, riconosciFornitore('${p.testo} ${p.nome}', importoCent: p.importoCent)?.voce),
+            ])
               ListTile(
                 dense: true,
+                leading: Icon(iconaSettore(voce?.settore ?? (p.entrata ? 'entrate' : 'altro'))),
                 title: Text(p.nome),
                 subtitle: Text(
                   [
+                    ?voce?.nome,
                     descriviFrequenza(p.frequenza, p.inizio),
                     if (p.prossima != null) 'prossimo ${data(p.prossima!)}',
                     if (p.importoVariabile) 'importo variabile',
@@ -216,6 +224,45 @@ class _InArrivo extends StatelessWidget {
   }
 }
 
+/// Quanto pesa ogni settore sulle spese fisse del mese.
+class _PerSettore extends StatelessWidget {
+  const _PerSettore(this.elenco);
+  final List<Scadenza> elenco;
+
+  @override
+  Widget build(BuildContext context) {
+    final perSettore = <String, int>{};
+    for (final x in elenco.where((x) => !x.entrata)) {
+      perSettore.update(
+        x.settore.chiave,
+        (v) => v + x.mensileCent.abs(),
+        ifAbsent: () => x.mensileCent.abs(),
+      );
+    }
+    if (perSettore.length < 2) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Spese fisse al mese per settore', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            BarreOrdinate(
+              altre: (n) => 'Altri $n settori',
+              voci: [
+                for (final e in perSettore.entries)
+                  VoceBarra(etichetta: settore(e.key).nome, valoreCent: e.value, icona: iconaSettore(e.key)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Tutte extends StatelessWidget {
   const _Tutte(this.elenco, {required this.onTap});
   final List<Scadenza> elenco;
@@ -224,18 +271,29 @@ class _Tutte extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
+    final perSettore = <String, List<Scadenza>>{};
+    for (final x in elenco) {
+      (perSettore[x.settore.chiave] ??= []).add(x);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 20),
         Text('Tutte le scadenze', style: testo.titleMedium),
-        for (final tipo in tipiScadenza.keys)
-          if (elenco.where((x) => x.tipo == tipo).toList() case final gruppo when gruppo.isNotEmpty) ...[
+        for (final s in settori)
+          if (perSettore[s.chiave] case final gruppo?) ...[
             Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 4),
-              child: Text(
-                '${tipiScadenza[tipo]} · ${euro(gruppo.fold<int>(0, (t, x) => t + x.mensileCent))} al mese',
-                style: testo.labelLarge,
+              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              child: Row(
+                children: [
+                  Icon(iconaSettore(s.chiave), size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(s.nome, style: testo.labelLarge)),
+                  Text(
+                    '${euro(gruppo.fold<int>(0, (t, x) => t + x.mensileCent).abs())} al mese',
+                    style: testo.labelLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ],
               ),
             ),
             for (final x in gruppo) _RigaScadenza(x, onTap: () => onTap(x)),
@@ -338,13 +396,20 @@ class _EditorState extends State<_Editor> {
   );
   late final _testo = TextEditingController(text: e?.testo ?? p?.testo ?? '');
   late final _note = TextEditingController(text: e?.note ?? '');
-  late String _tipo = e?.tipo ?? (p?.entrata ?? false ? 'stipendio' : 'abbonamento');
+
+  /// Voce del catalogo: scelta, riconosciuta dal fornitore o dalla categoria.
+  late VoceSettore? _voce = e != null
+      ? voceDaCategoria(e!.chiaveCategoria)
+      : p == null || p!.categoryId != null
+      ? null
+      : riconosciFornitore('${p!.testo} ${p!.nome}', importoCent: p!.importoCent)?.voce;
+  late String _tipo = e?.tipo ?? _voce?.tipo ?? 'altro';
   late bool _entrata = e?.entrata ?? p?.entrata ?? false;
-  late bool _stimato = e?.importoStimato ?? p?.importoVariabile ?? false;
+  late bool _stimato = e?.importoStimato ?? ((p?.importoVariabile ?? false) || (_voce?.stimato ?? false));
   late Frequenza _frequenza = _base(e?.frequenza ?? p?.frequenza ?? Frequenza.mensile);
   late DateTime _data = e?.stato.prossima ?? p?.prossima ?? DateTime.now();
   late String? _conto = e?.accountId ?? p?.accountId;
-  late String? _categoria = e?.categoryId ?? p?.categoryId;
+  late String? _categoria = e?.categoryId ?? p?.categoryId ?? _idCategoria(_voce?.categoria);
   Stream<List<Conto>>? _conti;
   StreamSubscription<AlberoCategorie>? _ascoltoAlbero;
   AlberoCategorie? _albero;
@@ -370,6 +435,48 @@ class _EditorState extends State<_Editor> {
     super.dispose();
   }
 
+  /// Id della categoria [chiave], o del ramo sopra se non e' ancora tra quelle
+  /// sincronizzate (es. sottocategorie aggiunte di recente al catalogo).
+  String? _idCategoria(String? chiave) {
+    final albero = _albero;
+    var k = chiave;
+    while (k != null) {
+      final id = idCategoria(k);
+      if (albero == null || albero.perId.containsKey(id)) return id;
+      final punto = k.lastIndexOf('.');
+      k = punto < 0 ? null : k.substring(0, punto);
+    }
+    return null;
+  }
+
+  /// Chiave di sistema della categoria scelta (o del ramo da cui discende).
+  String? get _chiaveCategoria {
+    final albero = _albero;
+    if (_categoria == null || albero == null) return null;
+    for (final c in albero.percorso(_categoria!).reversed) {
+      if (c.chiave != null) return c.chiave;
+    }
+    return null;
+  }
+
+  void _usaVoce(VoceSettore v) {
+    setState(() {
+      _voce = v;
+      _tipo = v.tipo;
+      _entrata = v.entrata;
+      _stimato = v.stimato || (p?.importoVariabile ?? false) || (e?.importoStimato ?? false);
+      // per una scadenza nuova la frequenza tipica; per le altre resta quella vera
+      if (e == null && p == null) _frequenza = _base(v.frequenza);
+      _categoria = _idCategoria(v.categoria) ?? _categoria;
+      if (_nome.text.trim().isEmpty) _nome.text = v.nome;
+    });
+  }
+
+  Future<void> _scegliVoce() async {
+    final v = await scegliVoceSettore(context, attuale: _voce);
+    if (v != null) _usaVoce(v);
+  }
+
   Future<void> _salva(List<Conto> conti) async {
     final archivio = Servizi.of(context).archivio;
     final int cent;
@@ -387,6 +494,10 @@ class _EditorState extends State<_Editor> {
       _salvando = true;
       _errore = null;
     });
+    final albero = _albero;
+    if (_categoria != null && albero != null && !albero.perId.containsKey(_categoria)) {
+      _categoria = _idCategoria(_voce?.categoria);
+    }
     final frequenza = Frequenza(
       _frequenza.unita,
       intervallo: _frequenza.intervallo,
@@ -396,7 +507,7 @@ class _EditorState extends State<_Editor> {
     final (_, collegati) = await archivio.scadenze.salva(
       id: e?.id,
       spaceId: conto.spaceId,
-      tipo: _tipo,
+      tipo: (_voce ?? voceDaCategoria(_chiaveCategoria))?.tipo ?? _tipo,
       nome: _nome.text,
       importoCent: _entrata ? cent : -cent,
       importoStimato: _stimato,
@@ -459,6 +570,14 @@ class _EditorState extends State<_Editor> {
 
   @override
   Widget build(BuildContext context) {
+    final voce = _voce ?? voceDaCategoria(_chiaveCategoria);
+    final settoreAttuale = voce != null
+        ? settore(voce.settore)
+        : settorePer(chiaveCategoria: _chiaveCategoria, tipo: _tipo, entrata: _entrata);
+    // mentre scrive il nome di una scadenza nuova, propone la voce del fornitore
+    final suggerita = _voce == null && e == null
+        ? riconosciFornitore(_nome.text, entrata: _entrata)?.voce
+        : null;
     final frequenzaScelta = frequenzeComuni.entries
         .where((x) => x.value.unita == _frequenza.unita && x.value.intervallo == _frequenza.intervallo)
         .firstOrNull
@@ -494,27 +613,51 @@ class _EditorState extends State<_Editor> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(_errore!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ),
+              InkWell(
+                onTap: _scegliVoce,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Settore e voce',
+                    suffixIcon: Icon(Icons.arrow_drop_down),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(iconaSettore(settoreAttuale.chiave), size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          voce != null
+                              ? '${settoreAttuale.nome} › ${voce.nome}'
+                              : e == null && _categoria == null
+                              ? 'Scegli (luce, affitto, bollo, Netflix, palestra…)'
+                              : settoreAttuale.nome,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _nome,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   labelText: 'Nome',
                   hintText: 'es. Affitto, Enel luce, Netflix, Bollo auto',
                 ),
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _tipo,
-                decoration: const InputDecoration(labelText: 'Tipo'),
-                items: [
-                  for (final t in tipiScadenza.entries) DropdownMenuItem(value: t.key, child: Text(t.value)),
-                ],
-                onChanged: (v) => setState(() {
-                  _tipo = v ?? _tipo;
-                  _entrata = _tipo == 'stipendio';
-                  if (_tipo == 'bolletta') _stimato = true;
-                }),
-              ),
+              if (suggerita != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: ActionChip(
+                      avatar: Icon(iconaSettore(suggerita.settore)),
+                      label: Text('È ${suggerita.nome}? (${settore(suggerita.settore).nome})'),
+                      onPressed: () => _usaVoce(suggerita),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
               SegmentedButton<bool>(
                 segments: const [
@@ -522,7 +665,15 @@ class _EditorState extends State<_Editor> {
                   ButtonSegment(value: true, label: Text('Entrata')),
                 ],
                 selected: {_entrata},
-                onSelectionChanged: (v) => setState(() => _entrata = v.first),
+                onSelectionChanged: (v) => setState(() {
+                  _entrata = v.first;
+                  // una voce di spesa non vale per un'entrata (e viceversa)
+                  if (_voce != null && _voce!.entrata != _entrata) {
+                    _voce = null;
+                    _categoria = null;
+                    _tipo = 'altro';
+                  }
+                }),
               ),
               const SizedBox(height: 12),
               Row(

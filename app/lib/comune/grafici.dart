@@ -73,9 +73,12 @@ class VoceBarra {
 /// confrontare le parti di un totale (es. spese per categoria).
 /// Ogni riga riporta nome, importo e quota: la lista e' anche la tabella.
 class BarreOrdinate extends StatelessWidget {
-  const BarreOrdinate({super.key, required this.voci, this.massimoRighe = 12});
+  const BarreOrdinate({super.key, required this.voci, this.massimoRighe = 12, this.altre});
   final List<VoceBarra> voci;
   final int massimoRighe;
+
+  /// Etichetta della riga che raccoglie la coda (default "Altre N categorie").
+  final String Function(int n)? altre;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +94,7 @@ class BarreOrdinate extends StatelessWidget {
         : [
             ...ordinate.take(massimoRighe - 1),
             VoceBarra(
-              etichetta: 'Altre ${ordinate.length - massimoRighe + 1} categorie',
+              etichetta: (altre ?? (n) => 'Altre $n categorie')(ordinate.length - massimoRighe + 1),
               valoreCent: ordinate.skip(massimoRighe - 1).fold(0, (t, v) => t + v.valoreCent),
               icona: Icons.more_horiz,
             ),

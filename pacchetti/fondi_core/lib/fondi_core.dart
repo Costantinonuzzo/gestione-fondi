@@ -9,3 +9,4 @@ export 'src/revolut.dart';
 export 'src/ricorrenze.dart';
 export 'src/rilevamento.dart';
 export 'src/riepilogo.dart';
+export 'src/settori.dart';

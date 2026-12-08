@@ -91,3 +91,13 @@ flutter run --dart-define=POWERSYNC_URL=https://xxxxxxxxxxxx.powersync.journeyap
    codice ottenuto (vale 7 giorni).
 3. L'altra persona si registra con quella email e incolla il codice in
    **"Hai ricevuto un codice di invito?"**.
+
+## Aggiornare le categorie
+
+Quando la tassonomia si allarga (nuove sottocategorie in `tassonomia/categorie.json`),
+apri **Supabase → SQL Editor**, incolla il contenuto di `supabase/seed/categorie.sql`
+e premi **Run**. Lo script si può rieseguire senza rischi: aggiunge le categorie
+nuove e aggiorna le esistenti, senza toccare movimenti e categorie personali.
+Le nuove voci arrivano nell'app con la sincronizzazione. Finché non lo fai, le
+scadenze che usano una sottocategoria nuova vengono salvate nella categoria
+sopra (es. "Streaming" invece di "Pay TV e sport").

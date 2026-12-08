@@ -24,6 +24,7 @@ class Frequenza {
   static const trimestrale = Frequenza(UnitaFrequenza.mese, intervallo: 3);
   static const semestrale = Frequenza(UnitaFrequenza.mese, intervallo: 6);
   static const annuale = Frequenza(UnitaFrequenza.anno);
+  static const biennale = Frequenza(UnitaFrequenza.anno, intervallo: 2);
 
   /// Quante volte all'anno, in media.
   double get voltePerAnno => switch (unita) {

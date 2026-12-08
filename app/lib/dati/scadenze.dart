@@ -4,19 +4,6 @@ import 'package:uuid/uuid.dart';
 
 const _uuid = Uuid();
 
-/// Tipi di scadenza (enum recurrence_kind del database) con il nome mostrato.
-const tipiScadenza = <String, String>{
-  'abbonamento': 'Abbonamento',
-  'bolletta': 'Bolletta',
-  'affitto': 'Affitto',
-  'mutuo': 'Mutuo',
-  'rata': 'Rata o finanziamento',
-  'assicurazione': 'Assicurazione',
-  'tassa': 'Tasse e bolli',
-  'stipendio': 'Stipendio',
-  'altro': 'Altro',
-};
-
 /// Frequenze proposte nell'editor.
 const frequenzeComuni = <String, Frequenza>{
   'Settimanale': Frequenza.settimanale,
@@ -25,6 +12,7 @@ const frequenzeComuni = <String, Frequenza>{
   'Trimestrale': Frequenza.trimestrale,
   'Semestrale': Frequenza.semestrale,
   'Annuale': Frequenza.annuale,
+  'Ogni 2 anni': Frequenza.biennale,
 };
 
 class Scadenza {
@@ -42,6 +30,7 @@ class Scadenza {
     this.accountId,
     this.conto,
     this.categoryId,
+    this.chiaveCategoria,
     this.testo,
     this.note,
     this.numeroPagamenti = 0,
@@ -60,6 +49,10 @@ class Scadenza {
   final String? conto;
   final String? categoryId;
 
+  /// Chiave della categoria di sistema (o di quella da cui discende una
+  /// categoria personale): serve a trovare il settore.
+  final String? chiaveCategoria;
+
   /// Testo con cui riconoscere i pagamenti nei movimenti.
   final String? testo;
   final String? note;
@@ -69,6 +62,7 @@ class Scadenza {
   bool get entrata => importoCent > 0;
   int get mensileCent => mensileEquivalenteCent(importoCent, frequenza);
   String get descrizioneFrequenza => descriviFrequenza(frequenza, inizio);
+  Settore get settore => settorePer(chiaveCategoria: chiaveCategoria, tipo: tipo, entrata: entrata);
 }
 
 String _data(DateTime d) =>
@@ -84,11 +78,14 @@ class ArchivioScadenze {
   final DateTime Function() oggi;
 
   static const _sql = '''
-    SELECT r.*, a.nome AS conto,
+    SELECT r.*, a.nome AS conto, COALESCE(c.chiave, p.chiave, n.chiave) AS chiave_categoria,
            (SELECT group_concat(t.data) FROM transactions t
              WHERE t.recurrence_id = r.id AND t.deleted_at IS NULL) AS pagamenti
     FROM recurrences r
     LEFT JOIN accounts a ON a.id = r.account_id
+    LEFT JOIN categories c ON c.id = r.category_id
+    LEFT JOIN categories p ON p.id = c.parent_id
+    LEFT JOIN categories n ON n.id = p.parent_id
     WHERE r.deleted_at IS NULL AND COALESCE(r.attiva, 1) = 1
   ''';
 
@@ -116,6 +113,7 @@ class ArchivioScadenze {
       accountId: x['account_id'] as String?,
       conto: x['conto'] as String?,
       categoryId: x['category_id'] as String?,
+      chiaveCategoria: x['chiave_categoria'] as String?,
       testo: x['fornitore'] as String?,
       note: x['note'] as String?,
       numeroPagamenti: pagamenti.length,
@@ -130,8 +128,9 @@ class ArchivioScadenze {
   }
 
   /// Scadenze attive ordinate per prossima data.
-  Stream<List<Scadenza>> scadenze() =>
-      db.watch(_sql, triggerOnTables: const {'recurrences', 'transactions', 'accounts'}).map((r) {
+  Stream<List<Scadenza>> scadenze() => db
+      .watch(_sql, triggerOnTables: const {'recurrences', 'transactions', 'accounts', 'categories'})
+      .map((r) {
         final elenco = [for (final x in r) ?_leggi(x)];
         elenco.sort((a, b) {
           final pa = a.stato.prossima, pb = b.stato.prossima;
