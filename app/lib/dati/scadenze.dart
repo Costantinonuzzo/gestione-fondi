@@ -38,6 +38,7 @@ class Scadenza {
     this.testo,
     this.note,
     this.numeroPagamenti = 0,
+    this.pagamenti = const [],
     this.giorniPreavviso = preavvisoPredefinito,
   });
 
@@ -63,6 +64,9 @@ class Scadenza {
   final String? note;
   final StatoScadenza stato;
   final int numeroPagamenti;
+
+  /// Date dei pagamenti collegati.
+  final List<DateTime> pagamenti;
 
   /// Giorni prima della scadenza in cui arriva il promemoria (vuoto = nessuno).
   final List<int> giorniPreavviso;
@@ -125,6 +129,7 @@ class ArchivioScadenze {
       testo: x['fornitore'] as String?,
       note: x['note'] as String?,
       numeroPagamenti: pagamenti.length,
+      pagamenti: pagamenti,
       giorniPreavviso: leggiPreavviso(x['giorni_preavviso'] as String?),
       stato: statoScadenza(
         frequenza: frequenza,
@@ -135,6 +140,9 @@ class ArchivioScadenze {
       ),
     );
   }
+
+  /// Scadenze attive, lette una volta.
+  Future<List<Scadenza>> elenco() async => [for (final x in await db.getAll(_sql)) ?_leggi(x)];
 
   /// Scadenze attive ordinate per prossima data.
   Stream<List<Scadenza>> scadenze() => db

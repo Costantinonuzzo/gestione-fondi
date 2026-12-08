@@ -7,6 +7,7 @@ import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
+import 'package:gestione_fondi/dati/previsione.dart';
 import 'package:gestione_fondi/dati/promemoria.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
@@ -955,5 +956,63 @@ void main() {
     expect(scrittore.valori['split_entries'], hasLength(2));
     expect(scrittore.chiamate, contains('aggiorna space_members [nome_banca]'));
     expect(scrittore.chiamate, contains('aggiorna transactions [pagato_da]'));
+  });
+
+  test('previsione di fine mese: per spazio, scadenze, spese variabili', () async {
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    final comune = await archivio.creaConto(
+      spaceId: coppia,
+      nome: 'Cointestato',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: DateTime(2026, 9, 1),
+    );
+    await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Personale',
+      tipo: 'corrente',
+      saldoInizialeCent: 30000,
+      dataSaldoIniziale: DateTime(2026, 9, 1),
+    );
+    // spese variabili nel cointestato: 90 euro dal 10 settembre (89 giorni) = circa 1 euro al giorno
+    for (var i = 0; i < 9; i++) {
+      await db.execute(
+        "INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) "
+        "VALUES (?, ?, ?, ?, -1000, 'uscita', 'registrato', 'Spesa')",
+        [
+          'v$i',
+          coppia,
+          comune,
+          '2026-${(9 + i ~/ 3).toString().padLeft(2, '0')}-${(10 + i).toString().padLeft(2, '0')}',
+        ],
+      );
+    }
+    await archivio.scadenze.salva(
+      spaceId: coppia,
+      tipo: 'affitto',
+      nome: 'Affitto',
+      importoCent: -70000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 15),
+      accountId: comune,
+    );
+    final previsione = ArchivioPrevisione(archivio, orologio: () => DateTime(2026, 12, 8, 10));
+    final elenco = await previsione.calcola();
+    expect(elenco.map((p) => p.nome), ['Tutti i conti', 'Coppia', 'Personale']);
+    final c = elenco[1].previsione;
+    expect(c.saldoOggiCent, 91000);
+    expect(c.voci.single.nome, 'Affitto');
+    expect(c.spesaGiornalieraCent, -101);
+    expect(c.saldoFinaleCent, 91000 - 70000 - 23 * 101);
+    expect(elenco[2].previsione.saldoFinaleCent, 30000);
+    expect(elenco[2].entrateFisse, isFalse);
+    expect(elenco.first.previsione.saldoFinaleCent, c.saldoFinaleCent + 30000);
+    // il grafico del mese: reale fino a oggi, previsto da oggi
+    expect(elenco[1].realeMese[7], 91000);
+    expect(elenco[1].realeMese[8], isNull);
+    expect(elenco[1].previstoMese[6], isNull);
+    expect(elenco[1].previstoMese.last, c.saldoFinaleCent);
   });
 }

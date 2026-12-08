@@ -6,6 +6,7 @@ import 'consigli.dart';
 import 'coppia.dart';
 import 'patrimonio.dart';
 import 'piani.dart';
+import 'previsione.dart';
 import 'promemoria.dart';
 import 'scadenze.dart';
 
@@ -191,6 +192,7 @@ class Archivio {
   late final promemoria = ArchivioPromemoria(this);
   late final patrimonio = ArchivioPatrimonio(this);
   late final coppia = ArchivioCoppia(this);
+  late final previsione = ArchivioPrevisione(this);
 
   String get _utente {
     final id = utenteId();

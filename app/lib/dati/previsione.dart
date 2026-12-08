@@ -1,0 +1,147 @@
+import 'package:fondi_core/fondi_core.dart';
+
+import 'archivio.dart';
+
+String _data(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Previsione di fine mese per uno spazio (o per tutti i conti, con [spaceId] null).
+class PrevisioneSpazio {
+  const PrevisioneSpazio({
+    required this.spaceId,
+    required this.nome,
+    required this.previsione,
+    required this.giorniMese,
+    required this.realeMese,
+    required this.entrateFisse,
+  });
+
+  final String? spaceId;
+  final String nome;
+  final Previsione previsione;
+
+  /// Giorni del mese e saldo reale dal primo a oggi (null dopo oggi).
+  final List<DateTime> giorniMese;
+  final List<int?> realeMese;
+
+  /// Vero se tra le scadenze c'e' almeno un'entrata fissa (es. lo stipendio).
+  final bool entrateFisse;
+
+  /// Saldo previsto sugli stessi giorni del mese (null prima di oggi).
+  List<int?> get previstoMese {
+    final o = previsione.oggi;
+    return [
+      for (final g in giorniMese)
+        g.isBefore(o)
+            ? null
+            : previsione.andamento[g.difference(o).inDays.clamp(0, previsione.andamento.length - 1)],
+    ];
+  }
+}
+
+class ArchivioPrevisione {
+  ArchivioPrevisione(this.archivio, {DateTime Function()? orologio}) : _adesso = orologio ?? DateTime.now;
+  final Archivio archivio;
+  final DateTime Function() _adesso;
+
+  Stream<List<PrevisioneSpazio>> osserva() => archivio.db
+      .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'recurrences', 'spaces'})
+      .asyncMap((_) => calcola());
+
+  /// Prima la previsione di tutti i conti, poi quella di ogni spazio (coppia, personale).
+  Future<List<PrevisioneSpazio>> calcola() async {
+    final adesso = _adesso();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    final fine = DateTime(oggi.year, oggi.month + 1, 0);
+    final inizioMese = DateTime(oggi.year, oggi.month);
+
+    final spazi = await archivio.db.getAll(
+      "SELECT id, nome, tipo FROM spaces WHERE deleted_at IS NULL "
+      "ORDER BY CASE tipo WHEN 'condiviso' THEN 0 ELSE 1 END, nome",
+    );
+    if (spazi.isEmpty) return const [];
+    final andamento = await archivio.patrimonio.calcola(dal: inizioMese, al: oggi);
+    final scadenze = await archivio.scadenze.elenco();
+    final variabili = await archivio.db.getAll(
+      '''
+      SELECT space_id, data, SUM(importo_cent) AS importo
+      FROM transactions
+      WHERE deleted_at IS NULL AND stato = 'registrato' AND recurrence_id IS NULL
+        AND tipo IN ('uscita', 'rimborso') AND data >= ? AND data < ?
+      GROUP BY space_id, data
+      ''',
+      [_data(DateTime(oggi.year, oggi.month, oggi.day - 90)), _data(oggi)],
+    );
+    final primi = {
+      for (final r in await archivio.db.getAll(
+        "SELECT space_id, MIN(data) AS primo FROM transactions WHERE deleted_at IS NULL AND stato = 'registrato' "
+        'GROUP BY space_id',
+      ))
+        r['space_id'] as String: DateTime.tryParse('${r['primo']}'),
+    };
+
+    final saldiPerSpazio = <String, int>{};
+    for (final c in andamento.conti) {
+      final v = andamento.perConto[c.id]?.lastOrNull ?? c.saldoInizialeCent;
+      final tipo = c.condiviso ? 'condiviso' : 'personale';
+      saldiPerSpazio[tipo] = (saldiPerSpazio[tipo] ?? 0) + v;
+    }
+
+    PrevisioneSpazio previsione(String? spaceId, String nome, String? tipoSpazio) {
+      final mie = [
+        for (final s in scadenze)
+          if (spaceId == null || s.spaceId == spaceId) s,
+      ];
+      final movimenti = <DateTime, int>{};
+      DateTime? primo;
+      for (final r in variabili) {
+        if (spaceId != null && r['space_id'] != spaceId) continue;
+        final g = DateTime.tryParse('${r['data']}');
+        if (g != null) movimenti[g] = (movimenti[g] ?? 0) + (r['importo'] as int);
+      }
+      for (final e in primi.entries) {
+        if (spaceId != null && e.key != spaceId) continue;
+        if (e.value != null && (primo == null || e.value!.isBefore(primo))) primo = e.value;
+      }
+      final saldoOggi = tipoSpazio == null ? (andamento.attuale ?? 0) : (saldiPerSpazio[tipoSpazio] ?? 0);
+      final reale = tipoSpazio == null
+          ? andamento.totale
+          : (tipoSpazio == 'condiviso' ? andamento.condiviso : andamento.personale);
+      final giorniMese = [for (var d = 1; d <= fine.day; d++) DateTime(oggi.year, oggi.month, d)];
+      return PrevisioneSpazio(
+        spaceId: spaceId,
+        nome: nome,
+        previsione: Previsione.calcola(
+          oggi: oggi,
+          al: fine,
+          saldoOggiCent: saldoOggi,
+          spesaGiornalieraCent: spesaGiornalieraMedia(movimenti: movimenti, oggi: oggi, primoGiorno: primo),
+          scadenze: [
+            for (final s in mie)
+              ScadenzaPrevista(
+                id: s.id,
+                nome: s.nome,
+                importoCent: s.importoCent,
+                frequenza: s.frequenza,
+                inizio: s.inizio,
+                fine: s.fine,
+                pagamenti: s.pagamenti,
+              ),
+          ],
+        ),
+        giorniMese: giorniMese,
+        realeMese: [for (var i = 0; i < giorniMese.length; i++) i < reale.length ? reale[i] : null],
+        entrateFisse: mie.any((s) => s.entrata),
+      );
+    }
+
+    final risultato = [previsione(null, 'Tutti i conti', null)];
+    if (spazi.length > 1) {
+      for (final s in spazi) {
+        final tipo = s['tipo'] as String;
+        risultato.add(previsione(s['id'] as String, tipo == 'condiviso' ? 'Coppia' : 'Personale', tipo));
+      }
+    }
+    return risultato;
+  }
+}
