@@ -9,6 +9,8 @@ Specifica completa: documento "App Gestione Fondi — Documentazione di sviluppo
 
 | Cartella | Contenuto |
 | --- | --- |
+| `docs/configurazione-powersync.md` | Guida passo passo per attivare la sincronizzazione in tempo reale |
+| `powersync/sync-config.yaml` | Regole di sincronizzazione: ogni persona riceve solo i propri spazi |
 | `supabase/migrations/` | Schema PostgreSQL, permessi per spazio (RLS), viste per saldi e grafici, pubblicazione PowerSync |
 | `supabase/seed/categorie.sql` | Tassonomia di sistema (generata, non modificare a mano) |
 | `supabase/tests/` | Stub di Supabase e scenari di test (coppia, ospite, estraneo) |
