@@ -341,7 +341,7 @@ class _MovimentiState extends State<Movimenti> {
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         tutti.isEmpty
-                            ? 'Ancora nessun movimento.\nImporta un estratto conto (Revolut o un'altra banca) con il pulsante in alto.'
+                            ? 'Ancora nessun movimento.\nImporta un estratto conto (Revolut o un\'altra banca) con il pulsante in alto.'
                             : _filtro.soloDaCategorizzare && _filtro.testo.isEmpty && _filtro.avanzati == 0
                             ? 'Tutti i movimenti hanno una categoria.'
                             : 'Nessun movimento trovato.',

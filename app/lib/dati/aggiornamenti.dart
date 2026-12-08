@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException, HttpMethod, SupabaseClient;
@@ -8,12 +9,17 @@ import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException, 
 /// Vale 0 nelle build fatte a mano e nei test: in quel caso non si controlla nulla.
 const versioneApp = int.fromEnvironment('VERSIONE_APP');
 
-/// Una versione pubblicata e la pagina da cui scaricarla.
+/// Una versione pubblicata, la pagina della release e il file da scaricare
+/// per questo dispositivo (installer per Windows, APK per Android).
 class VersioneDisponibile {
-  const VersioneDisponibile(this.numero, this.pagina);
+  const VersioneDisponibile(this.numero, this.pagina, {this.scarica});
   final int numero;
   final Uri pagina;
+  final Uri? scarica;
 }
+
+/// Il nome del campo con il file per questo sistema, nella risposta della funzione.
+String? get _campoFile => Platform.isWindows ? 'windows' : (Platform.isAndroid ? 'android' : null);
 
 /// Da dove si legge l'ultima versione pubblicata.
 abstract interface class FonteVersioni {
@@ -35,7 +41,9 @@ class FonteVersioniSupabase implements FonteVersioni {
       final numero = d['numero'];
       final pagina = Uri.tryParse('${d['pagina'] ?? ''}');
       if (numero is! int || pagina == null || !pagina.hasScheme) return null;
-      return VersioneDisponibile(numero, pagina);
+      final campo = _campoFile;
+      final file = campo == null ? null : Uri.tryParse('${d[campo] ?? ''}');
+      return VersioneDisponibile(numero, pagina, scarica: file != null && file.hasScheme ? file : null);
     } on FunctionException catch (_) {
       return null;
     } catch (_) {

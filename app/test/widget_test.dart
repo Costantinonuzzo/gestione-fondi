@@ -26,6 +26,7 @@ import 'package:gestione_fondi/schermate/resoconto_coppia.dart';
 import 'package:gestione_fondi/schermate/detraibili.dart';
 import 'package:gestione_fondi/schermate/abbonamenti.dart';
 import 'package:gestione_fondi/schermate/accesso.dart';
+import 'package:gestione_fondi/schermate/aggiornamento.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/importa_estratto.dart';
@@ -59,12 +60,20 @@ class CanaleFinto implements CanaleNotifiche {
 
 /// Fonte delle versioni che risponde sempre con lo stesso numero.
 class FonteVersioneFissa implements FonteVersioni {
-  FonteVersioneFissa(this.numero);
+  FonteVersioneFissa(this.numero, {this.conFile = false});
   final int numero;
 
+  /// Con il link diretto al file da scaricare (installer o APK).
+  final bool conFile;
+
   @override
-  Future<VersioneDisponibile?> ultima() async =>
-      VersioneDisponibile(numero, Uri.parse('https://github.com/esempio/releases/tag/build-$numero'));
+  Future<VersioneDisponibile?> ultima() async => VersioneDisponibile(
+    numero,
+    Uri.parse('https://github.com/esempio/releases/tag/build-$numero'),
+    scarica: conFile
+        ? Uri.parse('https://github.com/esempio/releases/download/build-$numero/GestioneFondi-Setup.exe')
+        : null,
+  );
 }
 
 void main() {
@@ -1483,6 +1492,41 @@ void main() {
     expect(find.text('È disponibile una nuova versione'), findsOneWidget);
     await tester.tap(find.text('Più tardi'));
     await attendi(tester);
+    await chiudi(tester);
+  });
+
+  testWidgets('aggiornamenti: "Aggiorna" scarica direttamente il file della nuova versione', (tester) async {
+    final controllo = ControlloAggiornamenti(db, FonteVersioneFissa(14, conFile: true), versione: 10);
+    final aperti = <Uri>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => proponiAggiornamento(
+                context,
+                controllo,
+                forza: true,
+                apri: (u) async {
+                  aperti.add(u);
+                  return true;
+                },
+              ),
+              child: const Text('controlla'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('controlla'));
+    await aspetta(tester, find.text('È disponibile una nuova versione'));
+    expect(find.textContaining('Con "Aggiorna" scarichi'), findsOneWidget);
+    await tester.tap(find.text('Aggiorna'));
+    await attendi(tester);
+    expect(aperti, [
+      Uri.parse('https://github.com/esempio/releases/download/build-14/GestioneFondi-Setup.exe'),
+    ]);
+    expect(find.textContaining('Quando il download finisce'), findsOneWidget);
     await chiudi(tester);
   });
 
