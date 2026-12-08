@@ -20,7 +20,9 @@ Future<String?> _salvaConDialogo(String nome, Uint8List byte) async {
     fileName: nome,
     bytes: byte,
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    allowedExtensions: const ['xlsx'],
+    darwinOptions: const DarwinOptions(saveExtensions: ['xlsx']),
+    windowsOptions: const WindowsOptions(saveExtensions: ['xlsx']),
+    linuxOptions: const LinuxOptions(saveExtensions: ['xlsx']),
   );
   if (uri == null) return null;
   return uri.scheme == 'file' ? uri.toFilePath() : nome;

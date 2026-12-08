@@ -23,7 +23,9 @@ Future<String?> _salvaConDialogo(String nome, Uint8List byte) async {
     fileName: nome,
     bytes: byte,
     mimeType: 'application/zip',
-    allowedExtensions: const ['zip'],
+    darwinOptions: const DarwinOptions(saveExtensions: ['zip']),
+    windowsOptions: const WindowsOptions(saveExtensions: ['zip']),
+    linuxOptions: const LinuxOptions(saveExtensions: ['zip']),
   );
   if (uri == null) return null;
   return uri.scheme == 'file' ? uri.toFilePath() : nome;
