@@ -29,6 +29,7 @@ const ordineRipristino = [
   'goal_contributions',
   'insights',
   'split_entries',
+  'friend_loans',
 ];
 
 /// Colonne che contengono l'id di una persona.

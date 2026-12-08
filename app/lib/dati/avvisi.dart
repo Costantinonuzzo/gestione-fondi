@@ -20,6 +20,7 @@ class ArchivioAvvisi {
   static const _budget = 'avvisi_budget';
   static const _coppia = 'avvisi_resoconto_coppia';
   static const _settimana = 'avvisi_settimana';
+  static const _amici = 'avvisi_amici';
   static const _inizio = 'avvisi_inizio';
   static const _sfondo = 'banca_in_sfondo';
 
@@ -48,6 +49,7 @@ class ArchivioAvvisi {
       budget: await _leggi(_budget) != '0',
       resocontoCoppia: await _leggi(_coppia) != '0',
       riepilogoSettimana: await _leggi(_settimana) != '0',
+      amici: await _leggi(_amici) != '0',
     );
   }
 
@@ -59,6 +61,7 @@ class ArchivioAvvisi {
     await _scrivi(_budget, s.budget ? '1' : '0');
     await _scrivi(_coppia, s.resocontoCoppia ? '1' : '0');
     await _scrivi(_settimana, s.riepilogoSettimana ? '1' : '0');
+    await _scrivi(_amici, s.amici ? '1' : '0');
   }
 
   /// Resoconto di coppia del mese finito, nei primi giorni del mese nuovo.
@@ -281,7 +284,10 @@ class GestoreAvvisi {
 
   void avvia() {
     _ascolto ??= archivio.db
-        .watch('SELECT 1', triggerOnTables: const {'transactions', 'transaction_splits', 'budget_lines'})
+        .watch(
+          'SELECT 1',
+          triggerOnTables: const {'transactions', 'transaction_splits', 'budget_lines', 'friend_loans'},
+        )
         .listen((_) => _programma());
     // con l'app aperta e nessun movimento nuovo il riepilogo della domenica arriva lo stesso
     _orologio ??= Timer.periodic(const Duration(minutes: 30), (_) => _programma());
@@ -326,6 +332,7 @@ class GestoreAvvisi {
         if (soglie.budget) ...avvisiBudget(await avvisi.budget(), mese: avvisi._mese()),
         if (soglie.resocontoCoppia) ?await avvisi.resocontoCoppia(),
         if (soglie.riepilogoSettimana) ?await avvisi.riepilogoSettimana(),
+        if (soglie.amici) ...avvisiAmici(await archivio.amici.elenco(), oggi: avvisi.oggi()),
       ];
       final p = archivio.promemoria;
       final gia = await p.giaMostrati(elenco.map((a) => 'avviso:${a.chiave}'));

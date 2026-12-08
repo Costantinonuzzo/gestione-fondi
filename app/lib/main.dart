@@ -15,6 +15,7 @@ import 'dati/aggiornamenti.dart';
 import 'dati/avvisi.dart';
 import 'dati/banca.dart';
 import 'dati/blocco.dart';
+import 'dati/coppia.dart';
 import 'dati/notifiche.dart';
 import 'dati/schema.dart';
 import 'dati/scontrini.dart';
@@ -88,6 +89,8 @@ Future<void> main() async {
   );
 
   avvisi?.avvia();
+  // spese personali che le regole della coppia segnano come spese di coppia
+  DivisioneAutomatica(archivio).avvia();
   // telefono: banca e avvisi anche ad app chiusa; se parte con l'app aperta, aggiorna lei
   LavoroInSfondo.ascolta(() async {
     await SincronizzatoreBanca(

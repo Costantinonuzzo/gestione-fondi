@@ -19,6 +19,7 @@ enum TipoAvviso {
   budgetSuperato,
   resocontoCoppia,
   riepilogoSettimana,
+  promemoriaAmico,
 }
 
 class Avviso {
@@ -96,6 +97,7 @@ class SoglieAvvisi {
     this.budget = true,
     this.resocontoCoppia = true,
     this.riepilogoSettimana = true,
+    this.amici = true,
   });
 
   final bool nuoviMovimenti;
@@ -113,6 +115,9 @@ class SoglieAvvisi {
 
   /// La domenica sera il riepilogo della settimana.
   final bool riepilogoSettimana;
+
+  /// Promemoria dei soldi da ricevere (o da dare) agli amici.
+  final bool amici;
 }
 
 /// Sotto questo importo due pagamenti uguali sono normali (caffe', parcheggio...).

@@ -269,6 +269,28 @@ const schema = Schema([
     Column.text('created_at'),
     Column.text('updated_at'),
   ]),
+  // soldi con gli amici: importo > 0 ti devono, < 0 devi tu
+  Table(
+    'friend_loans',
+    [
+      Column.text('space_id'),
+      Column.text('persona'),
+      Column.integer('importo_cent'),
+      Column.integer('restituito_cent'),
+      Column.text('data'),
+      Column.text('descrizione'),
+      Column.text('transaction_id'),
+      Column.text('promemoria'),
+      Column.text('saldato_il'),
+      Column.text('created_by'),
+      Column.text('created_at'),
+      Column.text('updated_at'),
+      Column.text('deleted_at'),
+    ],
+    indexes: [
+      Index('prestiti_spazio', [IndexedColumn('space_id')]),
+    ],
+  ),
   Table(
     'split_entries',
     [

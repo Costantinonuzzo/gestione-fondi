@@ -13,6 +13,7 @@ import '../comune/sezione.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'amici.dart';
 import 'analisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
@@ -22,6 +23,7 @@ import 'esporta.dart';
 import 'nuovo_movimento.dart';
 import 'patrimonio.dart';
 import 'previsione.dart';
+import 'salute.dart';
 
 /// Saldi dei conti e totali del mese. Al primo avvio guida la creazione
 /// dello spazio di coppia e dei conti.
@@ -110,8 +112,11 @@ class _Contenuto extends StatelessWidget {
         const PuntiDiAttenzione(),
         if (conti.isNotEmpty) const RiquadroPatrimonio(),
         if (conti.isNotEmpty) const RiquadroPrevisione(),
+        // calcolata su tutti i conti: solo nella vista d'insieme
+        if (conti.isNotEmpty) const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
         if (condiviso != null)
           const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
+        const RiquadroAmici(),
         const _RiepilogoMese(),
         const SizedBox(height: 16),
         _ElencoConti(spazi: spazi),

@@ -16,6 +16,7 @@ import 'package:gestione_fondi/dati/backup_automatico.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
+import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/detraibili.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
@@ -2959,6 +2960,247 @@ void main() {
     // si puo' spegnere
     await avvisi.impostaSoglie(const SoglieAvvisi(riepilogoSettimana: false));
     expect((await avvisi.soglie()).riepilogoSettimana, isFalse);
+  });
+
+  test(
+    'spese di coppia automatiche: regole per categoria, scadenza e testo, una volta per movimento',
+    () async {
+      const lei = '22222222-2222-2222-2222-222222222222';
+      final personale = await spazioPersonale();
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      await db.execute(
+        "INSERT INTO space_members (id, space_id, user_id, ruolo, created_at) VALUES "
+        "('m1', ?, ?, 'owner', '2026-12-01'), ('m2', ?, ?, 'owner', '2026-12-02')",
+        [coppia, utente, coppia, lei],
+      );
+      await db.writeTransaction((tx) async {
+        for (final (id, parent, livello, nome) in [
+          ('casa', null, 1, 'Casa'),
+          ('affitto', 'casa', 2, 'Affitto'),
+          ('svago', null, 1, 'Svago'),
+        ]) {
+          await tx.execute(
+            "INSERT INTO categories (id, parent_id, livello, tipo, nome) VALUES (?, ?, ?, 'spesa', ?)",
+            [id, parent, livello, nome],
+          );
+        }
+      });
+      final mio = await archivio.creaConto(spaceId: personale, nome: 'Personale', tipo: 'corrente');
+      final comune = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+      Future<String> spesa(String conto, DateTime d, int cent, String descrizione, [String? categoria]) =>
+          archivio.creaMovimento(
+            accountId: conto,
+            entrata: false,
+            importoCent: cent,
+            data: d,
+            descrizione: descrizione,
+            categoryId: categoria,
+          );
+      final affitto = await spesa(mio, DateTime(2026, 12, 1), 65000, 'Bonifico proprietario', 'affitto');
+      final vecchio = await spesa(mio, DateTime(2026, 11, 1), 65000, 'Bonifico proprietario', 'affitto');
+      final cinema = await spesa(mio, DateTime(2026, 12, 2), 2000, 'Cinema', 'svago');
+      final supermercato = await spesa(mio, DateTime(2026, 12, 3), 8540, 'ESSELUNGA MILANO');
+      await spesa(comune, DateTime(2026, 12, 3), 5000, 'Esselunga'); // gia' del conto comune
+      final enel = await spesa(mio, DateTime(2026, 12, 4), 9000, 'Enel Energia');
+      final (luce, _) = await archivio.scadenze.salva(
+        spaceId: personale,
+        tipo: 'bolletta',
+        nome: 'Luce',
+        importoCent: -9000,
+        importoStimato: true,
+        frequenza: Frequenza.bimestrale,
+        inizio: DateTime(2027, 2, 4),
+        accountId: mio,
+        testo: 'enel energia',
+      );
+      expect(await archivio.coppia.applicaRegole(), 0); // nessuna regola
+
+      await archivio.coppia.salvaRegola(
+        spaceId: coppia,
+        nome: 'Casa',
+        categoryId: 'casa',
+        dal: DateTime(2026, 12, 1),
+      );
+      await archivio.coppia.salvaRegola(
+        spaceId: coppia,
+        nome: 'Luce',
+        recurrenceId: luce,
+        dal: DateTime(2026, 12, 1),
+      );
+      await archivio.coppia.salvaRegola(
+        spaceId: coppia,
+        nome: 'Esselunga',
+        testo: 'esselunga',
+        dal: DateTime(2026, 12, 1),
+      );
+      // le regole di coppia non sono regole di categorizzazione
+      expect(await archivio.regole(), isEmpty);
+      expect((await archivio.coppia.regole()).map((r) => r.id), hasLength(3));
+
+      expect(await archivio.coppia.applicaRegole(), 3);
+      final voci = await db.getAll(
+        'SELECT transaction_id, tipo, user_id, importo_cent, space_id FROM split_entries WHERE deleted_at IS NULL',
+      );
+      expect({for (final v in voci) v['transaction_id']}, {affitto, supermercato, enel});
+      expect(
+        voci.every(
+          (v) => v['tipo'] == 'spesa_condivisa' && v['user_id'] == utente && v['space_id'] == coppia,
+        ),
+        isTrue,
+      );
+      expect({for (final v in voci) v['transaction_id']: v['importo_cent']}[affitto], 65000);
+      expect(voci.map((v) => v['transaction_id']), isNot(contains(vecchio)));
+      expect(voci.map((v) => v['transaction_id']), isNot(contains(cinema)));
+
+      // contano nel bilancio di coppia
+      final dati = (await archivio.coppia.calcola())!;
+      expect(dati.bilancio.messoDa(utente), 65000 + 8540 + 9000);
+
+      // una voce tolta a mano non torna
+      final idAffitto = (await db.get('SELECT id FROM split_entries WHERE transaction_id = ?', [
+        affitto,
+      ]))['id'];
+      await archivio.coppia.eliminaVoce(idAffitto as String);
+      expect(await archivio.coppia.applicaRegole(), 0);
+
+      // una regola tolta non segna piu' nulla
+      final regolaCasa = (await archivio.coppia.regole()).firstWhere((r) => r.categoryId == 'casa');
+      await archivio.coppia.eliminaRegola(regolaCasa.id);
+      await spesa(mio, DateTime(2026, 12, 6), 1000, 'Ferramenta', 'casa');
+      expect(await archivio.coppia.applicaRegole(), 0);
+
+      // si applica da sola quando arrivano movimenti
+      final divisione = DivisioneAutomatica(archivio, attesa: const Duration(milliseconds: 10))..avvia();
+      final nuova = await spesa(mio, DateTime(2026, 12, 7), 4200, 'Esselunga Roma');
+      for (var i = 0; i < 50; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        final fatto = await db.getOptional('SELECT 1 FROM split_entries WHERE transaction_id = ?', [nuova]);
+        if (fatto != null) break;
+      }
+      divisione.ferma();
+      expect(
+        await db.getOptional('SELECT 1 FROM split_entries WHERE transaction_id = ?', [nuova]),
+        isNotNull,
+      );
+    },
+  );
+
+  test('salute finanziaria: dai movimenti, conti e prestiti', () async {
+    final personale = await spazioPersonale();
+    final adesso = DateTime.now();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 300000,
+      dataSaldoIniziale: DateTime(adesso.year, adesso.month - 4),
+    );
+    await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Prestito auto',
+      tipo: 'prestito',
+      saldoInizialeCent: -600000,
+    );
+    for (var i = 1; i <= 3; i++) {
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: true,
+        importoCent: 200000,
+        data: DateTime(adesso.year, adesso.month - i, 27),
+        descrizione: 'Stipendio',
+      );
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 150000,
+        data: DateTime(adesso.year, adesso.month - i, 5),
+        descrizione: 'Spese',
+      );
+    }
+    final s = await archivio.consigli.salute();
+    expect(s.datiSufficienti, isTrue);
+    expect(s.mesiAnalizzati, 3);
+    expect(s.entrateMensiliCent, 200000);
+    expect(s.usciteMensiliCent, 150000);
+    final perChiave = {for (final i in s.indicatori) i.chiave: i};
+    expect(perChiave['risparmio']!.valore, '25%');
+    // 300000 + 3 * 50000 = 450000 sul conto, 3 mesi di spese
+    expect(s.fondo.liquidiCent, 450000);
+    expect(s.fondo.mesiCoperti, 3);
+    expect(perChiave['debiti']!.valore, formattaEuro(600000));
+    expect(perChiave['debiti']!.livello, LivelloSalute.discreto);
+  });
+
+  test('soldi con gli amici: chi deve quanto, restituzioni, promemoria come avviso', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    final cena = await archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: 8000,
+      data: DateTime(2026, 12, 5),
+      descrizione: 'Ristorante',
+    );
+    final amici = archivio.amici;
+    await amici.aggiungi(
+      spaceId: personale,
+      persona: ' Luca ',
+      importoCent: 4000,
+      data: DateTime(2026, 12, 5),
+      descrizione: 'Cena',
+      transactionId: cena,
+      promemoria: DateTime(2026, 12, 12),
+    );
+    await amici.aggiungi(
+      spaceId: personale,
+      persona: 'Sara',
+      importoCent: -2500,
+      data: DateTime(2026, 12, 6),
+    );
+    expect(
+      () => amici.aggiungi(spaceId: personale, persona: 'X', importoCent: 0, data: DateTime(2026)),
+      throwsArgumentError,
+    );
+
+    var elenco = await amici.elenco();
+    expect(elenco.map((p) => p.persona), ['Sara', 'Luca']);
+    expect(await amici.persone(), ['Sara', 'Luca']);
+    final luca = elenco.last;
+    expect(luca.transactionId, cena);
+    expect(luca.promemoria, DateTime(2026, 12, 12));
+
+    await amici.restituito(luca, cent: 1500);
+    elenco = await amici.elenco();
+    expect(elenco.last.restanteCent, 2500);
+    expect(elenco.last.aperto, isTrue);
+    var s = situazioneAmici(elenco);
+    expect(s.tiDevonoCent, 2500);
+    expect(s.deviCent, 2500);
+
+    // il giorno del promemoria arriva l'avviso
+    final canale = CanaleFinto(programmabile: false);
+    final gestore = GestoreAvvisi(
+      archivio,
+      canale,
+      pronto: () => true,
+      oggi: () => DateTime(2026, 12, 12, 10),
+    );
+    await gestore.controlla(); // la prima volta segna solo il punto di partenza
+    final avvisi = await gestore.controlla();
+    expect(avvisi.map((a) => a.titolo), contains('Luca ti deve ancora ${formattaEuro(2500)}'));
+    expect(await gestore.controlla(), isEmpty); // una volta sola
+
+    await amici.restituito(elenco.last, il: DateTime(2026, 12, 13));
+    elenco = await amici.elenco();
+    expect(elenco.last.aperto, isFalse);
+    expect(elenco.last.saldatoIl, DateTime(2026, 12, 13));
+    s = situazioneAmici(elenco);
+    expect(s.persone.map((p) => p.persona), ['Sara']);
+
+    await amici.impostaPromemoria(elenco.first.id, DateTime(2027, 1, 10));
+    expect((await amici.elenco()).first.promemoria, DateTime(2027, 1, 10));
+    await amici.elimina(elenco.first.id);
+    expect((await amici.elenco()).map((p) => p.persona), ['Luca']);
   });
 }
 

@@ -1,0 +1,264 @@
+/// Salute finanziaria: un punteggio da 0 a 100 fatto di pochi indicatori
+/// semplici (quanto si risparmia, quanti mesi copre il fondo emergenza, quanto
+/// pesano le spese fisse, mesi in rosso, debiti), ognuno con una spiegazione.
+library;
+
+import 'consigli.dart';
+import 'denaro.dart';
+import 'ricorrenze.dart';
+
+enum LivelloSalute { buono, discreto, attenzione }
+
+/// Un indicatore della salute finanziaria.
+class IndicatoreSalute {
+  const IndicatoreSalute({
+    required this.chiave,
+    required this.nome,
+    required this.valore,
+    required this.livello,
+    required this.punti,
+    required this.massimo,
+    required this.spiegazione,
+  });
+
+  /// risparmio | fondo | fisse | rosso | debiti
+  final String chiave;
+  final String nome;
+
+  /// Valore leggibile, es. "18%" o "2,4 mesi".
+  final String valore;
+  final LivelloSalute livello;
+  final int punti;
+  final int massimo;
+
+  /// Cosa vuol dire e cosa fare, in una o due frasi.
+  final String spiegazione;
+}
+
+/// Quanti mesi di spese coprono i soldi liquidi.
+class FondoEmergenza {
+  const FondoEmergenza({
+    required this.liquidiCent,
+    required this.speseMensiliCent,
+    required this.soloEssenziali,
+  });
+
+  /// Conti correnti (se positivi) e risparmi.
+  final int liquidiCent;
+
+  /// Spese essenziali al mese (o tutte le spese, se le categorie essenziali non ci sono).
+  final int speseMensiliCent;
+  final bool soloEssenziali;
+
+  double get mesiCoperti => speseMensiliCent <= 0 ? 0 : liquidiCent / speseMensiliCent;
+  int get treMesiCent => speseMensiliCent * 3;
+  int get seiMesiCent => speseMensiliCent * 6;
+
+  /// Quanto manca per arrivare a [mesi] mesi; 0 se ci sei gia'.
+  int mancantePer(int mesi) {
+    final m = speseMensiliCent * mesi - liquidiCent;
+    return m > 0 ? m : 0;
+  }
+}
+
+class SaluteFinanziaria {
+  const SaluteFinanziaria({
+    required this.indicatori,
+    required this.fondo,
+    required this.mesiAnalizzati,
+    required this.entrateMensiliCent,
+    required this.usciteMensiliCent,
+  });
+
+  final List<IndicatoreSalute> indicatori;
+  final FondoEmergenza fondo;
+
+  /// Mesi interi usati per le medie (gli ultimi, fino a 3).
+  final int mesiAnalizzati;
+  final int entrateMensiliCent;
+  final int usciteMensiliCent;
+
+  /// Senza almeno un mese con entrate il punteggio non ha senso.
+  bool get datiSufficienti => mesiAnalizzati > 0 && entrateMensiliCent > 0;
+
+  int get punteggio => indicatori.fold(0, (t, i) => t + i.punti);
+
+  LivelloSalute get livello => punteggio >= 70
+      ? LivelloSalute.buono
+      : punteggio >= 45
+          ? LivelloSalute.discreto
+          : LivelloSalute.attenzione;
+
+  /// "In salute", "Discreta", "Da migliorare".
+  String get giudizio => switch (livello) {
+        LivelloSalute.buono => 'In salute',
+        LivelloSalute.discreto => 'Discreta',
+        LivelloSalute.attenzione => 'Da migliorare',
+      };
+}
+
+String _percento(double x) => '${(x * 100).round()}%';
+
+String _mesi(double m) {
+  final s = m.toStringAsFixed(1).replaceAll('.', ',');
+  return '$s ${m >= 0.95 && m < 1.05 ? 'mese' : 'mesi'}';
+}
+
+/// Calcola la salute finanziaria dai dati dei consigli (ultimi 6 mesi interi,
+/// saldi, scadenze). [debitiCent] e' quanto si deve (positivo), dai conti
+/// "prestito" in negativo.
+SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
+  final pieni = [
+    for (final m in d.mesi)
+      if (!m.vuoto) m,
+  ];
+  final ultimi = pieni.length > 3 ? pieni.sublist(pieni.length - 3) : pieni;
+  final n = ultimi.length;
+  final entrate = n == 0 ? 0 : ultimi.fold<int>(0, (t, m) => t + m.entrateCent) ~/ n;
+  final uscite = n == 0 ? 0 : ultimi.fold<int>(0, (t, m) => t + m.usciteCent) ~/ n;
+
+  // fondo emergenza: sulle spese essenziali degli ultimi 6 mesi, come nei consigli
+  final sei = pieni.length > 6 ? pieni.sublist(pieni.length - 6) : pieni;
+  final essenziali = sei.isEmpty ? 0 : sei.fold<int>(0, (t, m) => t + m.essenzialiCent) ~/ sei.length;
+  final tutte = sei.isEmpty ? 0 : sei.fold<int>(0, (t, m) => t + m.usciteCent) ~/ sei.length;
+  final fondo = FondoEmergenza(
+    liquidiCent: (d.saldoCorrentiCent < 0 ? 0 : d.saldoCorrentiCent) + d.saldoRisparmiCent,
+    speseMensiliCent: essenziali > 0 ? essenziali : tutte,
+    soloEssenziali: essenziali > 0,
+  );
+
+  final indicatori = <IndicatoreSalute>[];
+
+  // 1. tasso di risparmio
+  final tasso = entrate <= 0 ? 0.0 : (entrate - uscite) / entrate;
+  indicatori.add(
+    IndicatoreSalute(
+      chiave: 'risparmio',
+      nome: 'Quanto risparmi',
+      valore: entrate <= 0 ? '—' : _percento(tasso),
+      livello: tasso >= 0.2
+          ? LivelloSalute.buono
+          : tasso >= 0.1
+              ? LivelloSalute.discreto
+              : LivelloSalute.attenzione,
+      punti: tasso >= 0.2
+          ? 30
+          : tasso >= 0.1
+              ? 20
+              : tasso > 0
+                  ? 10
+                  : 0,
+      massimo: 30,
+      spiegazione: entrate <= 0
+          ? 'Ancora nessuna entrata negli ultimi mesi.'
+          : 'Di ${formattaEuro(entrate)} che entrano in media al mese ne restano '
+              '${formattaEuro(entrate - uscite)}. Un buon traguardo è almeno il 20%.',
+    ),
+  );
+
+  // 2. fondo emergenza
+  final mesi = fondo.mesiCoperti;
+  indicatori.add(
+    IndicatoreSalute(
+      chiave: 'fondo',
+      nome: 'Fondo emergenza',
+      valore: fondo.speseMensiliCent <= 0 ? '—' : _mesi(mesi),
+      livello: mesi >= 3
+          ? LivelloSalute.buono
+          : mesi >= 1
+              ? LivelloSalute.discreto
+              : LivelloSalute.attenzione,
+      punti: (30 * (mesi >= 6 ? 1 : mesi / 6)).round(),
+      massimo: 30,
+      spiegazione: fondo.speseMensiliCent <= 0
+          ? 'Servono le spese di almeno un mese.'
+          : 'I soldi sui conti coprono ${_mesi(mesi)} di '
+              '${fondo.soloEssenziali ? 'spese essenziali' : 'spese'}. '
+              '${mesi >= 6 ? 'Sei oltre i 6 mesi consigliati.' : mesi >= 3 ? 'Bene: l\'ideale è tra 3 e 6 mesi.' : 'Per 3 mesi mancano ${formattaEuro(fondo.mancantePer(3))}.'}',
+    ),
+  );
+
+  // 3. peso delle spese fisse sulle entrate
+  final fisse = d.ricorrenze
+      .where((r) => r.importoCent < 0)
+      .fold<int>(0, (t, r) => t - mensileEquivalenteCent(r.importoCent, r.frequenza));
+  final peso = entrate <= 0 ? 0.0 : fisse / entrate;
+  indicatori.add(
+    IndicatoreSalute(
+      chiave: 'fisse',
+      nome: 'Spese fisse',
+      valore: entrate <= 0 || fisse == 0 ? '—' : _percento(peso),
+      livello: peso <= 0.5
+          ? LivelloSalute.buono
+          : peso <= 0.7
+              ? LivelloSalute.discreto
+              : LivelloSalute.attenzione,
+      punti: peso <= 0.5
+          ? 20
+          : peso <= 0.7
+              ? 10
+              : 0,
+      massimo: 20,
+      spiegazione: fisse == 0
+          ? 'Nessuna scadenza fissa salvata: aggiungi affitto, bollette e abbonamenti per un quadro completo.'
+          : 'Affitto, bollette e abbonamenti valgono ${formattaEuro(fisse)} al mese'
+              '${entrate > 0 ? ', il ${_percento(peso)} delle entrate' : ''}. Meglio restare sotto la metà.',
+    ),
+  );
+
+  // 4. mesi in rosso
+  final rossi = ultimi.where((m) => m.usciteCent > m.entrateCent).length;
+  indicatori.add(
+    IndicatoreSalute(
+      chiave: 'rosso',
+      nome: 'Mesi in rosso',
+      valore: n == 0 ? '—' : '$rossi su $n',
+      livello: rossi == 0
+          ? LivelloSalute.buono
+          : rossi == 1
+              ? LivelloSalute.discreto
+              : LivelloSalute.attenzione,
+      punti: rossi == 0
+          ? 10
+          : rossi == 1
+              ? 5
+              : 0,
+      massimo: 10,
+      spiegazione: rossi == 0
+          ? 'Negli ultimi mesi le entrate hanno sempre coperto le uscite.'
+          : 'In $rossi ${rossi == 1 ? 'mese' : 'mesi'} su $n le uscite hanno superato le entrate.',
+    ),
+  );
+
+  // 5. debiti rispetto alle entrate
+  final mesiDiDebito = entrate <= 0 ? (debitiCent > 0 ? 99.0 : 0.0) : debitiCent / entrate;
+  indicatori.add(
+    IndicatoreSalute(
+      chiave: 'debiti',
+      nome: 'Debiti',
+      valore: debitiCent <= 0 ? 'Nessuno' : formattaEuro(debitiCent),
+      livello: debitiCent <= 0
+          ? LivelloSalute.buono
+          : mesiDiDebito <= 3
+              ? LivelloSalute.discreto
+              : LivelloSalute.attenzione,
+      punti: debitiCent <= 0
+          ? 10
+          : mesiDiDebito <= 3
+              ? 5
+              : 0,
+      massimo: 10,
+      spiegazione: debitiCent <= 0
+          ? 'Nessun prestito o debito tra i conti.'
+          : 'Prestiti e debiti valgono ${_mesi(mesiDiDebito)} di entrate.',
+    ),
+  );
+
+  return SaluteFinanziaria(
+    indicatori: indicatori,
+    fondo: fondo,
+    mesiAnalizzati: n,
+    entrateMensiliCent: entrate,
+    usciteMensiliCent: uscite,
+  );
+}

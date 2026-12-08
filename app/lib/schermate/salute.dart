@@ -1,0 +1,286 @@
+import 'package:fondi_core/fondi_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../comune/formati.dart';
+import '../dati/servizi.dart';
+import 'piani.dart' show apriEditorObiettivo;
+
+/// Livello mostrato con icona e parola, non solo col colore.
+(IconData, String, Color) statoSalute(BuildContext context, LivelloSalute l) {
+  final schema = Theme.of(context).colorScheme;
+  return switch (l) {
+    LivelloSalute.buono => (Icons.check_circle_outline, 'Buono', schema.primary),
+    LivelloSalute.discreto => (Icons.remove_circle_outline, 'Discreto', schema.tertiary),
+    LivelloSalute.attenzione => (Icons.warning_amber_rounded, 'Da migliorare', schema.error),
+  };
+}
+
+String _mesi(double m) =>
+    '${m.toStringAsFixed(1).replaceAll('.', ',')} ${m >= 0.95 && m < 1.05 ? 'mese' : 'mesi'}';
+
+/// Riquadro del cruscotto: punteggio e fondo emergenza in una riga.
+class RiquadroSalute extends StatefulWidget {
+  const RiquadroSalute({super.key});
+
+  @override
+  State<RiquadroSalute> createState() => _RiquadroSaluteState();
+}
+
+class _RiquadroSaluteState extends State<RiquadroSalute> {
+  Stream<SaluteFinanziaria>? _dati;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _dati ??= Servizi.of(context).archivio.consigli.osservaSalute();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<SaluteFinanziaria>(
+      stream: _dati,
+      builder: (context, s) {
+        final salute = s.data;
+        if (salute == null || !salute.datiSufficienti) return const SizedBox.shrink();
+        final (icona, _, colore) = statoSalute(context, salute.livello);
+        final risparmio = salute.indicatori.firstWhere((i) => i.chiave == 'risparmio');
+        return Card(
+          child: ListTile(
+            leading: Icon(icona, color: colore),
+            title: Text('Salute finanziaria: ${salute.punteggio}/100 · ${salute.giudizio}'),
+            subtitle: Text(
+              'Fondo emergenza ${_mesi(salute.fondo.mesiCoperti)} · risparmi il ${risparmio.valore}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => apriSalute(context),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Future<void> apriSalute(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PaginaSalute()));
+
+/// Salute finanziaria: punteggio, fondo emergenza e indicatori con spiegazione.
+class PaginaSalute extends StatefulWidget {
+  const PaginaSalute({super.key});
+
+  @override
+  State<PaginaSalute> createState() => _PaginaSaluteState();
+}
+
+class _PaginaSaluteState extends State<PaginaSalute> {
+  Stream<SaluteFinanziaria>? _dati;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _dati ??= Servizi.of(context).archivio.consigli.osservaSalute();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Salute finanziaria')),
+      body: StreamBuilder<SaluteFinanziaria>(
+        stream: _dati,
+        builder: (context, s) {
+          final salute = s.data;
+          if (salute == null) return const Center(child: CircularProgressIndicator());
+          if (!salute.datiSufficienti) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Servono almeno un mese intero di entrate e uscite.\n'
+                  'Importa l\'estratto conto o collega la banca e torna qui.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _Punteggio(salute),
+              _Fondo(salute.fondo),
+              const SizedBox(height: 8),
+              for (final i in salute.indicatori) _Indicatore(i),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Barra extends StatelessWidget {
+  const _Barra(this.quota, this.colore);
+  final double quota;
+  final Color colore;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: LinearProgressIndicator(
+        value: quota.clamp(0, 1).toDouble(),
+        minHeight: 8,
+        color: colore,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+      ),
+    );
+  }
+}
+
+class _Punteggio extends StatelessWidget {
+  const _Punteggio(this.s);
+  final SaluteFinanziaria s;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final (icona, _, colore) = statoSalute(context, s.livello);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('${s.punteggio}', style: testo.displaySmall),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 6),
+                  child: Text('/100', style: testo.titleMedium),
+                ),
+                const Spacer(),
+                Icon(icona, color: colore),
+                const SizedBox(width: 6),
+                Text(s.giudizio, style: testo.titleMedium),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _Barra(s.punteggio / 100, colore),
+            const SizedBox(height: 8),
+            Text(
+              'Sugli ultimi ${s.mesiAnalizzati == 1 ? 'mese intero' : '${s.mesiAnalizzati} mesi interi'}, '
+              'tutti i conti: in media ${euro(s.entrateMensiliCent)} di entrate e '
+              '${euro(s.usciteMensiliCent)} di uscite al mese.',
+              style: testo.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Fondo extends StatelessWidget {
+  const _Fondo(this.f);
+  final FondoEmergenza f;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final schema = Theme.of(context).colorScheme;
+    final mesi = f.mesiCoperti;
+    Widget riga(String etichetta, int cent) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(etichetta)),
+          Text(euro(cent), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
+        ],
+      ),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Fondo emergenza', style: testo.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Copre ${_mesi(mesi)} di ${f.soloEssenziali ? 'spese essenziali' : 'spese'}. '
+              'L\'ideale è tra 3 e 6 mesi.',
+            ),
+            const SizedBox(height: 8),
+            _Barra(mesi / 6, mesi >= 3 ? schema.primary : schema.tertiary),
+            Row(
+              children: [
+                const Text('0'),
+                const Spacer(),
+                Text('3 mesi', style: testo.bodySmall),
+                const Spacer(),
+                Text('6 mesi', style: testo.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 4),
+            riga('Soldi sui conti', f.liquidiCent),
+            riga(f.soloEssenziali ? 'Spese essenziali al mese' : 'Spese al mese', f.speseMensiliCent),
+            riga('Obiettivo 3 mesi', f.treMesiCent),
+            riga('Obiettivo 6 mesi', f.seiMesiCent),
+            if (f.mancantePer(6) > 0)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: FilledButton.tonalIcon(
+                    onPressed: () =>
+                        apriEditorObiettivo(context, nome: 'Fondo emergenze', importoCent: f.seiMesiCent),
+                    icon: const Icon(Icons.savings_outlined),
+                    label: const Text('Crea l\'obiettivo Fondo emergenze'),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Indicatore extends StatelessWidget {
+  const _Indicatore(this.i);
+  final IndicatoreSalute i;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final (icona, parola, colore) = statoSalute(context, i.livello);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icona, color: colore),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(i.nome, style: testo.titleSmall)),
+                      Text(i.valore, style: testo.titleSmall),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text('$parola · ${i.punti} punti su ${i.massimo}', style: testo.bodySmall),
+                  const SizedBox(height: 4),
+                  Text(i.spiegazione),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

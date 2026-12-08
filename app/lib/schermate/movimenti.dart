@@ -7,6 +7,7 @@ import '../comune/sezione.dart';
 import '../dati/archivio.dart';
 import '../dati/ricerca.dart';
 import '../dati/servizi.dart';
+import 'amici.dart';
 import 'banca.dart';
 import 'dettaglio_movimento.dart';
 import 'etichette.dart';
@@ -234,6 +235,11 @@ class _MovimentiState extends State<Movimenti> {
           : AppBar(
               title: const Text('Movimenti'),
               actions: [
+                IconButton(
+                  tooltip: 'Soldi con gli amici',
+                  onPressed: () => apriAmici(context),
+                  icon: const Icon(Icons.people_alt_outlined),
+                ),
                 if (Servizi.of(context).banca != null)
                   TextButton.icon(
                     onPressed: () => apriBanca(context),

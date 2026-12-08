@@ -8,6 +8,7 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/coppia.dart';
 import '../dati/servizi.dart';
+import 'amici.dart';
 import 'dividi_movimento.dart';
 import 'etichette.dart';
 import 'nuovo_movimento.dart';
@@ -130,6 +131,22 @@ class _Dettaglio extends StatelessWidget {
                   label: const Text('Modifica importo, data o descrizione'),
                 ),
               ],
+            ),
+          if (!m.giroconto && m.importoCent < 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () async {
+                  final messaggi = ScaffoldMessenger.of(context);
+                  if (await apriNuovoPrestito(context, movimento: m)) {
+                    messaggi.showSnackBar(
+                      const SnackBar(content: Text('Segnato in Movimenti > Soldi con gli amici')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.people_alt_outlined),
+                label: const Text('Qualcuno ti deve una parte'),
+              ),
             ),
           _SezioneCoppia(m: m),
           const SizedBox(height: 16),

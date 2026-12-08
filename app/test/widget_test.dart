@@ -944,8 +944,8 @@ void main() {
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Scadenze').first);
-      await attendi(tester);
-      expect(find.textContaining('Trovati 1 pagamenti ricorrenti'), findsOneWidget);
+      // il cruscotto dietro fa piu' letture: si aspetta la proposta
+      await aspetta(tester, find.textContaining('Trovati 1 pagamenti ricorrenti'));
 
       await tester.tap(find.text('Aggiungi'));
       await attendi(tester);
@@ -1285,6 +1285,44 @@ void main() {
       final salvata = await leggi(tester, () => archivio.scadenze.elenco());
       expect(salvata.single.unaTantum, isTrue);
       expect(salvata.single.mensileCent, 0);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'amici: aggiungi chi ti deve e segna la restituzione',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Movimenti').first);
+      await attendi(tester);
+      await tester.tap(find.byTooltip('Soldi con gli amici'));
+      await aspetta(tester, find.textContaining('Nessun conto in sospeso'));
+
+      await tester.tap(find.text('Aggiungi'));
+      await aspetta(tester, find.text('Soldi con un amico'));
+      await tester.enterText(find.widgetWithText(TextField, 'Chi'), 'Luca');
+      await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '40');
+      await tester.enterText(find.widgetWithText(TextField, 'Per cosa'), 'Cena');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('ti deve 40,00 €'));
+      expect(find.text('Ti devono'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Azioni'));
+      await attendi(tester);
+      await tester.tap(find.text('Me li ha dati tutti'));
+      await aspetta(tester, find.text('Sistemati (1)'));
+      expect(find.textContaining('Nessun conto in sospeso'), findsOneWidget);
       await chiudi(tester);
     },
   );

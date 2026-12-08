@@ -5,6 +5,7 @@ import 'package:powersync/powersync.dart';
 import 'package:uuid/uuid.dart';
 
 import 'accantonamenti.dart';
+import 'amici.dart';
 import 'avvisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
@@ -293,6 +294,7 @@ class Archivio {
   late final previsione = ArchivioPrevisione(this);
   late final etichette = ArchivioEtichette(db);
   late final accantonamenti = ArchivioAccantonamenti(this);
+  late final amici = ArchivioAmici(this);
 
   // ---------------------------------------------------------------- sezione
 

@@ -11,6 +11,8 @@
 /// credito (o il debito) verso l'altro.
 library;
 
+import 'dart:convert';
+
 String _normalizza(String s) => s.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9À-Ü]+'), ' ').trim();
 
 class PersonaCoppia {
@@ -311,4 +313,91 @@ ResocontoCoppia resocontoCoppia({
     messo: {for (final p in delMese.persone) p.id: delMese.messoDa(p.id)},
     pareggio: daSempre.pareggio,
   );
+}
+
+/// Regola delle spese di coppia automatiche: le spese pagate con un conto
+/// personale che corrispondono (una categoria col suo ramo, una scadenza o un
+/// testo nella descrizione) diventano spese di coppia da sole, divise con le
+/// quote della coppia. Sta nella tabella delle regole dello spazio di coppia,
+/// con azioni {"coppia": "spesa_condivisa"}.
+class RegolaCoppia {
+  const RegolaCoppia({
+    required this.id,
+    required this.spaceId,
+    required this.dal,
+    this.categoryId,
+    this.recurrenceId,
+    this.testo,
+  });
+
+  final String id;
+  final String spaceId;
+
+  /// Categoria (con tutte le sottocategorie).
+  final String? categoryId;
+
+  /// Scadenza a cui il movimento e' collegato.
+  final String? recurrenceId;
+
+  /// Testo da cercare nella descrizione.
+  final String? testo;
+
+  /// Vale per i movimenti da questo giorno in poi.
+  final DateTime dal;
+
+  static const azione = 'spesa_condivisa';
+
+  static RegolaCoppia? daRiga(Map<String, Object?> riga) {
+    Map<String, Object?> json(Object? v) {
+      if (v is Map<String, Object?>) return v;
+      if (v is String && v.isNotEmpty) {
+        try {
+          final d = jsonDecode(v);
+          if (d is Map<String, Object?>) return d;
+        } on FormatException {
+          return const {};
+        }
+      }
+      return const {};
+    }
+
+    final a = json(riga['azioni']);
+    if (a['coppia'] != azione) return null;
+    final c = json(riga['condizioni']);
+    final dal = DateTime.tryParse('${c['dal']}');
+    String? testo(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    final r = RegolaCoppia(
+      id: riga['id'] as String,
+      spaceId: riga['space_id'] as String,
+      dal: dal ?? DateTime(2000),
+      categoryId: testo(c['category_id']),
+      recurrenceId: testo(c['recurrence_id']),
+      testo: testo(c['testo']),
+    );
+    return r.categoryId == null && r.recurrenceId == null && r.testo == null ? null : r;
+  }
+
+  Map<String, Object?> get condizioni => {
+        if (categoryId != null) 'category_id': categoryId,
+        if (recurrenceId != null) 'recurrence_id': recurrenceId,
+        if (testo != null) 'testo': testo,
+        'dal': '${dal.year.toString().padLeft(4, '0')}-${dal.month.toString().padLeft(2, '0')}-'
+            '${dal.day.toString().padLeft(2, '0')}',
+      };
+
+  /// Vero se il movimento (data, categorie col loro ramo, scadenza, descrizione) rientra nella regola.
+  bool corrisponde({
+    required DateTime data,
+    required Set<String> categorie,
+    String? recurrenceId,
+    required String descrizione,
+  }) {
+    if (DateTime(data.year, data.month, data.day).isBefore(DateTime(dal.year, dal.month, dal.day))) {
+      return false;
+    }
+    if (categoryId != null) return categorie.contains(categoryId);
+    if (this.recurrenceId != null) return recurrenceId == this.recurrenceId;
+    final t = _normalizza(testo ?? '');
+    return t.isNotEmpty && _normalizza(descrizione).contains(t);
+  }
 }

@@ -36,6 +36,29 @@ class ArchivioConsigli {
       )
       .asyncMap((_) => calcola());
 
+  /// Salute finanziaria (punteggio, fondo emergenza, indicatori), aggiornata quando cambiano i dati.
+  Stream<SaluteFinanziaria> osservaSalute() => archivio.db
+      .watch(
+        'SELECT 1',
+        triggerOnTables: const {
+          'transactions',
+          'transaction_splits',
+          'accounts',
+          'recurrences',
+          'categories',
+        },
+      )
+      .asyncMap((_) => salute());
+
+  Future<SaluteFinanziaria> salute() async {
+    final dati = await leggiDati();
+    // prestiti e debiti: conti "prestito" in negativo
+    final debiti = (await archivio.conti().first)
+        .where((c) => c.tipo == 'prestito' && c.saldoCent < 0)
+        .fold<int>(0, (t, c) => t - c.saldoCent);
+    return calcolaSalute(dati, debitiCent: debiti);
+  }
+
   Future<List<Consiglio>> calcola() async {
     final dati = await leggiDati();
     final nascosti = await _nascosti();

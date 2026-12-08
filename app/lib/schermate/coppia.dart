@@ -7,6 +7,7 @@ import '../comune/conti.dart' show formattaImportoSemplice;
 import '../comune/formati.dart';
 import '../dati/coppia.dart';
 import '../dati/servizi.dart';
+import 'regole_coppia.dart';
 import 'resoconto_coppia.dart';
 
 Future<void> apriCoppia(BuildContext context) =>
@@ -255,11 +256,13 @@ class _ConteggioCoppiaState extends State<ConteggioCoppia> {
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text(
               'Ancora niente: i versamenti sul conto comune si riconoscono dal nome nei bonifici. '
-              'Le spese di coppia pagate con un conto personale si segnano dalla scheda del movimento.',
+              'Le spese di coppia pagate con un conto personale si segnano dalla scheda del movimento '
+              'o da sole, con le regole qui sotto.',
             ),
           ),
         for (final c in b.contributi.take(60)) _RigaContributo(contributo: c, dati: dati),
         const SizedBox(height: 16),
+        RegoleCoppia(spaceId: dati.spaceId),
         _Impostazioni(dati: dati),
       ],
     );

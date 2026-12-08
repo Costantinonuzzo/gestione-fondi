@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:fondi_core/fondi_core.dart';
 import 'package:uuid/uuid.dart';
 
 import 'archivio.dart';
+import 'registro.dart';
 
 const _uuid = Uuid();
 
@@ -340,6 +344,139 @@ class ArchivioCoppia {
       .watch('SELECT pagato_da FROM transactions WHERE id = ?', parameters: [transactionId])
       .map((r) => r.isEmpty ? null : r.first['pagato_da'] as String?);
 
+  // ------------------------------------------------- spese di coppia automatiche
+
+  static const _sqlRegole =
+      "SELECT * FROM rules WHERE deleted_at IS NULL AND COALESCE(attiva, 1) = 1 AND azioni LIKE '%\"coppia\"%'";
+
+  /// Regole delle spese di coppia automatiche (di tutti e due).
+  Future<List<RegolaCoppia>> regole() async => [
+    for (final r in await archivio.db.getAll(_sqlRegole)) ?RegolaCoppia.daRiga(r),
+  ];
+
+  Stream<List<RegolaCoppia>> osservaRegole() => archivio.db
+      .watch(_sqlRegole, triggerOnTables: const {'rules'})
+      .map((r) => [for (final x in r) ?RegolaCoppia.daRiga(x)]);
+
+  /// Salva una regola nello spazio di coppia: dalla prossima sincronizzazione
+  /// vale anche per l'altra persona (sui suoi conti personali).
+  Future<String> salvaRegola({
+    required String spaceId,
+    required String nome,
+    String? categoryId,
+    String? recurrenceId,
+    String? testo,
+    required DateTime dal,
+  }) async {
+    final regola = RegolaCoppia(
+      id: _uuid.v4(),
+      spaceId: spaceId,
+      dal: dal,
+      categoryId: categoryId,
+      recurrenceId: recurrenceId,
+      testo: testo,
+    );
+    await archivio.db.execute(
+      'INSERT INTO rules (id, space_id, nome, condizioni, azioni, priorita, attiva, created_at) '
+      'VALUES (?, ?, ?, ?, ?, 100, 1, ?)',
+      [
+        regola.id,
+        spaceId,
+        nome,
+        jsonEncode(regola.condizioni),
+        jsonEncode({'coppia': RegolaCoppia.azione}),
+        DateTime.now().toUtc().toIso8601String(),
+      ],
+    );
+    return regola.id;
+  }
+
+  /// Toglie la regola; le spese gia' segnate restano.
+  Future<void> eliminaRegola(String id) => archivio.db.execute(
+    'UPDATE rules SET deleted_at = ?, attiva = 0 WHERE id = ?',
+    [DateTime.now().toUtc().toIso8601String(), id],
+  );
+
+  /// Segna come spese di coppia le mie spese personali che rientrano in una
+  /// regola. Ogni movimento si valuta una volta sola: se la voce viene tolta
+  /// a mano non torna. Restituisce quante voci ha aggiunto.
+  Future<int> applicaRegole() async {
+    final io = archivio.utenteId();
+    if (io == null) return 0;
+    final spazio = await spazioCondiviso();
+    if (spazio == null) return 0;
+    final membro = await archivio.db.getOptional(
+      'SELECT 1 FROM space_members WHERE space_id = ? AND user_id = ?',
+      [spazio, io],
+    );
+    if (membro == null) return 0;
+    final attive = [
+      for (final r in await regole())
+        if (r.spaceId == spazio) r,
+    ];
+    if (attive.isEmpty) return 0;
+    final dal = attive.map((r) => r.dal).reduce((a, b) => a.isBefore(b) ? a : b);
+    final righe = await archivio.db.getAll(
+      '''
+      SELECT t.id, t.data, t.importo_cent, t.recurrence_id,
+             COALESCE(t.descrizione, '') || ' ' || COALESCE(t.note, '') AS descrizione,
+             group_concat(s.category_id) AS categorie
+      FROM transactions t
+      JOIN spaces sp ON sp.id = t.space_id AND sp.tipo = 'personale'
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'uscita' AND t.importo_cent < 0
+        AND t.data >= ?
+        AND NOT EXISTS (SELECT 1 FROM split_entries e WHERE e.transaction_id = t.id)
+      GROUP BY t.id
+      ''',
+      [_data(dal)],
+    );
+    if (righe.isEmpty) return 0;
+    final albero = await archivio.categorie().first;
+    var aggiunte = 0;
+    await archivio.db.writeTransaction((tx) async {
+      for (final r in righe) {
+        final data = DateTime.tryParse(r['data'] as String? ?? '');
+        if (data == null) continue;
+        final categorie = <String>{
+          for (final c in ((r['categorie'] as String?) ?? '').split(','))
+            if (c.isNotEmpty) ...[c, ...albero.percorso(c).map((x) => x.id)],
+        };
+        final regola = attive
+            .where(
+              (g) => g.corrisponde(
+                data: data,
+                categorie: categorie,
+                recurrenceId: r['recurrence_id'] as String?,
+                descrizione: r['descrizione'] as String,
+              ),
+            )
+            .firstOrNull;
+        if (regola == null) continue;
+        // stesso id su ogni dispositivo: niente doppioni se due dispositivi la creano insieme
+        final id = _uuid.v5(Namespace.url.value, 'gestionefondi:coppia:${r['id']}');
+        if (await tx.getOptional('SELECT 1 FROM split_entries WHERE id = ?', [id]) != null) continue;
+        await tx.execute(
+          'INSERT INTO split_entries (id, space_id, tipo, user_id, importo_cent, data, descrizione, '
+          'transaction_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [
+            id,
+            spazio,
+            RegolaCoppia.azione,
+            io,
+            -(r['importo_cent'] as int),
+            _data(data),
+            (r['descrizione'] as String).trim(),
+            r['id'],
+            io,
+          ],
+        );
+        aggiunte++;
+      }
+    });
+    return aggiunte;
+  }
+
   /// Voce di coppia gia' collegata a un movimento.
   Stream<VoceDelMovimento?> voceDi(String transactionId) => archivio.db
       .watch(
@@ -355,4 +492,43 @@ class ArchivioCoppia {
                 r.first['user_id'] as String,
               ),
       );
+}
+
+/// Applica le regole delle spese di coppia quando arrivano movimenti nuovi
+/// (dalla banca, dagli estratti, a mano) o cambiano categorie e regole.
+class DivisioneAutomatica {
+  DivisioneAutomatica(this.archivio, {this.attesa = const Duration(seconds: 3)});
+
+  final Archivio archivio;
+  final Duration attesa;
+  StreamSubscription<void>? _ascolto;
+  Timer? _timer;
+  Future<int>? _inCorso;
+
+  void avvia() {
+    _ascolto ??= archivio.db
+        .watch(
+          'SELECT 1',
+          triggerOnTables: const {'transactions', 'transaction_splits', 'rules', 'space_members'},
+        )
+        .listen((_) {
+          _timer?.cancel();
+          _timer = Timer(attesa, () => unawaited(applica()));
+        });
+  }
+
+  void ferma() {
+    _ascolto?.cancel();
+    _timer?.cancel();
+    _ascolto = null;
+  }
+
+  Future<int> applica() => _inCorso ??= () async {
+    try {
+      return await archivio.coppia.applicaRegole();
+    } catch (e, st) {
+      Registro.errore('Spese di coppia automatiche non applicate', e, st);
+      return 0;
+    }
+  }().whenComplete(() => _inCorso = null);
 }

@@ -170,4 +170,40 @@ void main() {
     expect(vuoto.vuoto, isTrue);
     expect(avvisoResocontoCoppia(vuoto, io: 'u1'), isNull);
   });
+
+  test('regole delle spese di coppia automatiche: lettura, categoria col ramo, scadenza, testo, data', () {
+    expect(RegolaCoppia.daRiga({'id': 'r0', 'space_id': 's', 'azioni': '{"category_id": "c"}'}), isNull);
+    expect(
+      RegolaCoppia.daRiga(
+          {'id': 'r0', 'space_id': 's', 'azioni': '{"coppia": "spesa_condivisa"}', 'condizioni': '{}'}),
+      isNull,
+    );
+    final casa = RegolaCoppia.daRiga({
+      'id': 'r1',
+      'space_id': 's',
+      'azioni': '{"coppia": "spesa_condivisa"}',
+      'condizioni': '{"category_id": "casa", "dal": "2026-12-01"}',
+    })!;
+    expect(casa.condizioni, {'category_id': 'casa', 'dal': '2026-12-01'});
+    expect(
+      casa.corrisponde(data: DateTime(2026, 12, 3), categorie: {'affitto', 'casa'}, descrizione: 'Bonifico'),
+      isTrue,
+    );
+    expect(
+      casa.corrisponde(data: DateTime(2026, 11, 30), categorie: {'affitto', 'casa'}, descrizione: 'Bonifico'),
+      isFalse,
+    );
+    expect(casa.corrisponde(data: DateTime(2026, 12, 3), categorie: {'svago'}, descrizione: 'Casa'), isFalse);
+
+    final luce = RegolaCoppia(id: 'r2', spaceId: 's', dal: DateTime(2026), recurrenceId: 'enel');
+    expect(luce.corrisponde(data: DateTime(2026, 5, 1), categorie: {}, recurrenceId: 'enel', descrizione: ''),
+        isTrue);
+    expect(luce.corrisponde(data: DateTime(2026, 5, 1), categorie: {}, recurrenceId: 'tim', descrizione: ''),
+        isFalse);
+
+    final spesa = RegolaCoppia(id: 'r3', spaceId: 's', dal: DateTime(2026), testo: 'esselunga');
+    expect(spesa.corrisponde(data: DateTime(2026, 5, 1), categorie: {}, descrizione: 'ESSELUNGA MILANO'),
+        isTrue);
+    expect(spesa.corrisponde(data: DateTime(2026, 5, 1), categorie: {}, descrizione: 'Coop'), isFalse);
+  });
 }
