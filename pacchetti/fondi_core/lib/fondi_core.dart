@@ -11,6 +11,7 @@ export 'src/coppia.dart';
 export 'src/csv.dart';
 export 'src/denaro.dart';
 export 'src/detraibili.dart';
+export 'src/estratto_generico.dart';
 export 'src/letture.dart';
 export 'src/patrimonio.dart';
 export 'src/piani.dart';

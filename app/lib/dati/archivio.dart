@@ -708,14 +708,17 @@ class Archivio {
   /// I movimenti gia' importati vengono saltati. Per un conto ancora senza
   /// movimenti il saldo di partenza viene preso dall'estratto, cosi' il saldo
   /// nell'app coincide con quello della banca.
+  /// [formato]: 'revolut_csv' o 'csv_generico' (estratti di altre banche).
   Future<EsitoSalvataggio> importaRevolut({
     required EsitoImportRevolut esito,
     required Map<ProdottoRevolut, String> contoPerProdotto,
     required String nomeFile,
+    String formato = 'revolut_csv',
   }) => _importa(
     esito: esito,
     contoPerProdotto: contoPerProdotto,
     nomeFile: nomeFile,
+    formato: formato,
     saldoIniziale: (prodotto) => saldoPartenza(esito, prodotto),
   );
 

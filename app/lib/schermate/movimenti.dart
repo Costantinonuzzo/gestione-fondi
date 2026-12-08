@@ -11,7 +11,7 @@ import 'banca.dart';
 import 'dettaglio_movimento.dart';
 import 'etichette.dart';
 import 'filtri_movimenti.dart';
-import 'importa_revolut.dart';
+import 'importa_estratto.dart';
 import 'nuovo_movimento.dart';
 
 /// Elenco dei movimenti della sezione scelta (tutti, personali o di coppia),
@@ -245,7 +245,7 @@ class _MovimentiState extends State<Movimenti> {
                   child: TextButton.icon(
                     onPressed: () =>
                         Navigator.of(context)
-                            .push(MaterialPageRoute<void>(builder: (_) => const ImportaRevolut())),
+                            .push(MaterialPageRoute<void>(builder: (_) => const ImportaEstratto())),
                     icon: const Icon(Icons.upload_file_outlined),
                     label: const Text('Importa estratto conto'),
                   ),
@@ -341,7 +341,7 @@ class _MovimentiState extends State<Movimenti> {
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         tutti.isEmpty
-                            ? 'Ancora nessun movimento.\nImporta un estratto conto Revolut con il pulsante in alto.'
+                            ? 'Ancora nessun movimento.\nImporta un estratto conto (Revolut o un'altra banca) con il pulsante in alto.'
                             : _filtro.soloDaCategorizzare && _filtro.testo.isEmpty && _filtro.avanzati == 0
                             ? 'Tutti i movimenti hanno una categoria.'
                             : 'Nessun movimento trovato.',

@@ -15,6 +15,7 @@ import 'package:crypto/crypto.dart';
 
 import 'csv.dart';
 import 'denaro.dart';
+import 'estratto_generico.dart' show importoDaCella, leggiDataEstratto;
 
 /// Tipo di movimento proposto per l'app (corrisponde all'enum del database).
 enum TipoMovimento { uscita, entrata, giroconto, rimborso }
@@ -191,8 +192,11 @@ const _statiCompletati = {'COMPLETED', 'COMPLETATO', 'COMPLETATA'};
 /// [contiPropri]: nomi delle controparti che sono conti dell'utente (es. il
 /// conto cointestato "MARIO ROSSI & ANNA BIANCHI"): i trasferimenti verso o da
 /// questi conti diventano giroconti, non spese o entrate.
-EsitoImportRevolut leggiEstrattoRevolut(String testoCsv, {Iterable<String> contiPropri = const []}) {
-  final righe = leggiCsv(testoCsv);
+EsitoImportRevolut leggiEstrattoRevolut(String testoCsv, {Iterable<String> contiPropri = const []}) =>
+    leggiRigheRevolut(leggiCsv(testoCsv), contiPropri: contiPropri);
+
+/// Come [leggiEstrattoRevolut], dalle righe gia' lette (CSV o foglio Excel).
+EsitoImportRevolut leggiRigheRevolut(List<List<String>> righe, {Iterable<String> contiPropri = const []}) {
   if (righe.isEmpty) throw FormatoRevolutNonRiconosciuto(_obbligatorie);
 
   final intestazione = righe.first.map((c) => c.trim().toLowerCase()).toList();
@@ -230,11 +234,11 @@ EsitoImportRevolut leggiEstrattoRevolut(String testoCsv, {Iterable<String> conti
         dataInizio: leggiDataRevolut(campo(r, 'started')),
         dataCompletamento: completata.isEmpty ? null : leggiDataRevolut(completata),
         descrizione: campo(r, 'description'),
-        importoCent: centesimiDaTesto(campo(r, 'amount')),
-        commissioneCent: fee.isEmpty ? 0 : centesimiDaTesto(fee).abs(),
+        importoCent: _importo(campo(r, 'amount')),
+        commissioneCent: fee.isEmpty ? 0 : _importo(fee).abs(),
         valuta: campo(r, 'currency').toUpperCase(),
         stato: campo(r, 'state').toUpperCase(),
-        saldoCent: saldo.isEmpty ? null : centesimiDaTesto(saldo),
+        saldoCent: saldo.isEmpty ? null : _importo(saldo),
       );
     } on FormatException catch (e) {
       scartate.add(RigaScartata(numero, MotivoScarto.rigaNonValida, e.message));
@@ -345,9 +349,17 @@ String? estraiControparte(RigaRevolut r) {
 
 String _normalizzaNome(String nome) => nome.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
-/// Date Revolut: `2026-11-03 12:34:56`, `2026-11-03`, `03/11/2026 12:34`, `03/11/2026`.
+/// Importo di una cella, anche nel formato numerico di Excel.
+int _importo(String testo) => importoDaCella(testo) ?? centesimiDaTesto(testo);
+
+/// Date Revolut: `2026-11-03 12:34:56`, `2026-11-03`, `03/11/2026 12:34`, `03/11/2026`,
+/// o il numero seriale di Excel.
 DateTime leggiDataRevolut(String testo) {
   final t = testo.trim();
+  if (RegExp(r'^\d{5}(\.\d+)?$').hasMatch(t)) {
+    final d = leggiDataEstratto(t);
+    if (d != null) return d;
+  }
   final iso = RegExp(r'^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$').firstMatch(t);
   if (iso != null) {
     return DateTime(int.parse(iso[1]!), int.parse(iso[2]!), int.parse(iso[3]!), int.parse(iso[4] ?? '0'),

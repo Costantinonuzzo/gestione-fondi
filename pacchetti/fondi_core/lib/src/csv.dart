@@ -45,12 +45,19 @@ List<List<String>> leggiCsv(String testo, {String? separatore}) {
   return righe;
 }
 
+/// Il separatore piu' frequente nelle prime righe (fuori dalle virgolette):
+/// alcune banche mettono prima righe di titolo senza separatori.
 String _indovinaSeparatore(String testo) {
-  final primaRiga = testo.split(RegExp(r'\r?\n')).first;
-  final conteggi = {
-    ',': ','.allMatches(primaRiga).length,
-    ';': ';'.allMatches(primaRiga).length,
-    '\t': '\t'.allMatches(primaRiga).length,
-  };
+  final righe = testo
+      .split(RegExp(r'\r?\n'))
+      .where((r) => r.trim().isNotEmpty)
+      .take(30)
+      .map((r) => r.replaceAll(RegExp(r'"[^"]*"'), ''));
+  final conteggi = {',': 0, ';': 0, '\t': 0};
+  for (final r in righe) {
+    for (final sep in conteggi.keys.toList()) {
+      conteggi[sep] = conteggi[sep]! + sep.allMatches(r).length;
+    }
+  }
   return conteggi.entries.reduce((a, b) => b.value > a.value ? b : a).key;
 }

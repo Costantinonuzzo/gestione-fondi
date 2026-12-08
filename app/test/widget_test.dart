@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -27,7 +28,7 @@ import 'package:gestione_fondi/schermate/abbonamenti.dart';
 import 'package:gestione_fondi/schermate/accesso.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
-import 'package:gestione_fondi/schermate/importa_revolut.dart';
+import 'package:gestione_fondi/schermate/importa_estratto.dart';
 import 'package:gestione_fondi/schermate/letture.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -994,10 +995,12 @@ void main() {
         locale: const Locale('it', 'IT'),
         supportedLocales: const [Locale('it', 'IT')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: ImportaRevolut(caricaFile: () async => (nome: 'estratto.csv', testo: csv)),
+        home: ImportaEstratto(
+          caricaFile: () async => (nome: 'estratto.csv', byte: Uint8List.fromList(utf8.encode(csv))),
+        ),
       ),
     );
-    await tester.tap(find.text('Scegli file CSV'));
+    await tester.tap(find.text('Scegli file'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('16 righe · 14 movimenti'), findsOneWidget);
@@ -1010,6 +1013,98 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Giroconto'), findsWidgets); // restano i salvadanai
   });
+
+  testWidgets(
+    'estratto di un\'altra banca: colonne riconosciute, salvataggio e formato ricordato',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      final archivio = Archivio(db, utenteId: () => utente);
+      final conto = (await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES ('99999999-0000-0000-0000-000000000002', "
+          "'Personale', 'personale', ?)",
+          [utente],
+        );
+        return archivio.creaConto(
+          spaceId: '99999999-0000-0000-0000-000000000002',
+          nome: 'Conto Banca Esempio',
+          tipo: 'corrente',
+          saldoInizialeCent: 0,
+        );
+      }))!;
+      // export in Windows-1252, con righe prima dell'intestazione e dal piu' recente
+      const csv =
+          'Elenco movimenti\n'
+          'Data contabile;Data valuta;Descrizione;Accrediti;Addebiti;Saldo\n'
+          '03/12/2026;03/12/2026;Pagamento POS Caffè Roma;;2,50;1.297,50\n'
+          '02/12/2026;02/12/2026;Bonifico stipendio;1.000,00;;1.300,00\n'
+          '01/12/2026;01/12/2026;Addebito utenza luce;;50,00;300,00\n';
+      final byte = Uint8List.fromList([for (final c in csv.codeUnits) c]);
+
+      await tester.pumpWidget(
+        app(home: ImportaEstratto(caricaFile: () async => (nome: 'movimenti.csv', byte: byte))),
+      );
+      await attendi(tester);
+      await tester.tap(find.text('Scegli file'));
+      await aspetta(tester, find.text('Colonne del file riconosciute'));
+      expect(find.text('Colonne del file riconosciute'), findsOneWidget);
+      expect(find.textContaining('3 movimenti'), findsOneWidget);
+      expect(find.textContaining('Caffè Roma'), findsOneWidget);
+      expect(find.text('1.000,00 €'), findsWidgets);
+
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String?>, 'Conto in cui salvarli'));
+      await attendi(tester);
+      await tester.tap(find.text('Conto Banca Esempio · personale').last);
+      await attendi(tester);
+      await tester.tap(find.text('Salva movimenti'));
+      await aspetta(tester, find.textContaining('Salvati 3 movimenti'));
+      expect(find.textContaining('Salvati 3 movimenti'), findsOneWidget);
+      expect(find.textContaining('saldo di partenza preso dall\'estratto'), findsOneWidget);
+      final salvati = await leggi(
+        tester,
+        () => db.getAll(
+          'SELECT t.importo_cent, b.formato, a.saldo_iniziale_cent FROM transactions t '
+          'JOIN import_batches b ON b.id = t.import_batch_id JOIN accounts a ON a.id = t.account_id '
+          'WHERE t.account_id = ? ORDER BY t.data',
+          [conto],
+        ),
+      );
+      expect(salvati.map((r) => r['importo_cent']), [-5000, 100000, -250]);
+      expect(salvati.map((r) => r['formato']).toSet(), {'csv_generico'});
+      expect(salvati.first['saldo_iniziale_cent'], 35000);
+
+      // la volta dopo: stesse colonne e stesso conto, senza doppioni
+      await tester.tap(find.text('Cambia file'));
+      await aspetta(tester, find.text('Colonne del file (come l\'ultima volta)'));
+      expect(find.text('Colonne del file (come l\'ultima volta)'), findsOneWidget);
+      await aspetta(tester, find.text('Conto Banca Esempio · personale'));
+      expect(find.text('Conto Banca Esempio · personale'), findsOneWidget);
+      await tester.tap(find.text('Salva movimenti'));
+      await aspetta(tester, find.textContaining('3 erano già presenti'));
+      expect(find.textContaining('3 erano già presenti'), findsOneWidget);
+
+      // un file senza colonna degli importi: si chiede di indicarla
+      await tester.pumpWidget(
+        app(
+          home: ImportaEstratto(
+            key: const ValueKey('note'),
+            caricaFile: () async =>
+                (nome: 'note.csv', byte: Uint8List.fromList('Quando;Cosa\n01/12/2026;Spesa\n'.codeUnits)),
+          ),
+        ),
+      );
+      await attendi(tester);
+      await tester.tap(find.text('Scegli file'));
+      await aspetta(tester, find.text('Indica le colonne del file'));
+      expect(find.text('Indica le colonne del file'), findsOneWidget);
+      expect(find.textContaining('Manca l\'importo'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
 
   testWidgets(
     'esporta in Excel: periodo, spazio e file salvato',

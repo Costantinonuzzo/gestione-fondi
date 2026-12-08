@@ -1,4 +1,5 @@
-import 'dart:convert';
+import 'dart:io' show ZLibDecoder;
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:fondi_core/fondi_core.dart';
@@ -7,93 +8,172 @@ import 'package:material_ui/material_ui.dart';
 import '../comune/conti.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
+import '../dati/estratti.dart';
 import '../dati/servizi.dart';
 
 /// Restituisce nome e contenuto del file scelto, o null se l'utente annulla.
-typedef CaricaFile = Future<({String nome, String testo})?> Function();
+typedef CaricaFile = Future<({String nome, Uint8List byte})?> Function();
 
-Future<({String nome, String testo})?> _scegliCsv() async {
+Future<({String nome, Uint8List byte})?> _scegliFile() async {
   final file = await FilePicker.pickFile(
-    dialogTitle: 'Scegli l\'estratto conto Revolut (CSV)',
+    dialogTitle: 'Scegli l\'estratto conto (CSV o Excel)',
     type: FileType.custom,
-    allowedExtensions: const ['csv'],
+    allowedExtensions: const ['csv', 'txt', 'xlsx', 'xls'],
   );
   if (file == null) return null;
-  final byte = await file.readAsBytes();
-  return (nome: file.name, testo: utf8.decode(byte, allowMalformed: true));
+  return (nome: file.name, byte: await file.readAsBytes());
 }
 
-/// Anteprima e salvataggio dell'import di un estratto conto Revolut.
-class ImportaRevolut extends StatefulWidget {
-  const ImportaRevolut({super.key, this.caricaFile = _scegliCsv});
+/// Anteprima e salvataggio dell'import di un estratto conto: Revolut o
+/// un'altra banca (CSV, Excel), con le colonne riconosciute o scelte a mano.
+class ImportaEstratto extends StatefulWidget {
+  const ImportaEstratto({super.key, this.caricaFile = _scegliFile});
   final CaricaFile caricaFile;
 
   @override
-  State<ImportaRevolut> createState() => _ImportaRevolutState();
+  State<ImportaEstratto> createState() => _ImportaEstrattoState();
 }
 
-class _ImportaRevolutState extends State<ImportaRevolut> {
+class _ImportaEstrattoState extends State<ImportaEstratto> {
   String? _nomeFile;
-  String? _testo;
+  List<List<String>>? _righe;
   String? _errore;
   String? _cointestato;
   bool _girocontiCointestato = true;
   EsitoImportRevolut? _esito;
 
+  /// Estratto di un'altra banca: tabella, colonne scelte e conto ricordato.
+  TabellaEstratto? _tabella;
+  MappaturaEstratto? _mappatura;
+  String? _contoRicordato;
+  bool _formatoRicordato = false;
+
+  bool get _generico => _tabella != null;
+
   Future<void> _apri() async {
     final scelto = await widget.caricaFile();
-    if (scelto == null) return;
+    if (scelto == null || !mounted) return;
+    final archivio = Servizi.maybeOf(context)?.archivio;
+    FileEstratto file;
+    try {
+      file = leggiFileEstratto(scelto.byte, decomprimi: ZLibDecoder(raw: true).convert);
+    } on FileEstrattoNonLeggibile catch (e) {
+      setState(() {
+        _nomeFile = scelto.nome;
+        _righe = null;
+        _esito = null;
+        _errore = e.messaggio;
+      });
+      return;
+    }
+    TabellaEstratto? tabella;
+    MappaturaEstratto? mappatura;
+    FormatoRicordato? ricordato;
+    try {
+      leggiRigheRevolut(file.righe);
+    } on FormatoRevolutNonRiconosciuto {
+      tabella = tabellaEstratto(file.righe);
+      ricordato = archivio == null ? null : await archivio.formatoEstratto(tabella);
+      mappatura = ricordato?.mappatura ?? indovinaMappatura(tabella);
+    }
+    if (!mounted) return;
     setState(() {
       _nomeFile = scelto.nome;
-      _testo = scelto.testo;
+      _righe = file.righe;
+      _tabella = tabella;
+      _mappatura = mappatura;
+      _contoRicordato = ricordato?.contoId;
+      _formatoRicordato = ricordato != null;
       _cointestato = null;
       _analizza();
     });
   }
 
   void _analizza() {
-    try {
-      _errore = null;
-      final grezzo = leggiEstrattoRevolut(_testo!);
+    _errore = null;
+    final righe = _righe;
+    if (righe == null) return;
+    final tabella = _tabella;
+    if (tabella == null) {
+      final grezzo = leggiRigheRevolut(righe);
       _cointestato ??= RiepilogoImport.da(grezzo).cointestatoSuggerito;
       _esito = (_cointestato != null && _girocontiCointestato)
-          ? leggiEstrattoRevolut(_testo!, contiPropri: [_cointestato!])
+          ? leggiRigheRevolut(righe, contiPropri: [_cointestato!])
           : grezzo;
-    } on FormatoRevolutNonRiconosciuto catch (e) {
-      _esito = null;
-      _errore = e.toString();
+      return;
     }
+    final mappatura = _mappatura!;
+    if (tabella.righe.isEmpty) {
+      _esito = null;
+      _errore = 'Nel file non ci sono movimenti.';
+      return;
+    }
+    if (!mappatura.completa) {
+      _esito = null;
+      return;
+    }
+    final grezzo = leggiEstrattoGenerico(tabella, mappatura);
+    _cointestato ??= RiepilogoImport.da(grezzo).cointestatoSuggerito;
+    _esito = (_cointestato != null && _girocontiCointestato)
+        ? leggiEstrattoGenerico(tabella, mappatura, contiPropri: [_cointestato!])
+        : grezzo;
+  }
+
+  Future<void> _salvato(Map<ProdottoRevolut, String> conti) async {
+    final archivio = Servizi.maybeOf(context)?.archivio;
+    final tabella = _tabella, mappatura = _mappatura;
+    if (archivio == null || tabella == null || mappatura == null) return;
+    await archivio.ricordaFormatoEstratto(tabella, mappatura, contoId: conti[ProdottoRevolut.corrente]);
   }
 
   @override
   Widget build(BuildContext context) {
     final esito = _esito;
+    final colonne = _generico
+        ? _Colonne(
+            tabella: _tabella!,
+            mappatura: _mappatura!,
+            ricordato: _formatoRicordato,
+            onCambia: (m) => setState(() {
+              _mappatura = m;
+              _cointestato = null;
+              _analizza();
+            }),
+          )
+        : null;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Importa estratto conto Revolut'),
+        title: const Text('Importa estratto conto'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton.icon(
               onPressed: _apri,
               icon: const Icon(Icons.upload_file),
-              label: Text(_nomeFile == null ? 'Scegli file CSV' : 'Cambia file'),
+              label: Text(_nomeFile == null ? 'Scegli file' : 'Cambia file'),
             ),
           ),
         ],
       ),
       body: _errore != null
           ? _Messaggio(icona: Icons.error_outline, testo: _errore!)
-          : esito == null
+          : _righe == null
           ? const _Messaggio(
               icona: Icons.upload_file,
               testo:
-                  'Dall\'app Revolut: conto > Estratto conto > Excel/CSV.\n'
+                  'Revolut: dall\'app, conto > Estratto conto > Excel o CSV.\n'
+                  'Altre banche: dall\'home banking scarica l\'elenco dei movimenti in CSV o Excel.\n'
                   'Scegli il file per vedere l\'anteprima dei movimenti.',
             )
+          : esito == null
+          ? ListView(padding: const EdgeInsets.all(16), children: [?colonne])
           : _Anteprima(
               nomeFile: _nomeFile!,
               esito: esito,
+              sopra: colonne,
+              generico: _generico,
+              contoProposto: _contoRicordato,
+              onSalvato: _salvato,
               cointestato: _cointestato,
               girocontiCointestato: _girocontiCointestato,
               onGirocontiCambiato: (v) => setState(() {
@@ -101,6 +181,111 @@ class _ImportaRevolutState extends State<ImportaRevolut> {
                 _analizza();
               }),
             ),
+    );
+  }
+}
+
+const _ordineCampi = [
+  CampoEstratto.data,
+  CampoEstratto.descrizione,
+  CampoEstratto.dettagli,
+  CampoEstratto.importo,
+  CampoEstratto.entrate,
+  CampoEstratto.uscite,
+  CampoEstratto.segno,
+  CampoEstratto.saldo,
+  CampoEstratto.valuta,
+  CampoEstratto.controparte,
+];
+
+/// Quale colonna del file contiene data, descrizione, importo, ...
+class _Colonne extends StatelessWidget {
+  const _Colonne({
+    required this.tabella,
+    required this.mappatura,
+    required this.ricordato,
+    required this.onCambia,
+  });
+
+  final TabellaEstratto tabella;
+  final MappaturaEstratto mappatura;
+  final bool ricordato;
+  final ValueChanged<MappaturaEstratto> onCambia;
+
+  String _etichetta(int i) {
+    final esempio = tabella.esempi(i, quanti: 1);
+    final nome = tabella.intestazione[i];
+    if (esempio.isEmpty) return nome;
+    final e = esempio.first;
+    return '$nome · es. ${e.length > 28 ? '${e.substring(0, 27)}…' : e}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final usate = [
+      for (final c in _ordineCampi)
+        if (mappatura[c] case final i?) '${c.nome}: ${tabella.intestazione[i]}',
+    ];
+    final completa = mappatura.completa;
+    return Card(
+      child: ExpansionTile(
+        initiallyExpanded: !completa,
+        shape: const Border(),
+        leading: Icon(completa ? Icons.table_chart_outlined : Icons.warning_amber_outlined),
+        title: Text(
+          completa
+              ? (ricordato ? 'Colonne del file (come l\'ultima volta)' : 'Colonne del file riconosciute')
+              : 'Indica le colonne del file',
+        ),
+        subtitle: Text(
+          completa ? usate.join(' · ') : 'Manca ${mappatura.mancanti.join(', ')}. Sceglila qui sotto.',
+          maxLines: completa ? 2 : null,
+          overflow: completa ? TextOverflow.ellipsis : null,
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Per l\'importo basta una colonna con il segno, oppure le colonne Entrate e Uscite separate.',
+            style: testo.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final c in _ordineCampi)
+                SizedBox(
+                  width: 300,
+                  child: DropdownButtonFormField<int?>(
+                    key: ValueKey('colonna-${c.name}-${mappatura[c]}'),
+                    isExpanded: true,
+                    initialValue: mappatura[c],
+                    decoration: InputDecoration(labelText: c.nome),
+                    items: [
+                      const DropdownMenuItem<int?>(value: null, child: Text('Nessuna')),
+                      for (var i = 0; i < tabella.colonne; i++)
+                        DropdownMenuItem<int?>(
+                          value: i,
+                          child: Text(_etichetta(i), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (i) => onCambia(mappatura.con(c, i)),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: mappatura.invertiSegno,
+            onChanged: (v) => onCambia(mappatura.conSegnoInvertito(v)),
+            title: const Text('Inverti il segno degli importi'),
+            subtitle: const Text('Attivalo se nell\'anteprima le spese risultano entrate.'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -130,6 +315,10 @@ class _Anteprima extends StatelessWidget {
   const _Anteprima({
     required this.nomeFile,
     required this.esito,
+    this.sopra,
+    this.generico = false,
+    this.contoProposto,
+    this.onSalvato,
     required this.cointestato,
     required this.girocontiCointestato,
     required this.onGirocontiCambiato,
@@ -137,6 +326,12 @@ class _Anteprima extends StatelessWidget {
 
   final String nomeFile;
   final EsitoImportRevolut esito;
+
+  /// La scelta delle colonne, per gli estratti di altre banche.
+  final Widget? sopra;
+  final bool generico;
+  final String? contoProposto;
+  final Future<void> Function(Map<ProdottoRevolut, String> conti)? onSalvato;
   final String? cointestato;
   final bool girocontiCointestato;
   final ValueChanged<bool> onGirocontiCambiato;
@@ -150,6 +345,7 @@ class _Anteprima extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (sopra != null) ...[sopra!, const SizedBox(height: 12)],
         Text(
           '$nomeFile · ${esito.righeLette} righe · ${r.movimenti} movimenti'
           '${r.dal != null ? ' · dal ${data(r.dal!)} al ${data(r.al!)}' : ''}',
@@ -184,6 +380,9 @@ class _Anteprima extends StatelessWidget {
             esito: esito,
             nomeFile: nomeFile,
             estrattoPersonale: cointestato != null,
+            generico: generico,
+            contoProposto: contoProposto,
+            onSalvato: onSalvato,
           ),
         ],
         if (esito.scartate.isNotEmpty) ...[
@@ -214,10 +413,18 @@ class _Salvataggio extends StatefulWidget {
     required this.esito,
     required this.nomeFile,
     required this.estrattoPersonale,
+    this.generico = false,
+    this.contoProposto,
+    this.onSalvato,
   });
 
   final EsitoImportRevolut esito;
   final String nomeFile;
+
+  /// Estratto di un'altra banca: un solo conto, proposto quello dell'ultima volta.
+  final bool generico;
+  final String? contoProposto;
+  final Future<void> Function(Map<ProdottoRevolut, String> conti)? onSalvato;
 
   /// L'estratto ha trasferimenti verso un conto cointestato: e' un conto personale.
   final bool estrattoPersonale;
@@ -247,6 +454,10 @@ class _SalvataggioState extends State<_Salvataggio> {
 
   /// Proposta iniziale: conto corrente e salvadanaio dello spazio giusto.
   String? _proposta(ProdottoRevolut p, List<Conto> conti) {
+    if (widget.generico) {
+      final ricordato = widget.contoProposto;
+      return conti.any((c) => c.id == ricordato) ? ricordato : null;
+    }
     final tipo = switch (p) {
       ProdottoRevolut.corrente => 'corrente',
       ProdottoRevolut.risparmi => 'salvadanaio',
@@ -264,14 +475,17 @@ class _SalvataggioState extends State<_Salvataggio> {
       _risultato = null;
     });
     try {
+      final scelte = {
+        for (final e in _scelte.entries)
+          if (e.value != null) e.key: e.value!,
+      };
       final esito = await archivio.importaRevolut(
         esito: widget.esito,
-        contoPerProdotto: {
-          for (final e in _scelte.entries)
-            if (e.value != null) e.key: e.value!,
-        },
+        contoPerProdotto: scelte,
         nomeFile: widget.nomeFile,
+        formato: widget.generico ? 'csv_generico' : 'revolut_csv',
       );
+      await widget.onSalvato?.call(scelte);
       _risultato = [
         esito.importati == 1 ? 'Salvato 1 movimento' : 'Salvati ${esito.importati} movimenti',
         if (esito.giaPresenti > 0) '${esito.giaPresenti} erano già presenti',
@@ -321,7 +535,9 @@ class _SalvataggioState extends State<_Salvataggio> {
                         isExpanded: true,
                         key: ValueKey('conto-${p.name}'),
                         initialValue: _scelte[p],
-                        decoration: InputDecoration(labelText: _nomiProdotto[p]),
+                        decoration: InputDecoration(
+                          labelText: widget.generico ? 'Conto in cui salvarli' : _nomiProdotto[p],
+                        ),
                         items: [
                           const DropdownMenuItem(value: null, child: Text('Non importare')),
                           for (final c in conti)
