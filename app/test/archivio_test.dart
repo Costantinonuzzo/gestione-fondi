@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
+import 'package:gestione_fondi/dati/aggiornamenti.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/backup.dart';
 import 'package:gestione_fondi/dati/banca.dart';
@@ -117,6 +118,22 @@ class CanaleFinto implements CanaleNotifiche {
 
   @override
   Future<void> programma(List<Promemoria> promemoria) async => programmate = promemoria;
+}
+
+/// Versioni finte: risponde con [ultima] (null = non raggiungibile) e conta le letture.
+class FonteFinta implements FonteVersioni {
+  FonteFinta(this.numero);
+  int? numero;
+  var letture = 0;
+
+  @override
+  Future<VersioneDisponibile?> ultima() async {
+    letture++;
+    final n = numero;
+    return n == null
+        ? null
+        : VersioneDisponibile(n, Uri.parse('https://github.com/esempio/releases/tag/build-$n'));
+  }
 }
 
 void main() {
@@ -869,6 +886,50 @@ void main() {
     expect(scaduto.single.errore!.daRicollegare, isTrue);
     expect(banca.esiti.value[c]!.errore, isNotNull);
     expect(await archivio.movimenti().first, hasLength(4));
+  });
+
+  test('aggiornamenti: propone la versione nuova, al massimo ogni 6 ore, e rispetta "Più tardi"', () async {
+    var adesso = DateTime(2026, 12, 8, 10);
+    final fonte = FonteFinta(12);
+    ControlloAggiornamenti controllo(int versione) =>
+        ControlloAggiornamenti(db, fonte, versione: versione, orologio: () => adesso);
+
+    // build senza numero: non controlla
+    final sviluppo = controllo(0);
+    expect(await sviluppo.daProporre(forza: true), isNull);
+    expect(fonte.letture, 0);
+
+    // stessa versione: niente
+    expect(await controllo(12).daProporre(), isNull);
+
+    final c = controllo(10);
+    expect((await c.daProporre())!.numero, 12);
+    // subito dopo non si richiede
+    expect(await c.daProporre(), isNull);
+    expect(fonte.letture, 2);
+
+    // "Più tardi": per 24 ore la stessa versione non si ripropone
+    await c.rimanda((await c.daProporre(forza: true))!);
+    adesso = adesso.add(const Duration(hours: 7));
+    expect(await c.daProporre(), isNull);
+    // a mano si vede comunque
+    expect((await c.daProporre(forza: true))!.numero, 12);
+    // una versione ancora piu' nuova si propone subito
+    fonte.numero = 13;
+    adesso = adesso.add(const Duration(hours: 7));
+    expect((await c.daProporre())!.numero, 13);
+
+    // senza rete: si riprova alla prossima apertura, senza aspettare 6 ore
+    final d = controllo(10);
+    fonte.numero = null;
+    expect(await d.daProporre(), isNull);
+    expect(d.raggiungibile, isFalse);
+    fonte.numero = 13;
+    expect((await d.daProporre())!.numero, 13);
+    // dopo 24 ore "Più tardi" scade
+    await d.rimanda((await d.daProporre(forza: true))!);
+    adesso = adesso.add(const Duration(hours: 25));
+    expect((await d.daProporre())!.numero, 13);
   });
 
   test('banca: sostituisce l\'estratto conto e passa categorie, etichette e scontrini', () async {

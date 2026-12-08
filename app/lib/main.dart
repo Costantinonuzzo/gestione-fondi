@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'configurazione.dart';
 import 'dati/archivio.dart';
+import 'dati/aggiornamenti.dart';
 import 'dati/banca.dart';
 import 'dati/blocco.dart';
 import 'dati/notifiche.dart';
@@ -47,6 +48,7 @@ Future<void> main() async {
           remoto: StorageSupabase(client),
         );
 
+  final aggiornamenti = ControlloAggiornamenti(db, FonteVersioniSupabase(client));
   final blocco = GestoreBlocco(db, biometria: kIsWeb ? null : BiometriaDispositivo());
   await blocco.carica();
 
@@ -58,6 +60,7 @@ Future<void> main() async {
       banca: banca,
       scontrini: scontrini,
       blocco: blocco,
+      aggiornamenti: aggiornamenti,
       child: const GestioneFondiApp(),
     ),
   );

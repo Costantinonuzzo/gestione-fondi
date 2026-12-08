@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
+import 'package:gestione_fondi/dati/aggiornamenti.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
@@ -42,6 +43,16 @@ class CanaleFinto implements CanaleNotifiche {
 
   @override
   Future<void> programma(List<Promemoria> promemoria) async {}
+}
+
+/// Fonte delle versioni che risponde sempre con lo stesso numero.
+class FonteVersioneFissa implements FonteVersioni {
+  FonteVersioneFissa(this.numero);
+  final int numero;
+
+  @override
+  Future<VersioneDisponibile?> ultima() async =>
+      VersioneDisponibile(numero, Uri.parse('https://github.com/esempio/releases/tag/build-$numero'));
 }
 
 void main() {
@@ -97,6 +108,7 @@ void main() {
     GestorePromemoria Function(Archivio)? promemoria,
     ArchivioScontrini? scontrini,
     GestoreBlocco? blocco,
+    ControlloAggiornamenti? aggiornamenti,
   }) {
     // client che non viene mai usato per la rete in questi test
     final client = SupabaseClient(
@@ -111,6 +123,7 @@ void main() {
       promemoria: promemoria?.call(archivio),
       scontrini: scontrini,
       blocco: blocco,
+      aggiornamenti: aggiornamenti,
       child: const GestioneFondiApp(home: Guscio()),
     );
   }
@@ -723,6 +736,39 @@ void main() {
     await attendi(tester);
     expect(find.text('Non collegato'), findsOneWidget);
     expect(ponte.elenco, isEmpty);
+    await chiudi(tester);
+  });
+
+  testWidgets('aggiornamenti: all\'apertura chiede di aggiornare, "Più tardi" rimanda', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controllo = ControlloAggiornamenti(db, FonteVersioneFissa(12), versione: 10);
+    await tester.pumpWidget(app(aggiornamenti: controllo));
+    await aspetta(tester, find.text('È disponibile una nuova versione'));
+    expect(find.text('È disponibile una nuova versione'), findsOneWidget);
+    expect(find.textContaining('Versione 12 (hai la 10)'), findsOneWidget);
+    expect(find.text('Aggiorna'), findsOneWidget);
+    await tester.tap(find.text('Più tardi'));
+    await attendi(tester);
+    expect(find.text('È disponibile una nuova versione'), findsNothing);
+    final rimandata = await leggi(
+      tester,
+      () => db.getOptional("SELECT valore FROM impostazioni WHERE id = 'aggiornamento_rimandato'"),
+    );
+    expect(rimandata!['valore'], contains('"numero":12'));
+
+    // dal profilo: versione installata e controllo a mano
+    await tester.tap(find.text('Profilo').first);
+    await attendi(tester);
+    await tester.ensureVisible(find.text('Versione 10'));
+    await tester.pump();
+    expect(find.text('Versione 10'), findsOneWidget);
+    await tester.tap(find.text('Controlla aggiornamenti'));
+    await aspetta(tester, find.text('È disponibile una nuova versione'));
+    expect(find.text('È disponibile una nuova versione'), findsOneWidget);
+    await tester.tap(find.text('Più tardi'));
+    await attendi(tester);
     await chiudi(tester);
   });
 

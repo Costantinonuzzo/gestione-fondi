@@ -30,7 +30,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Controllo dei tipi con Deno
-        run: deno check supabase/functions/banca/index.ts
+        run: deno check supabase/functions/banca/index.ts supabase/functions/versione/index.ts
 
   core:
     runs-on: ubuntu-24.04
@@ -69,7 +69,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter build windows --release
+      - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: gestione-fondi-windows
@@ -90,7 +90,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter build apk --release
+      - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: gestione-fondi-android
@@ -105,6 +105,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artefatti
@@ -132,3 +133,25 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Versione $NUMERO del $(TZ=Europe/Rome date +%d/%m/%Y)" \
             --notes-file note.md
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Annuncia la versione alle app
+        # le app aperte chiedono di aggiornare (funzione "versione" di Supabase)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROGETTO: nvnaxqrtyxozflxwqddr
+          NUMERO: ${{ github.run_number }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::warning::Manca il secret SUPABASE_ACCESS_TOKEN: le app non sapranno della nuova versione."
+            exit 0
+          fi
+          cat > supabase/functions/versione/versione.ts <<FINE
+          export const versione = {
+            numero: $NUMERO,
+            pagina: 'https://github.com/$GITHUB_REPOSITORY/releases/tag/build-$NUMERO',
+          };
+          FINE
+          cat supabase/functions/versione/versione.ts
+          supabase functions deploy versione --project-ref "$PROGETTO" --use-api --no-verify-jwt --yes

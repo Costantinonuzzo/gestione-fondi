@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'aggiornamenti.dart';
 import 'archivio.dart';
 import 'banca.dart';
 import 'blocco.dart';
@@ -17,6 +18,7 @@ class Servizi extends InheritedWidget {
     this.banca,
     this.scontrini,
     this.blocco,
+    this.aggiornamenti,
     required super.child,
   });
 
@@ -35,6 +37,9 @@ class Servizi extends InheritedWidget {
   /// Blocco con PIN o impronta; assente nei test che non lo usano.
   final GestoreBlocco? blocco;
 
+  /// Controllo delle versioni nuove; assente nei test che non lo usano.
+  final ControlloAggiornamenti? aggiornamenti;
+
   static Servizi of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<Servizi>();
     assert(s != null, 'Servizi non trovato nell\'albero dei widget');
@@ -50,5 +55,6 @@ class Servizi extends InheritedWidget {
       promemoria != oldWidget.promemoria ||
       banca != oldWidget.banca ||
       scontrini != oldWidget.scontrini ||
-      blocco != oldWidget.blocco;
+      blocco != oldWidget.blocco ||
+      aggiornamenti != oldWidget.aggiornamenti;
 }

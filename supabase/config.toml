@@ -7,3 +7,7 @@ project_id = "gestione-fondi"
 # controllano il token dell'utente nel codice (le chiavi nuove sb_ non
 # passano dal controllo automatico dei JWT).
 verify_jwt = false
+
+[functions.versione]
+# Ultima versione dell'app: un numero pubblico, nessun dato degli utenti.
+verify_jwt = false

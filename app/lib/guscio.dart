@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'dati/aggiornamenti.dart';
 import 'dati/servizi.dart';
+import 'schermate/aggiornamento.dart';
 import 'schermate/cruscotto.dart';
 import 'schermate/movimenti.dart';
 import 'schermate/piani.dart';
@@ -48,10 +50,26 @@ class _GuscioState extends State<Guscio> {
       void avvia() {
         if (servizi.banca case final banca?) unawaited(banca.avvia());
         if (servizi.scontrini case final scontrini?) unawaited(scontrini.invia());
+        if (servizi.aggiornamenti case final aggiornamenti?) unawaited(_proponi(aggiornamenti));
       }
 
       avvia();
       _vita = AppLifecycleListener(onResume: avvia);
+    }
+  }
+
+  bool _proponendo = false;
+
+  /// Versione nuova: chiede se aggiornare (una domanda alla volta).
+  Future<void> _proponi(ControlloAggiornamenti controllo) async {
+    if (_proponendo) return;
+    _proponendo = true;
+    try {
+      await proponiAggiornamento(context, controllo);
+    } catch (e) {
+      debugPrint('Controllo degli aggiornamenti non riuscito: $e');
+    } finally {
+      _proponendo = false;
     }
   }
 

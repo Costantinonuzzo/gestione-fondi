@@ -9,6 +9,7 @@ import '../comune/formati.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'aggiornamento.dart';
 import 'backup.dart';
 import 'banca.dart';
 import 'blocco.dart';
@@ -240,6 +241,9 @@ class _ProfiloState extends State<Profilo> {
             Text('Promemoria', style: testo.titleMedium),
             const _Promemoria(),
           ],
+          const SizedBox(height: 16),
+          Text('App', style: testo.titleMedium),
+          SezioneVersione(controllo: servizi.aggiornamenti),
         ],
       ),
     );
