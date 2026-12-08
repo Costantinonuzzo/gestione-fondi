@@ -171,6 +171,38 @@ void main() {
   );
 
   testWidgets(
+    'primo avvio: prima il conto personale, poi il cointestato facoltativo',
+    timeout: const Timeout(Duration(seconds: 60)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(
+        () => db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          ['99999999-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111'],
+        ),
+      );
+
+      await tester.pumpWidget(app());
+      await aspetta(tester, find.text('Benvenuto! Inizia dal tuo conto personale'));
+      expect(find.text('Poi, se c\'è, il conto cointestato'), findsOneWidget);
+      // il personale viene prima del cointestato
+      expect(
+        tester.getTopLeft(find.text('Benvenuto! Inizia dal tuo conto personale')).dy,
+        lessThan(tester.getTopLeft(find.text('Poi, se c\'è, il conto cointestato')).dy),
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Crea'));
+      await aspetta(tester, find.text('Conti personali'));
+      expect(find.text('Revolut personale'), findsOneWidget);
+      expect(find.text('Benvenuto! Inizia dal tuo conto personale'), findsNothing);
+      expect(find.text('Hai anche un conto cointestato?'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
     'sezioni: Personale mostra solo i propri conti e movimenti, Coppia solo il cointestato',
     timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {

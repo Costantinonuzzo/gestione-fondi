@@ -80,16 +80,18 @@ flutter run --dart-define=POWERSYNC_URL=https://xxxxxxxxxxxx.powersync.journeyap
 
 - **Profilo → stato**: deve dire "Sincronizzato in tempo reale".
 - Crea un conto sul PC: deve comparire sul telefono senza ricaricare.
-- Nel Cruscotto compare la scheda "Aggiungi il tuo conto personale": è il
+- Nel Cruscotto compare la scheda "Inizia dal tuo conto personale": è il
   segno che lo spazio personale creato dal server è arrivato.
 
 ## Primo utilizzo in coppia
 
-1. Una sola persona crea lo spazio di coppia dal Cruscotto (con il conto
+1. Ognuno crea prima il proprio conto personale dal Cruscotto ("Inizia dal tuo
+   conto personale"): lo vede solo lui.
+2. Una sola persona crea lo spazio di coppia dal Cruscotto (con il conto
    "Revolut cointestato").
-2. Dal **Profilo → Invita** inserisce l'email dell'altra persona e le manda il
+3. Dal **Profilo → Invita** inserisce l'email dell'altra persona e le manda il
    codice ottenuto (vale 7 giorni).
-3. L'altra persona si registra con quella email e incolla il codice in
+4. L'altra persona si registra con quella email e incolla il codice in
    **"Hai ricevuto un codice di invito?"**.
 
 ## Aggiornare le categorie

@@ -77,16 +77,16 @@ class _Contenuto extends StatelessWidget {
     final condiviso = spazi.where((s) => s.condiviso).firstOrNull;
     final personale = spazi.where((s) => !s.condiviso).firstOrNull;
     final contiPersonali = conti.where((c) => !c.spazioCondiviso).toList();
+    // prima il conto personale, poi (se c'e') il cointestato
+    final senzaPersonale = personale != null && contiPersonali.isEmpty;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         if (!Configurazione.sincronizzazioneConfigurata) const _AvvisoSincronizzazione(),
         const SceltaSezione(padding: EdgeInsets.only(bottom: 12)),
-        if (condiviso == null)
-          const _PrimoAvvio()
-        else if (personale != null && contiPersonali.isEmpty)
-          _ContiPersonali(personale: personale),
+        if (senzaPersonale) _ContiPersonali(personale: personale),
+        if (condiviso == null) _PrimoAvvio(dopoIlPersonale: !senzaPersonale),
         const PuntiDiAttenzione(),
         if (conti.isNotEmpty) const RiquadroPatrimonio(),
         if (conti.isNotEmpty) const RiquadroPrevisione(),
@@ -117,10 +117,13 @@ class _AvvisoSincronizzazione extends StatelessWidget {
   );
 }
 
-/// Primo avvio: crea lo spazio di coppia con il conto cointestato,
-/// oppure entra in quello creato dall'altra persona con un codice di invito.
+/// Conto cointestato, facoltativo: crea lo spazio di coppia, oppure entra in
+/// quello creato dall'altra persona con un codice di invito.
 class _PrimoAvvio extends StatefulWidget {
-  const _PrimoAvvio();
+  const _PrimoAvvio({required this.dopoIlPersonale});
+
+  /// Il conto personale c'e' gia' (o non serve chiederlo): titolo da passo successivo.
+  final bool dopoIlPersonale;
 
   @override
   State<_PrimoAvvio> createState() => _PrimoAvvioState();
@@ -177,9 +180,17 @@ class _PrimoAvvioState extends State<_PrimoAvvio> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Benvenuto! Configuriamo il conto cointestato', style: testo.titleMedium),
+            Text(
+              widget.dopoIlPersonale
+                  ? 'Hai anche un conto cointestato?'
+                  : 'Poi, se c\'è, il conto cointestato',
+              style: testo.titleMedium,
+            ),
             const SizedBox(height: 8),
-            const Text('Una sola persona crea lo spazio di coppia e poi invita l\'altra dal Profilo.'),
+            const Text(
+              'Facoltativo. Una sola persona crea lo spazio di coppia con il conto cointestato '
+              'e poi invita l\'altra dal Profilo. I conti personali restano visibili solo a chi li possiede.',
+            ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 12,
@@ -253,13 +264,12 @@ class _ContiPersonali extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     child: ListTile(
       leading: const Icon(Icons.person_outline),
-      title: const Text('Aggiungi il tuo conto personale'),
+      title: const Text('Benvenuto! Inizia dal tuo conto personale'),
       subtitle: const Text(
-        'Lo stipendio entra sul personale e da lì passa al cointestato: '
-        'importando entrambi i trasferimenti diventano giroconti e non contano come spese. '
-        'I conti personali li vedi solo tu.',
+        'Crea il conto "Revolut personale" e il suo salvadanaio: li vedi solo tu. '
+        'Poi puoi collegarlo alla banca da Movimenti › Banca o importare l\'estratto conto.',
       ),
-      trailing: FilledButton.tonal(onPressed: () => _crea(context), child: const Text('Crea')),
+      trailing: FilledButton(onPressed: () => _crea(context), child: const Text('Crea')),
     ),
   );
 }
