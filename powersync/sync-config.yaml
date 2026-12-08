@@ -40,3 +40,4 @@ streams:
       - SELECT * FROM goals WHERE space_id IN miei_spazi
       - SELECT * FROM goal_contributions WHERE space_id IN miei_spazi
       - SELECT * FROM insights WHERE space_id IN miei_spazi
+      - SELECT * FROM split_entries WHERE space_id IN miei_spazi

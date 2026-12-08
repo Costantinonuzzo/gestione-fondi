@@ -101,3 +101,18 @@ nuove e aggiorna le esistenti, senza toccare movimenti e categorie personali.
 Le nuove voci arrivano nell'app con la sincronizzazione. Finché non lo fai, le
 scadenze che usano una sottocategoria nuova vengono salvate nella categoria
 sopra (es. "Streaming" invece di "Pay TV e sport").
+
+## Aggiornamenti del database e della sincronizzazione
+
+Quando una funzione nuova aggiunge tabelle, esegui una volta nel **SQL Editor**
+il file indicato e poi ripeti il passo 4 (Sync Streams → incolla
+`powersync/sync-config.yaml` → **Validate** → **Deploy**):
+
+| Data | File SQL | Serve per |
+| --- | --- | --- |
+| 8 dicembre 2026 | `supabase/aggiornamenti/2026-12-08_banca.sql` | collegamento con la banca (non cambia la sincronizzazione) |
+| 8 dicembre 2026 | `supabase/aggiornamenti/2026-12-08_coppia.sql` | divisione delle spese di coppia (tabella `split_entries`: ripeti il passo 4) |
+
+Finché non lo fai, il resto dell'app funziona, ma il server rifiuta i nomi nei
+bonifici, le quote e le voci della divisione di coppia: spariscono alla
+sincronizzazione successiva e non arrivano all'altra persona.

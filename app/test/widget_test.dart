@@ -12,6 +12,7 @@ import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
+import 'package:gestione_fondi/schermate/coppia.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/importa_revolut.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -750,6 +751,91 @@ void main() {
       await tester.tap(find.text('12 mesi'));
       await attendi(tester);
       expect(find.textContaining('in 12 mesi'), findsWidgets);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'coppia: chi deve a chi, entrate da attribuire, pareggio',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const io = '11111111-1111-1111-1111-111111111111';
+      const lei = '22222222-2222-2222-2222-222222222222';
+      final archivio = Archivio(db, utenteId: () => io);
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await db.execute(
+          "INSERT INTO space_members (id, space_id, user_id, ruolo, nome_banca, created_at) VALUES "
+          "('m1', ?, ?, 'owner', 'MARIO ROSSI', '2026-12-01'), ('m2', ?, ?, 'owner', 'ANNA BIANCHI', '2026-12-02')",
+          [coppia, io, coppia, lei],
+        );
+        final conto = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+        for (final (id, cent, descrizione) in [
+          ('t1', 100000, 'MARIO ROSSI'),
+          ('t2', 60000, 'ANNA BIANCHI'),
+          ('t3', 40000, 'Contanti versati'),
+        ]) {
+          await db.execute(
+            "INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) "
+            "VALUES (?, ?, ?, '2026-12-01', ?, 'entrata', 'registrato', ?)",
+            [id, coppia, conto, cent, descrizione],
+          );
+        }
+      });
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'chiave-di-prova',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      await tester.pumpWidget(
+        Servizi(
+          archivio: archivio,
+          sinc: Sincronizzazione(db, client),
+          child: const GestioneFondiApp(home: ConteggioCoppia()),
+        ),
+      );
+      Future<void> finche(Finder f) async {
+        for (var i = 0; i < 6 && f.evaluate().isEmpty; i++) {
+          await attendi(tester);
+        }
+      }
+
+      await finche(find.text('Anna Bianchi ti deve 200,00 €'));
+      expect(find.text('Anna Bianchi ti deve 200,00 €'), findsOneWidget);
+      expect(find.text('oppure Anna Bianchi versa 400,00 € sul conto comune'), findsOneWidget);
+      expect(find.text('Entrate del conto comune da attribuire'), findsOneWidget);
+
+      // i contanti li ha versati lei
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Anna Bianchi'));
+      await finche(find.text('Siete in pari'));
+      expect(find.text('Siete in pari'), findsOneWidget);
+      expect(find.text('Entrate del conto comune da attribuire'), findsNothing);
+      final attribuita = await leggi(
+        tester,
+        () => db.get("SELECT pagato_da FROM transactions WHERE id = 't3'"),
+      );
+      expect(attribuita['pagato_da'], lei);
+
+      // una spesa di coppia pagata da me con il mio conto
+      await tester.tap(find.text('Aggiungi'));
+      await attendi(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '30');
+      await tester.enterText(find.widgetWithText(TextField, 'Descrizione'), 'Cena');
+      await tester.tap(find.text('Salva'));
+      await finche(find.text('Anna Bianchi ti deve 15,00 €'));
+      expect(find.text('Anna Bianchi ti deve 15,00 €'), findsOneWidget);
+      expect(find.textContaining('Spesa di coppia pagata col proprio conto'), findsOneWidget);
+
+      // lei mi da' i 15 euro
+      await tester.tap(find.text('Anna Bianchi ha pagato 15,00 €'));
+      await attendi(tester);
+      await tester.tap(find.text('Segna'));
+      await finche(find.text('Siete in pari'));
+      expect(find.text('Siete in pari'), findsOneWidget);
+      expect(find.textContaining('Pareggio dato'), findsOneWidget);
       await chiudi(tester);
     },
   );

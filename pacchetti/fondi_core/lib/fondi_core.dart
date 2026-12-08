@@ -3,6 +3,7 @@ library;
 
 export 'src/banca.dart';
 export 'src/consigli.dart';
+export 'src/coppia.dart';
 export 'src/csv.dart';
 export 'src/denaro.dart';
 export 'src/patrimonio.dart';

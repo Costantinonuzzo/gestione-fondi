@@ -1,0 +1,111 @@
+import 'package:fondi_core/fondi_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  const io = PersonaCoppia(id: 'u1', nome: 'Tu', quota: 0.5, nomeBanca: 'Mario Rossi');
+  const lei = PersonaCoppia(id: 'u2', nome: 'Anna', quota: 0.5, nomeBanca: 'ANNA BIANCHI');
+
+  MovimentoComune m(String id, String data, int cent, String tipo, String descrizione, {String? da}) =>
+      MovimentoComune(
+        id: id,
+        data: DateTime.parse(data),
+        importoCent: cent,
+        tipo: tipo,
+        descrizione: descrizione,
+        pagatoDa: da,
+      );
+
+  final movimenti = [
+    m('1', '2026-12-01', 100000, 'entrata', 'Trasferimento da MARIO ROSSI'),
+    m('2', '2026-12-01', 60000, 'entrata', 'Bonifico da Anna Bianchi'),
+    m('3', '2026-12-03', -8000, 'uscita', 'Esselunga'),
+    m('4', '2026-12-04', -20000, 'giroconto', 'Trasferimento a MARIO ROSSI'), // prelievo
+    m('5', '2026-12-05', 500, 'rimborso', 'Rimborso Amazon'),
+    m('6', '2026-12-06', 1200, 'entrata', 'Cashback'), // non si sa di chi
+    m('7', '2026-12-07', 5000, 'entrata', 'Contanti', da: 'u2'), // indicato a mano
+    m('8', '2026-11-20', 30000, 'entrata', 'Trasferimento da MARIO ROSSI'), // fuori periodo
+    m('9', '2026-12-08', -1000, 'uscita', 'MARIO ROSSI & ANNA BIANCHI'), // il cointestato, non una persona
+  ];
+  final voci = [
+    VoceDivisione(
+        id: 'v1',
+        tipo: 'spesa_condivisa',
+        userId: 'u2',
+        importoCent: 4000,
+        data: DateTime(2026, 12, 2),
+        descrizione: 'Cena'),
+    VoceDivisione(
+        id: 'v2',
+        tipo: 'spesa_personale',
+        userId: 'u1',
+        importoCent: 1500,
+        data: DateTime(2026, 12, 3),
+        descrizione: 'Libro'),
+    VoceDivisione(
+        id: 'v3',
+        tipo: 'pareggio',
+        userId: 'u2',
+        versoUserId: 'u1',
+        importoCent: 2000,
+        data: DateTime(2026, 12, 9)),
+    VoceDivisione(
+        id: 'v4',
+        tipo: 'pareggio',
+        userId: 'u2',
+        versoUserId: 'u3',
+        importoCent: 999,
+        data: DateTime(2026, 12, 9)),
+  ];
+
+  test('contributi, quote e chi deve a chi', () {
+    final b = BilancioCoppia.calcola(
+      persone: [io, lei],
+      movimenti: movimenti,
+      voci: voci,
+      dal: DateTime(2026, 12, 1),
+      al: DateTime(2026, 12, 31),
+    );
+    // io: +1000 versato, -200 prelevato, -15 spesa personale, -20 pareggio ricevuto = 765
+    expect(b.messoDa('u1'), 76500);
+    // lei: +600 versato, +50 contanti, +40 cena, +20 pareggio dato = 710
+    expect(b.messoDa('u2'), 71000);
+    expect(b.totale, 147500);
+    expect(b.quotaDi('u1'), 73750);
+    expect(b.differenza('u1'), 2750);
+    expect(b.differenza('u2'), -2750);
+    final p = b.pareggio!;
+    expect((p.da.id, p.a.id, p.importoCent, p.versamentoComuneCent), ('u2', 'u1', 2750, 5500));
+    expect(b.daAttribuire.map((x) => x.id), ['6']);
+    expect(b.contributi.map((c) => c.origineId).toSet(), {'1', '2', '4', '7', 'v1', 'v2', 'v3'});
+  });
+
+  test('quote diverse, senza periodo, e in pari', () {
+    final b = BilancioCoppia.calcola(
+      persone: const [
+        PersonaCoppia(id: 'u1', nome: 'Tu', quota: 60, nomeBanca: 'Mario Rossi'),
+        PersonaCoppia(id: 'u2', nome: 'Anna', quota: 40, nomeBanca: 'Anna Bianchi'),
+      ],
+      movimenti: [
+        m('1', '2026-12-01', 60000, 'entrata', 'MARIO ROSSI'),
+        m('2', '2026-12-01', 40000, 'entrata', 'ANNA BIANCHI')
+      ],
+      voci: const [],
+    );
+    expect(b.persone.map((p) => p.quota), [0.6, 0.4]);
+    expect(b.differenza('u1'), 0);
+    expect(b.pareggio, isNull);
+  });
+
+  test('quote mancanti: parti uguali; il nome deve essere intero', () {
+    final persone = conQuoteValide(const [
+      PersonaCoppia(id: 'a', nome: 'A', quota: 0),
+      PersonaCoppia(id: 'b', nome: 'B', quota: 0),
+    ]);
+    expect(persone.map((p) => p.quota), [0.5, 0.5]);
+    const anna = PersonaCoppia(id: 'x', nome: 'Anna', quota: 0.5, nomeBanca: 'Anna');
+    expect(anna.nominataIn('Bonifico da ANNA'), isTrue);
+    expect(anna.nominataIn('Bonifico da Annalisa'), isFalse);
+    const vuota = PersonaCoppia(id: 'y', nome: 'Y', quota: 0.5);
+    expect(vuota.nominataIn('qualsiasi'), isFalse);
+  });
+}

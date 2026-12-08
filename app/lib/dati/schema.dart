@@ -26,6 +26,7 @@ const schema = Schema([
       Column.text('user_id'),
       Column.text('ruolo'),
       Column.real('quota_default'),
+      Column.text('nome_banca'),
       Column.text('created_at'),
     ],
     indexes: [
@@ -243,6 +244,27 @@ const schema = Schema([
     Column.text('created_at'),
     Column.text('updated_at'),
   ]),
+  Table(
+    'split_entries',
+    [
+      Column.text('space_id'),
+      Column.text('tipo'),
+      Column.text('user_id'),
+      Column.text('verso_user_id'),
+      Column.integer('importo_cent'),
+      Column.text('data'),
+      Column.text('descrizione'),
+      Column.text('transaction_id'),
+      Column.text('created_by'),
+      Column.text('created_at'),
+      Column.text('updated_at'),
+      Column.text('deleted_at'),
+    ],
+    indexes: [
+      Index('voci_coppia_spazio', [IndexedColumn('space_id')]),
+      Index('voci_coppia_movimento', [IndexedColumn('transaction_id')]),
+    ],
+  ),
   Table('import_batches', [
     Column.text('space_id'),
     Column.text('account_id'),

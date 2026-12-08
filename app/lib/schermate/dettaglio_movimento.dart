@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
+import '../dati/coppia.dart';
 import '../dati/servizi.dart';
 
 /// Tipo di categoria adatto al movimento: le uscite e i rimborsi sono spese.
@@ -82,6 +83,7 @@ class _Dettaglio extends StatelessWidget {
               subtitle: m.daCategorizzare ? const Text('Da rivedere') : null,
               trailing: FilledButton.tonal(onPressed: () => _cambia(context), child: const Text('Cambia')),
             ),
+          _SezioneCoppia(m: m),
         ],
       ),
     );
@@ -248,4 +250,132 @@ class _Voce extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Divisione di coppia del movimento: spesa di coppia pagata da te, spesa
+/// personale col conto comune, o chi ha versato un'entrata del conto comune.
+class _SezioneCoppia extends StatefulWidget {
+  const _SezioneCoppia({required this.m});
+  final VoceMovimento m;
+
+  @override
+  State<_SezioneCoppia> createState() => _SezioneCoppiaState();
+}
+
+class _SezioneCoppiaState extends State<_SezioneCoppia> {
+  Future<({DatiCoppia dati, bool comune})?>? _contesto;
+  Stream<VoceDelMovimento?>? _voce;
+  Stream<String?>? _versatoDa;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final coppia = Servizi.of(context).archivio.coppia;
+    _contesto ??= coppia.contesto(widget.m.spaceId);
+    _voce ??= coppia.voceDi(widget.m.id);
+    _versatoDa ??= coppia.versatoDa(widget.m.id);
+  }
+
+  Future<void> _imposta(DatiCoppia dati, VoceDelMovimento? attuale, String tipo, String? userId) async {
+    final coppia = Servizi.of(context).archivio.coppia;
+    if (attuale != null) await coppia.eliminaVoce(attuale.id);
+    if (userId == null) return;
+    await coppia.aggiungiVoce(
+      spaceId: dati.spaceId,
+      tipo: tipo,
+      userId: userId,
+      importoCent: widget.m.importoCent.abs(),
+      data: widget.m.data,
+      descrizione: widget.m.descrizione,
+      transactionId: widget.m.id,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.m;
+    return FutureBuilder<({DatiCoppia dati, bool comune})?>(
+      future: _contesto,
+      builder: (context, s) {
+        final c = s.data;
+        if (c == null || m.giroconto && !c.comune) return const SizedBox.shrink();
+        final dati = c.dati;
+        final altro = dati.altro!;
+        final uscita = m.importoCent < 0 && (m.tipo == 'uscita' || m.tipo == 'rimborso');
+        final entrata = m.importoCent > 0 && (m.tipo == 'entrata' || m.tipo == 'giroconto');
+        if (!uscita && !(c.comune && entrata)) return const SizedBox.shrink();
+
+        final Widget contenuto;
+        if (!c.comune) {
+          contenuto = StreamBuilder<VoceDelMovimento?>(
+            stream: _voce,
+            builder: (context, v) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: v.data?.tipo == 'spesa_condivisa',
+              title: const Text('Spesa di coppia'),
+              subtitle: Text(
+                'L\'hai pagata tu anche per ${altro.nome}: nella divisione conta come tuo versamento.',
+              ),
+              onChanged: (on) => _imposta(dati, v.data, 'spesa_condivisa', on ? dati.io!.userId : null),
+            ),
+          );
+        } else if (uscita) {
+          contenuto = StreamBuilder<VoceDelMovimento?>(
+            stream: _voce,
+            builder: (context, v) {
+              final scelto = v.data?.tipo == 'spesa_personale' ? v.data!.userId : '';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Di chi è questa spesa?'),
+                  const SizedBox(height: 6),
+                  SegmentedButton<String>(
+                    segments: [
+                      const ButtonSegment(value: '', label: Text('Comune')),
+                      for (final p in dati.membri)
+                        ButtonSegment(value: p.userId, label: Text(p.io ? 'Tua' : p.nome)),
+                    ],
+                    selected: {scelto},
+                    onSelectionChanged: (x) =>
+                        _imposta(dati, v.data, 'spesa_personale', x.first.isEmpty ? null : x.first),
+                  ),
+                ],
+              );
+            },
+          );
+        } else {
+          contenuto = StreamBuilder<String?>(
+            stream: _versatoDa,
+            builder: (context, v) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Chi ha versato questi soldi sul conto comune?'),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  segments: [
+                    const ButtonSegment(value: '', label: Text('Automatico')),
+                    for (final p in dati.membri) ButtonSegment(value: p.userId, label: Text(p.nome)),
+                  ],
+                  selected: {v.data ?? ''},
+                  onSelectionChanged: (x) =>
+                      Servizi.of(context).archivio.coppia.attribuisci(m.id, x.first.isEmpty ? null : x.first),
+                ),
+              ],
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Divisione di coppia', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              contenuto,
+            ],
+          ),
+        );
+      },
+    );
+  }
 }

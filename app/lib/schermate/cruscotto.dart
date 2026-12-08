@@ -12,6 +12,7 @@ import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'consigli.dart';
+import 'coppia.dart';
 import 'dettaglio_categoria.dart';
 import 'esporta.dart';
 import 'patrimonio.dart';
@@ -85,6 +86,7 @@ class _Contenuto extends StatelessWidget {
           _ContiPersonali(personale: personale),
         const PuntiDiAttenzione(),
         if (conti.isNotEmpty) const RiquadroPatrimonio(),
+        if (condiviso != null) const RiquadroCoppia(),
         const _RiepilogoMese(),
         const SizedBox(height: 16),
         _ElencoConti(spazi: spazi, conti: conti),

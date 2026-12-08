@@ -864,4 +864,96 @@ void main() {
     final aggiornato = archivio.patrimonio.andamento(dal: DateTime(2026, 12, 1), al: DateTime(2026, 12, 8));
     expect((await aggiornato.first).attuale, somma);
   });
+
+  test('coppia: versamenti riconosciuti dal nome, voci, quote e pareggio', () async {
+    const lei = '22222222-2222-2222-2222-222222222222';
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    // i membri arrivano dal server: qui li scriviamo a mano
+    await db.execute(
+      "INSERT INTO space_members (id, space_id, user_id, ruolo, created_at) VALUES "
+      "('m1', ?, ?, 'owner', '2026-12-01'), ('m2', ?, ?, 'owner', '2026-12-02')",
+      [coppia, utente, coppia, lei],
+    );
+    final comune = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Personale', tipo: 'corrente');
+    var n = 0;
+    Future<String> mov(
+      String conto,
+      String spazio,
+      String data,
+      int cent,
+      String tipo,
+      String descrizione,
+    ) async {
+      final id = 't${n++}';
+      await db.execute(
+        "INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) "
+        "VALUES (?, ?, ?, ?, ?, ?, 'registrato', ?)",
+        [id, spazio, conto, data, cent, tipo, descrizione],
+      );
+      return id;
+    }
+
+    await mov(comune, coppia, '2026-12-01', 100000, 'entrata', 'MARIO ROSSI');
+    await mov(comune, coppia, '2026-12-01', 60000, 'entrata', 'ANNA BIANCHI');
+    final ignota = await mov(comune, coppia, '2026-12-02', 5000, 'entrata', 'Contanti');
+    await mov(comune, coppia, '2026-12-03', -8000, 'uscita', 'Esselunga');
+    final cena = await mov(mio, personale, '2026-12-04', -4000, 'uscita', 'Ristorante');
+
+    var dati = (await archivio.coppia.calcola())!;
+    expect(dati.completa, isTrue);
+    expect(dati.membri.map((m) => m.nome), ['Tu', 'Partner']);
+    // senza nomi nei bonifici nessun versamento e' riconosciuto
+    expect(dati.bilancio.contributi, isEmpty);
+    expect(dati.bilancio.daAttribuire, hasLength(3));
+    expect(dati.nomiBonifici, containsAll(['MARIO ROSSI', 'ANNA BIANCHI']));
+
+    await archivio.coppia.impostaMembro(dati, dati.io!, nomeBanca: 'Mario Rossi');
+    await archivio.coppia.impostaMembro(dati, dati.altro!, nomeBanca: 'ANNA BIANCHI');
+    await archivio.coppia.attribuisci(ignota, lei);
+    await archivio.coppia.aggiungiVoce(
+      spaceId: coppia,
+      tipo: 'spesa_condivisa',
+      userId: utente,
+      importoCent: -4000,
+      data: DateTime(2026, 12, 4),
+      descrizione: 'Ristorante',
+      transactionId: cena,
+    );
+    dati = (await archivio.coppia.calcola())!;
+    expect(dati.altro!.nome, 'Anna Bianchi');
+    final b = dati.bilancio;
+    expect(b.daAttribuire, isEmpty);
+    expect((b.messoDa(utente), b.messoDa(lei)), (104000, 65000));
+    final p = b.pareggio!;
+    expect((p.da.id, p.a.id, p.importoCent), (lei, utente, 19500));
+    expect((await archivio.coppia.voceDi(cena).first)!.tipo, 'spesa_condivisa');
+
+    // quota 60/40: chi guadagna di piu' mette di piu'
+    await archivio.coppia.impostaMembro(dati, dati.io!, quota: 60);
+    final quote = await db.getAll('SELECT user_id, quota_default FROM space_members ORDER BY id');
+    expect(quote.map((r) => r['quota_default']), [60, 40]);
+    dati = (await archivio.coppia.calcola())!;
+    expect(dati.bilancio.differenza(utente), 104000 - (169000 * 0.6).round());
+
+    // pareggio registrato: si torna in pari
+    final d = dati.bilancio.pareggio!;
+    await archivio.coppia.aggiungiVoce(
+      spaceId: coppia,
+      tipo: 'pareggio',
+      userId: d.da.id,
+      versoUserId: d.a.id,
+      importoCent: d.importoCent,
+      data: DateTime(2026, 12, 8),
+    );
+    expect((await archivio.coppia.calcola())!.bilancio.pareggio, isNull);
+
+    // le modifiche vanno al server con le colonne giuste
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    expect(scrittore.valori['split_entries'], hasLength(2));
+    expect(scrittore.chiamate, contains('aggiorna space_members [nome_banca]'));
+    expect(scrittore.chiamate, contains('aggiorna transactions [pagato_da]'));
+  });
 }
