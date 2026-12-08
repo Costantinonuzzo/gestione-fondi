@@ -1,4 +1,4 @@
-import 'dart:io' show ZLibEncoder;
+import 'dart:io' show ZLibEncoder, zlib;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -14,15 +14,20 @@ import '../dati/servizi.dart';
 /// Salva i byte di un file scelto dall'utente; restituisce dove (null = annullato).
 typedef SalvaFile = Future<String?> Function(String nome, Uint8List byte);
 
-/// Dialogo "Salva con nome" per un file Excel o zip (dall'estensione di [nome]).
+/// Dialogo "Salva con nome" per un file Excel, zip o PDF (dall'estensione di [nome]).
 Future<String?> salvaFileConDialogo(String nome, Uint8List byte, {String titolo = 'Salva il file'}) async {
-  final zip = nome.toLowerCase().endsWith('.zip');
-  final estensioni = [zip ? 'zip' : 'xlsx'];
+  final estensione = nome.toLowerCase().split('.').last;
+  final (tipo, mime) = switch (estensione) {
+    'zip' => ('zip', 'application/zip'),
+    'pdf' => ('pdf', 'application/pdf'),
+    _ => ('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+  };
+  final estensioni = [tipo];
   final uri = await FilePicker.saveFile(
     dialogTitle: titolo,
     fileName: nome,
     bytes: byte,
-    mimeType: zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    mimeType: mime,
     darwinOptions: DarwinOptions(saveExtensions: estensioni),
     windowsOptions: WindowsOptions(saveExtensions: estensioni),
     linuxOptions: LinuxOptions(saveExtensions: estensioni),
@@ -34,20 +39,29 @@ Future<String?> salvaFileConDialogo(String nome, Uint8List byte, {String titolo 
 Future<String?> _salvaConDialogo(String nome, Uint8List byte) =>
     salvaFileConDialogo(nome, byte, titolo: 'Salva il resoconto');
 
-/// Crea e salva il resoconto Excel di un periodo qualsiasi (es. un anno intero).
+/// I byte del resoconto in Excel o in PDF.
+Uint8List fileResoconto(Resoconto r, {required bool pdf}) => pdf
+    ? creaResocontoPdf(r, comprimi: zlib.encode)
+    : creaResocontoXlsx(r, comprimi: ZLibEncoder(raw: true).convert);
+
+/// Crea e salva il resoconto (Excel o PDF) di un periodo qualsiasi (es. un anno intero).
 Future<void> esportaResoconto(
   BuildContext context, {
   required DateTime da,
   required DateTime a,
   Spazio? spazio,
   SalvaFile? salva,
+  bool pdf = false,
 }) async {
   final archivio = Servizi.of(context).archivio;
   final messaggi = ScaffoldMessenger.of(context);
   try {
     final resoconto = await archivio.resoconto(da: da, a: a, spazio: spazio);
-    final byte = creaResocontoXlsx(resoconto, comprimi: ZLibEncoder(raw: true).convert);
-    final dove = await (salva ?? _salvaConDialogo)(nomeResoconto(resoconto.spazio, da, a), byte);
+    final byte = fileResoconto(resoconto, pdf: pdf);
+    final dove = await (salva ?? _salvaConDialogo)(
+      nomeResoconto(resoconto.spazio, da, a, estensione: pdf ? 'pdf' : 'xlsx'),
+      byte,
+    );
     if (dove == null) return;
     messaggi.showSnackBar(
       SnackBar(content: Text('Resoconto salvato: $dove (${resoconto.righe.length} movimenti)')),
@@ -60,17 +74,17 @@ Future<void> esportaResoconto(
 }
 
 /// Nome del file del resoconto: Resoconto_Casa_2026-01_2026-12.xlsx
-String nomeResoconto(String spazio, DateTime da, DateTime a) {
+String nomeResoconto(String spazio, DateTime da, DateTime a, {String estensione = 'xlsx'}) {
   String mese(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
   final nome = spazio.replaceAll(RegExp(r'[^A-Za-z0-9À-ÿ ]'), '').trim().replaceAll(' ', '_');
   final periodo = mese(da) == mese(a) ? mese(da) : '${mese(da)}_${mese(a)}';
-  return 'Resoconto_${nome.isEmpty ? 'spazio' : nome}_$periodo.xlsx';
+  return 'Resoconto_${nome.isEmpty ? 'spazio' : nome}_$periodo.$estensione';
 }
 
 /// "al 3 marzo" ma "all'8 marzo" e "all'11 marzo" (dal / dall').
 String _preposizione(String p, DateTime d) => d.day == 8 || d.day == 11 ? "${p}l'" : '$p ';
 
-/// Finestra "Esporta in Excel": periodo di 1, 3, 6 o 12 mesi e spazio.
+/// Finestra "Esporta il resoconto": Excel o PDF, periodo di 1, 3, 6 o 12 mesi e spazio.
 Future<void> apriEsportazione(BuildContext context, {SalvaFile? salva, DateTime Function()? oggi}) {
   return showDialog<void>(
     context: context,
@@ -92,6 +106,7 @@ class _EsportaState extends State<_Esporta> {
   Future<List<Spazio>>? _spazi;
   int _mesi = 1;
   bool _meseInCorso = true;
+  bool _pdf = false;
   String? _spazio; // null = tutti
   bool _lavoro = false;
   String? _errore;
@@ -114,8 +129,11 @@ class _EsportaState extends State<_Esporta> {
       final (da, a) = periodoResoconto(_mesi, oggi: widget.oggi(), meseInCorso: _meseInCorso);
       final spazio = spazi.where((s) => s.id == _spazio).firstOrNull;
       final resoconto = await archivio.resoconto(da: da, a: a, spazio: spazio);
-      final byte = creaResocontoXlsx(resoconto, comprimi: ZLibEncoder(raw: true).convert);
-      final dove = await widget.salva(nomeResoconto(resoconto.spazio, da, a), byte);
+      final byte = fileResoconto(resoconto, pdf: _pdf);
+      final dove = await widget.salva(
+        nomeResoconto(resoconto.spazio, da, a, estensione: _pdf ? 'pdf' : 'xlsx'),
+        byte,
+      );
       if (dove == null) {
         if (mounted) setState(() => _lavoro = false);
         return;
@@ -142,13 +160,24 @@ class _EsportaState extends State<_Esporta> {
       builder: (context, s) {
         final spazi = s.data ?? const <Spazio>[];
         return AlertDialog(
-          title: const Text('Esporta in Excel'),
+          title: const Text('Esporta il resoconto'),
           content: SizedBox(
             width: 460,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text('Formato', style: testo.labelLarge),
+                const SizedBox(height: 8),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, icon: Icon(Icons.table_chart_outlined), label: Text('Excel')),
+                    ButtonSegment(value: true, icon: Icon(Icons.picture_as_pdf_outlined), label: Text('PDF')),
+                  ],
+                  selected: {_pdf},
+                  onSelectionChanged: (v) => setState(() => _pdf = v.first),
+                ),
+                const SizedBox(height: 16),
                 Text('Periodo', style: testo.labelLarge),
                 const SizedBox(height: 8),
                 SegmentedButton<int>(
@@ -190,8 +219,11 @@ class _EsportaState extends State<_Esporta> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Il file contiene: riepilogo mese per mese, spese per categoria e in dettaglio, '
-                  'entrate, tutti i movimenti e le scadenze per settore.',
+                  _pdf
+                      ? 'Da leggere o stampare: totali, grafico mese per mese, dove sono andati i soldi, '
+                            'le spese più grandi e le entrate.'
+                      : 'Il file contiene: riepilogo mese per mese, spese per categoria e in dettaglio, '
+                            'entrate, tutti i movimenti e le scadenze per settore.',
                   style: testo.bodySmall,
                 ),
                 if (_errore != null)
@@ -209,7 +241,7 @@ class _EsportaState extends State<_Esporta> {
               icon: _lavoro
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.file_download_outlined),
-              label: const Text('Crea file Excel'),
+              label: Text(_pdf ? 'Crea PDF' : 'Crea file Excel'),
             ),
           ],
         );

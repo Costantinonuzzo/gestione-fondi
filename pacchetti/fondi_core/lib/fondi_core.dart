@@ -27,6 +27,8 @@ export 'src/ricorrenze.dart';
 export 'src/rilevamento.dart';
 export 'src/riepilogo.dart';
 export 'src/salute.dart';
+export 'src/pdf.dart';
 export 'src/resoconto.dart';
+export 'src/resoconto_pdf.dart';
 export 'src/settori.dart';
 export 'src/xlsx.dart';

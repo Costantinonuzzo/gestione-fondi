@@ -364,7 +364,7 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
     _dati = _leggi();
   });
 
-  Future<void> _esporta() async {
+  Future<void> _esporta({bool pdf = false}) async {
     final archivio = Servizi.of(context).archivio;
     final sezione = await archivio.sezione().first;
     final spazio = sezione.tipoSpazio == null
@@ -373,7 +373,13 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
     if (!mounted) return;
     final fine = DateTime(_anno, 12, 31);
     final oggi = widget.oggi;
-    await esportaResoconto(context, da: DateTime(_anno), a: fine.isAfter(oggi) ? oggi : fine, spazio: spazio);
+    await esportaResoconto(
+      context,
+      da: DateTime(_anno),
+      a: fine.isAfter(oggi) ? oggi : fine,
+      spazio: spazio,
+      pdf: pdf,
+    );
   }
 
   @override
@@ -423,6 +429,11 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
                   avanti: _anno < widget.oggi.year ? () => _vai(1) : null,
                 ),
                 const Spacer(),
+                TextButton.icon(
+                  onPressed: () => _esporta(pdf: true),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('PDF'),
+                ),
                 TextButton.icon(
                   onPressed: _esporta,
                   icon: const Icon(Icons.file_download_outlined),

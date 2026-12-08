@@ -1118,7 +1118,7 @@ void main() {
   );
 
   testWidgets(
-    'esporta in Excel: periodo, spazio e file salvato',
+    'esporta il resoconto: Excel e PDF, periodo, spazio e file salvato',
     timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {
       tester.view.physicalSize = const Size(1280, 1600);
@@ -1190,7 +1190,18 @@ void main() {
       expect(file!.sublist(0, 2), [0x50, 0x4b]); // zip
       expect(find.textContaining('Resoconto salvato: C:/Documenti/Resoconto_Coppia'), findsOneWidget);
       await attendi(tester);
-      expect(find.text('Esporta in Excel'), findsNothing);
+      expect(find.text('Esporta il resoconto'), findsNothing);
+
+      // lo stesso resoconto in PDF
+      await tester.tap(find.text('apri'));
+      await attendi(tester);
+      await tester.tap(find.text('PDF'));
+      await tester.pump();
+      await tester.tap(find.text('Crea PDF'));
+      await attendi(tester);
+      expect(nome, 'Resoconto_Tutti_gli_spazi_2026-12.pdf');
+      expect(String.fromCharCodes(file!.sublist(0, 5)), '%PDF-');
+      await attendi(tester);
       await tester.pumpWidget(const SizedBox());
       await attendi(tester);
     },

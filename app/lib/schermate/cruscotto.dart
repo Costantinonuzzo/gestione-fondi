@@ -70,7 +70,7 @@ class _CruscottoState extends State<Cruscotto> {
             icon: const Icon(Icons.receipt_long_outlined),
           ),
           IconButton(
-            tooltip: 'Esporta in Excel',
+            tooltip: 'Esporta il resoconto (Excel o PDF)',
             onPressed: () => apriEsportazione(context),
             icon: const Icon(Icons.file_download_outlined),
           ),
