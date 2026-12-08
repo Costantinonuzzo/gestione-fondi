@@ -54,6 +54,7 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: spazio,
                 decoration: const InputDecoration(labelText: 'Spazio'),
                 items: [
@@ -67,6 +68,7 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: tipo,
                 decoration: const InputDecoration(labelText: 'Tipo'),
                 items: [

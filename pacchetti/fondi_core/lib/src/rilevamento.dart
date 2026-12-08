@@ -1,0 +1,172 @@
+/// Riconosce nei movimenti i pagamenti che si ripetono (abbonamenti,
+/// bollette, canoni, stipendio) e li propone come scadenze.
+library;
+
+import 'regole.dart';
+import 'ricorrenze.dart';
+
+class MovimentoStorico {
+  const MovimentoStorico({
+    required this.id,
+    required this.data,
+    required this.importoCent,
+    required this.tipo,
+    required this.descrizione,
+    required this.accountId,
+    required this.spaceId,
+    this.categoryId,
+    this.recurrenceId,
+  });
+  final String id;
+  final DateTime data;
+  final int importoCent;
+  final String tipo;
+  final String descrizione;
+  final String accountId;
+  final String spaceId;
+  final String? categoryId;
+  final String? recurrenceId;
+}
+
+class RicorrenzaProposta {
+  RicorrenzaProposta({
+    required this.nome,
+    required this.testo,
+    required this.frequenza,
+    required this.importoCent,
+    required this.importoVariabile,
+    required this.inizio,
+    required this.ultima,
+    required this.prossima,
+    required this.movimenti,
+    required this.accountId,
+    required this.spaceId,
+    this.categoryId,
+  });
+
+  /// Descrizione del movimento piu' recente (es. "Netflix").
+  final String nome;
+
+  /// Testo normalizzato con cui riconoscere i prossimi pagamenti.
+  final String testo;
+  final Frequenza frequenza;
+
+  /// Importo dell'ultimo pagamento, con segno.
+  final int importoCent;
+
+  /// Gli importi cambiano da un pagamento all'altro (es. bollette).
+  final bool importoVariabile;
+  final DateTime inizio;
+  final DateTime ultima;
+  final DateTime? prossima;
+  final List<String> movimenti;
+  final String accountId;
+  final String spaceId;
+  final String? categoryId;
+
+  bool get entrata => importoCent > 0;
+}
+
+/// Fasce di intervallo (in giorni) riconosciute, dalla piu' breve.
+const _fasce = <(Frequenza, int, int)>[
+  (Frequenza.settimanale, 6, 8),
+  (Frequenza.mensile, 26, 35),
+  (Frequenza.bimestrale, 55, 66),
+  (Frequenza.trimestrale, 84, 98),
+  (Frequenza.semestrale, 170, 195),
+  (Frequenza.annuale, 350, 380),
+];
+
+/// Propone le ricorrenze trovate nei movimenti.
+/// [testiGiaCoperti]: testi normalizzati di scadenze gia' esistenti, da non riproporre.
+List<RicorrenzaProposta> rilevaRicorrenze(
+  Iterable<MovimentoStorico> movimenti, {
+  required DateTime oggi,
+  Set<String> testiGiaCoperti = const {},
+}) {
+  final gruppi = <String, List<MovimentoStorico>>{};
+  for (final m in movimenti) {
+    if (m.recurrenceId != null || (m.tipo != 'uscita' && m.tipo != 'entrata') || m.importoCent == 0) continue;
+    final testo = normalizzaTesto(m.descrizione);
+    if (testo.isEmpty || testiGiaCoperti.contains(testo)) continue;
+    final chiave = '${m.spaceId}|${m.accountId}|$testo|${m.importoCent > 0}';
+    (gruppi[chiave] ??= []).add(m);
+  }
+
+  final proposte = <RicorrenzaProposta>[];
+  for (final elenco in gruppi.values) {
+    elenco.sort((a, b) => a.data.compareTo(b.data));
+    // un pagamento al giorno: i doppioni dello stesso giorno non sono una ricorrenza
+    final perGiorno = <DateTime, MovimentoStorico>{};
+    for (final m in elenco) {
+      perGiorno.putIfAbsent(DateTime(m.data.year, m.data.month, m.data.day), () => m);
+    }
+    final serie = perGiorno.values.toList();
+    if (serie.length < 2) continue;
+
+    final intervalli = [
+      for (var i = 1; i < serie.length; i++) serie[i].data.difference(serie[i - 1].data).inDays,
+    ];
+    final ordinati = [...intervalli]..sort();
+    final mediano = ordinati[ordinati.length ~/ 2];
+    final fascia = _fasce.where((f) => mediano >= f.$2 && mediano <= f.$3).firstOrNull;
+    if (fascia == null) continue;
+    final (frequenza, min, max) = fascia;
+    // un pagamento in ritardo allunga un intervallo e accorcia il successivo
+    final margine = (frequenza.giorniPeriodo ~/ 3).clamp(2, 10);
+    final nellaFascia = intervalli.where((g) => g >= min - margine && g <= max + margine).length;
+    if (nellaFascia < (intervalli.length * 0.75).ceil()) continue;
+
+    final importi = [for (final m in serie) m.importoCent.abs()]..sort();
+    final medianoImporto = importi[importi.length ~/ 2];
+    final tuttiUguali = importi.first == importi.last;
+    final scarto = frequenza == Frequenza.settimanale ? 0.10 : 0.35;
+    if (importi.any((i) => (i - medianoImporto).abs() > medianoImporto * scarto)) continue;
+
+    final breve = frequenza == Frequenza.settimanale || frequenza == Frequenza.mensile;
+    final minimo = frequenza == Frequenza.settimanale ? 4 : (breve && !tuttiUguali ? 3 : 2);
+    if (serie.length < minimo) continue;
+
+    final ultimo = serie.last;
+    // ricorrenza interrotta: nessun pagamento da piu' di un periodo e mezzo
+    if (oggi.difference(ultimo.data).inDays > frequenza.giorniPeriodo * 1.5) continue;
+
+    final regolare = Frequenza(frequenza.unita,
+        intervallo: frequenza.intervallo,
+        giorno: frequenza.unita == UnitaFrequenza.settimana ? null : ultimo.data.day);
+    final categoria = serie.reversed.map((m) => m.categoryId).whereType<String>().firstOrNull;
+    proposte.add(RicorrenzaProposta(
+      nome: ultimo.descrizione,
+      testo: normalizzaTesto(ultimo.descrizione),
+      frequenza: regolare,
+      importoCent: ultimo.importoCent,
+      importoVariabile: !tuttiUguali,
+      inizio: DateTime(ultimo.data.year, ultimo.data.month, ultimo.data.day),
+      ultima: ultimo.data,
+      prossima: prossimaData(regolare, ultimo.data, oggi),
+      movimenti: [for (final m in serie) m.id],
+      accountId: ultimo.accountId,
+      spaceId: ultimo.spaceId,
+      categoryId: categoria,
+    ));
+  }
+  proposte.sort((a, b) => b.importoCent.abs().compareTo(a.importoCent.abs()));
+  return proposte;
+}
+
+/// Il movimento e' un pagamento di questa scadenza? Stesso spazio, verso
+/// coerente e descrizione che contiene il testo di riconoscimento.
+bool eUnPagamento({
+  required String testoScadenza,
+  required int importoScadenzaCent,
+  required String descrizione,
+  String? note,
+  required int importoCent,
+  required String tipo,
+}) {
+  if (tipo == 'giroconto') return false;
+  if ((importoScadenzaCent < 0) != (importoCent < 0)) return false;
+  final t = normalizzaTesto(testoScadenza);
+  if (t.isEmpty) return false;
+  return normalizzaTesto('$descrizione ${note ?? ''}').contains(t);
+}

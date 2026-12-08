@@ -277,6 +277,7 @@ class _SalvataggioState extends State<_Salvataggio> {
         if (esito.giaPresenti > 0) '${esito.giaPresenti} erano già presenti',
         if (esito.senzaConto > 0) '${esito.senzaConto} non salvati perché senza conto',
         if (esito.categorizzati > 0) '${esito.categorizzati} già categorizzati con le tue regole',
+        if (esito.collegatiScadenze > 0) '${esito.collegatiScadenze} pagamenti di scadenze riconosciuti',
         if (esito.saldiImpostati > 0) 'saldo di partenza preso dall\'estratto',
       ].join(' · ');
     } catch (e) {
@@ -317,6 +318,7 @@ class _SalvataggioState extends State<_Salvataggio> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: DropdownButtonFormField<String?>(
+                        isExpanded: true,
                         key: ValueKey('conto-${p.name}'),
                         initialValue: _scelte[p],
                         decoration: InputDecoration(labelText: _nomiProdotto[p]),

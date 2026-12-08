@@ -6,4 +6,6 @@ export 'src/denaro.dart';
 export 'src/piano_import.dart';
 export 'src/regole.dart';
 export 'src/revolut.dart';
+export 'src/ricorrenze.dart';
+export 'src/rilevamento.dart';
 export 'src/riepilogo.dart';

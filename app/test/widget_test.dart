@@ -32,7 +32,7 @@ void main() {
 
   /// Lascia lavorare il database (che gira fuori dal tempo finto dei test) e ridisegna.
   Future<void> attendi(WidgetTester tester) async {
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 10; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -152,10 +152,8 @@ void main() {
       await attendi(tester);
 
       expect(find.text('Anche per i movimenti simili?'), findsOneWidget);
-      expect(
-        find.textContaining('Altri 1 movimenti'),
-        findsNothing,
-      ); // "Google" esatto: il rimborso e' "Google Play Apps"
+      // il testo proposto e' la descrizione: copre anche il rimborso "Google Play Apps"
+      expect(find.textContaining('Altri 1 movimenti'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'Contiene'), 'google');
       await attendi(tester);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
@@ -174,6 +172,51 @@ void main() {
       await chiudi(tester);
     },
   );
+
+  testWidgets('scadenze: aggiunge un abbonamento trovato nei movimenti',
+      timeout: const Timeout(Duration(seconds: 90)), (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final oggi = DateTime.now();
+    await tester.runAsync(() async {
+      final spazio = await archivio.creaSpazioCondiviso('Coppia');
+      final conto = await archivio.creaConto(spaceId: spazio, nome: 'Revolut cointestato', tipo: 'corrente');
+      for (var i = 1; i <= 4; i++) {
+        final d = DateTime(oggi.year, oggi.month - i, 3);
+        await db.execute(
+          'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, importo_eur_cent, '
+          "descrizione) VALUES (?, ?, ?, 'uscita', 'registrato', ?, -1299, -1299, 'Netflix')",
+          ['n$i', spazio, conto, '${d.year}-${d.month.toString().padLeft(2, '0')}-03'],
+        );
+      }
+    });
+
+    await tester.pumpWidget(app());
+    await attendi(tester);
+    await tester.tap(find.text('Scadenze').first);
+    await attendi(tester);
+    expect(find.textContaining('Trovati 1 pagamenti ricorrenti'), findsOneWidget);
+
+    await tester.tap(find.text('Aggiungi'));
+    await attendi(tester);
+    expect(find.text('Nuova scadenza'), findsWidgets);
+    expect(find.widgetWithText(TextField, 'Netflix'), findsOneWidget);
+    await tester.tap(find.text('Salva'));
+    await attendi(tester);
+    await attendi(tester);
+
+    expect(find.textContaining('Scadenza salvata, con 4 pagamenti'), findsOneWidget);
+    expect(find.textContaining('Trovati'), findsNothing);
+    expect(find.text('Tutte le scadenze'), findsOneWidget);
+    expect(find.text('-12,99 €'), findsWidgets);
+    final righe = await tester.runAsync(() => db.getAll('SELECT rrule, fornitore FROM recurrences'));
+    expect(righe!.single['rrule'], 'FREQ=MONTHLY;BYMONTHDAY=3');
+    expect(righe.single['fornitore'], 'netflix');
+    await chiudi(tester);
+  });
 
   testWidgets('anteprima import Revolut con cointestato riconosciuto', (tester) async {
     final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();

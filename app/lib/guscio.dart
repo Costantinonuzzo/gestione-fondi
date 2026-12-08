@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'schermate/cruscotto.dart';
 import 'schermate/importa_revolut.dart';
-import 'schermate/in_arrivo.dart';
 import 'schermate/movimenti.dart';
 import 'schermate/profilo.dart';
+import 'schermate/scadenze.dart';
 
 /// Struttura principale: barra laterale su PC e tablet, barra in basso su telefono.
 class Guscio extends StatefulWidget {
@@ -25,15 +25,7 @@ class _Sezione {
 const _sezioni = <_Sezione>[
   _Sezione('Cruscotto', Icons.dashboard_outlined, Icons.dashboard, Cruscotto()),
   _Sezione('Movimenti', Icons.receipt_long_outlined, Icons.receipt_long, Movimenti()),
-  _Sezione(
-    'Scadenze',
-    Icons.event_outlined,
-    Icons.event,
-    InArrivo(
-      titolo: 'Scadenze',
-      descrizione: 'Abbonamenti, bollette, affitto, bollo e canoni con promemoria.',
-    ),
-  ),
+  _Sezione('Scadenze', Icons.event_outlined, Icons.event, Scadenze()),
   _Sezione('Importa', Icons.upload_file_outlined, Icons.upload_file, ImportaRevolut()),
   _Sezione('Profilo', Icons.account_circle_outlined, Icons.account_circle, Profilo()),
 ];

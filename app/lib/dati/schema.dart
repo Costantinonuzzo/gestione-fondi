@@ -110,6 +110,7 @@ const schema = Schema([
       Index('movimenti_conto_data', [IndexedColumn('account_id'), IndexedColumn('data')]),
       Index('movimenti_spazio_data', [IndexedColumn('space_id'), IndexedColumn('data')]),
       Index('movimenti_hash', [IndexedColumn('import_hash')]),
+      Index('movimenti_ricorrenza', [IndexedColumn('recurrence_id')]),
     ],
   ),
   Table(
@@ -142,6 +143,36 @@ const schema = Schema([
     Column.text('created_at'),
     Column.text('deleted_at'),
   ]),
+  Table(
+    'recurrences',
+    [
+      Column.text('space_id'),
+      Column.text('tipo'),
+      Column.text('nome'),
+      Column.text('account_id'),
+      Column.text('category_id'),
+      Column.text('payee_id'),
+      Column.integer('importo_cent'),
+      Column.integer('importo_stimato'),
+      Column.text('rrule'),
+      Column.text('data_inizio'),
+      Column.text('data_fine'),
+      Column.text('prossima_data'),
+      Column.text('giorni_preavviso'), // JSON
+      Column.text('fornitore'), // testo con cui riconoscere i pagamenti
+      Column.text('numero_contratto'),
+      Column.real('soglia_variazione'),
+      Column.integer('attiva'),
+      Column.text('note'),
+      Column.text('created_by'),
+      Column.text('created_at'),
+      Column.text('updated_at'),
+      Column.text('deleted_at'),
+    ],
+    indexes: [
+      Index('ricorrenze_spazio', [IndexedColumn('space_id')]),
+    ],
+  ),
   Table('import_batches', [
     Column.text('space_id'),
     Column.text('account_id'),

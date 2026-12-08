@@ -2,6 +2,8 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:powersync/powersync.dart';
 import 'package:uuid/uuid.dart';
 
+import 'scadenze.dart';
+
 const _uuid = Uuid();
 
 class Spazio {
@@ -146,7 +148,11 @@ class EsitoSalvataggio {
     required this.senzaConto,
     required this.saldiImpostati,
     this.categorizzati = 0,
+    this.collegatiScadenze = 0,
   });
+
+  /// Movimenti riconosciuti come pagamenti di una scadenza.
+  final int collegatiScadenze;
   final int importati;
 
   /// Movimenti a cui una regola ha gia' dato la categoria.
@@ -172,6 +178,9 @@ class Archivio {
 
   final PowerSyncDatabase db;
   final String? Function() utenteId;
+
+  /// Abbonamenti, bollette e altre scadenze.
+  late final scadenze = ArchivioScadenze(db, utenteId: utenteId);
 
   String get _utente {
     final id = utenteId();
@@ -422,6 +431,7 @@ class Archivio {
       },
       regole: await regole(),
     );
+    final collegati = await scadenze.collegaImport(piano);
 
     final saldi = <String, SaldoPartenza>{};
     for (final e in destinazioni.entries) {
@@ -446,6 +456,7 @@ class Archivio {
       senzaConto: piano.senzaConto,
       saldiImpostati: saldi.length,
       categorizzati: piano.categorizzatiDaRegole,
+      collegatiScadenze: collegati,
     );
   }
 

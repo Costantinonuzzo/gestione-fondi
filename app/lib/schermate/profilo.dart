@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' show SyncStatus;
@@ -17,14 +19,23 @@ class Profilo extends StatefulWidget {
 }
 
 class _ProfiloState extends State<Profilo> {
-  Stream<List<Spazio>>? _spazi;
+  StreamSubscription<List<Spazio>>? _ascoltoSpazi;
+  List<Spazio> _spazi = const [];
   final _codice = TextEditingController();
   String? _erroreCodice;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _spazi ??= Servizi.of(context).archivio.spazi();
+    // ascoltato qui: l'elenco sta in una ListView che puo' ricreare le righe
+    _ascoltoSpazi ??= Servizi.of(context).archivio.spazi().listen((s) => setState(() => _spazi = s));
+  }
+
+  @override
+  void dispose() {
+    _ascoltoSpazi?.cancel();
+    _codice.dispose();
+    super.dispose();
   }
 
   Future<void> _invita(Spazio spazio) async {
@@ -166,28 +177,21 @@ class _ProfiloState extends State<Profilo> {
           ),
           const SizedBox(height: 16),
           Text('Spazi', style: testo.titleMedium),
-          StreamBuilder<List<Spazio>>(
-            stream: _spazi,
-            builder: (context, s) => Column(
-              children: [
-                for (final spazio in s.data ?? const <Spazio>[])
-                  Card(
-                    child: ListTile(
-                      leading: Icon(spazio.condiviso ? Icons.group_outlined : Icons.person_outline),
-                      title: Text(spazio.condiviso ? spazio.nome : 'Personale'),
-                      subtitle: Text(spazio.condiviso ? 'Condiviso' : 'Visibile solo a te'),
-                      trailing: spazio.condiviso && spazio.ownerId == sinc.utenteId
-                          ? OutlinedButton.icon(
-                              onPressed: () => _invita(spazio),
-                              icon: const Icon(Icons.person_add_alt),
-                              label: const Text('Invita'),
-                            )
-                          : null,
-                    ),
-                  ),
-              ],
+          for (final spazio in _spazi)
+            Card(
+              child: ListTile(
+                leading: Icon(spazio.condiviso ? Icons.group_outlined : Icons.person_outline),
+                title: Text(spazio.condiviso ? spazio.nome : 'Personale'),
+                subtitle: Text(spazio.condiviso ? 'Condiviso' : 'Visibile solo a te'),
+                trailing: spazio.condiviso && spazio.ownerId == sinc.utenteId
+                    ? OutlinedButton.icon(
+                        onPressed: () => _invita(spazio),
+                        icon: const Icon(Icons.person_add_alt),
+                        label: const Text('Invita'),
+                      )
+                    : null,
+              ),
             ),
-          ),
           const SizedBox(height: 16),
           Text('Hai ricevuto un codice di invito?', style: testo.titleSmall),
           const SizedBox(height: 8),

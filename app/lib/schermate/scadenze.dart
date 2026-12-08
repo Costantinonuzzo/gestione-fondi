@@ -1,0 +1,643 @@
+import 'dart:async';
+
+import 'package:fondi_core/fondi_core.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../comune/categorie.dart';
+import '../comune/formati.dart';
+import '../dati/archivio.dart';
+import '../dati/scadenze.dart';
+import '../dati/servizi.dart';
+import 'cruscotto.dart' show Riquadro;
+
+/// Abbonamenti, bollette, affitto, bollo: cosa sta per arrivare e quanto
+/// pesano ogni mese.
+class Scadenze extends StatefulWidget {
+  const Scadenze({super.key});
+
+  @override
+  State<Scadenze> createState() => _ScadenzeState();
+}
+
+class _ScadenzeState extends State<Scadenze> {
+  Stream<List<Scadenza>>? _scadenze;
+  Future<List<RicorrenzaProposta>>? _proposte;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final archivio = Servizi.of(context).archivio;
+    _scadenze ??= archivio.scadenze.scadenze();
+    _proposte ??= archivio.scadenze.proposte();
+  }
+
+  void _aggiornaProposte() {
+    final proposte = Servizi.of(context).archivio.scadenze.proposte();
+    setState(() {
+      _proposte = proposte;
+    });
+  }
+
+  Future<void> _apri({Scadenza? esistente, RicorrenzaProposta? proposta}) async {
+    final salvata = await apriEditorScadenza(context, esistente: esistente, proposta: proposta);
+    if (salvata && mounted) _aggiornaProposte();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Scadenze'),
+        actions: [
+          IconButton(
+            tooltip: 'Cerca abbonamenti nei movimenti',
+            onPressed: _aggiornaProposte,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _apri(),
+        icon: const Icon(Icons.add),
+        label: const Text('Nuova scadenza'),
+      ),
+      body: StreamBuilder<List<Scadenza>>(
+        stream: _scadenze,
+        builder: (context, s) {
+          if (!s.hasData) return const Center(child: CircularProgressIndicator());
+          final elenco = s.data!;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            children: [
+              _Riepilogo(elenco),
+              FutureBuilder<List<RicorrenzaProposta>>(
+                future: _proposte,
+                builder: (context, p) => p.data == null || p.data!.isEmpty
+                    ? const SizedBox.shrink()
+                    : _Proposte(p.data!, onAggiungi: (x) => _apri(proposta: x)),
+              ),
+              if (elenco.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Nessuna scadenza ancora.\nAggiungi affitto, bollette, bollo e abbonamenti: '
+                    'l\'app ti mostra quando arrivano e quanto pesano ogni mese.',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else ...[
+                _InArrivo(elenco, onTap: (x) => _apri(esistente: x)),
+                _Tutte(elenco, onTap: (x) => _apri(esistente: x)),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Riepilogo extends StatelessWidget {
+  const _Riepilogo(this.elenco);
+  final List<Scadenza> elenco;
+
+  @override
+  Widget build(BuildContext context) {
+    final schema = Theme.of(context).colorScheme;
+    final oggi = DateTime.now();
+    final tra30 = DateTime(oggi.year, oggi.month, oggi.day + 30);
+    final uscite = elenco.where((x) => !x.entrata);
+    final fisseMese = uscite.fold<int>(0, (t, x) => t + x.mensileCent);
+    final entrateMese = elenco.where((x) => x.entrata).fold<int>(0, (t, x) => t + x.mensileCent);
+    final prossime = uscite
+        .where((x) => x.stato.prossima != null && !x.stato.prossima!.isAfter(tra30))
+        .fold<int>(0, (t, x) => t + x.importoCent);
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: [
+        Riquadro('Spese fisse al mese', fisseMese, schema.error),
+        Riquadro('Da pagare nei prossimi 30 giorni', prossime, schema.tertiary),
+        if (entrateMese != 0) Riquadro('Entrate fisse al mese', entrateMese, schema.primary),
+      ],
+    );
+  }
+}
+
+class _Proposte extends StatelessWidget {
+  const _Proposte(this.proposte, {required this.onAggiungi});
+  final List<RicorrenzaProposta> proposte;
+  final ValueChanged<RicorrenzaProposta> onAggiungi;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: Text('Trovati ${proposte.length} pagamenti ricorrenti nei movimenti'),
+              subtitle: const Text(
+                'Aggiungili come scadenze per vederli arrivare e tenerli sotto controllo.',
+              ),
+            ),
+            for (final p in proposte)
+              ListTile(
+                dense: true,
+                title: Text(p.nome),
+                subtitle: Text(
+                  [
+                    descriviFrequenza(p.frequenza, p.inizio),
+                    if (p.prossima != null) 'prossimo ${data(p.prossima!)}',
+                    if (p.importoVariabile) 'importo variabile',
+                  ].join(' · '),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(euro(p.importoCent)),
+                    const SizedBox(width: 8),
+                    TextButton(onPressed: () => onAggiungi(p), child: const Text('Aggiungi')),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _quando(DateTime d) {
+  final oggi = DateTime.now();
+  final giorni = DateTime(
+    d.year,
+    d.month,
+    d.day,
+  ).difference(DateTime(oggi.year, oggi.month, oggi.day)).inDays;
+  return switch (giorni) {
+    0 => 'oggi',
+    1 => 'domani',
+    -1 => 'ieri',
+    > 1 => 'tra $giorni giorni',
+    _ => '${-giorni} giorni fa',
+  };
+}
+
+class _InArrivo extends StatelessWidget {
+  const _InArrivo(this.elenco, {required this.onTap});
+  final List<Scadenza> elenco;
+  final ValueChanged<Scadenza> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final oggi = DateTime.now();
+    final tra30 = DateTime(oggi.year, oggi.month, oggi.day + 30);
+    final vicine = [
+      for (final x in elenco)
+        if (x.stato.prossima != null && !x.stato.prossima!.isAfter(tra30)) x,
+    ];
+    if (vicine.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        Text('Nei prossimi 30 giorni', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        for (final x in vicine) _RigaScadenza(x, onTap: () => onTap(x), mostraQuando: true),
+      ],
+    );
+  }
+}
+
+class _Tutte extends StatelessWidget {
+  const _Tutte(this.elenco, {required this.onTap});
+  final List<Scadenza> elenco;
+  final ValueChanged<Scadenza> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        Text('Tutte le scadenze', style: testo.titleMedium),
+        for (final tipo in tipiScadenza.keys)
+          if (elenco.where((x) => x.tipo == tipo).toList() case final gruppo when gruppo.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(
+                '${tipiScadenza[tipo]} · ${euro(gruppo.fold<int>(0, (t, x) => t + x.mensileCent))} al mese',
+                style: testo.labelLarge,
+              ),
+            ),
+            for (final x in gruppo) _RigaScadenza(x, onTap: () => onTap(x)),
+          ],
+      ],
+    );
+  }
+}
+
+class _RigaScadenza extends StatelessWidget {
+  const _RigaScadenza(this.x, {required this.onTap, this.mostraQuando = false});
+  final Scadenza x;
+  final VoidCallback onTap;
+  final bool mostraQuando;
+
+  static final _giornoMese = DateFormat('d MMM', 'it_IT');
+
+  @override
+  Widget build(BuildContext context) {
+    final schema = Theme.of(context).colorScheme;
+    final prossima = x.stato.prossima;
+    final daVerificare = x.stato.stato == StatoPagamento.daVerificare;
+    final dettagli = [
+      if (daVerificare)
+        'pagamento del ${data(x.stato.scadenzaAperta!)} non ancora tra i movimenti'
+      else if (prossima != null && mostraQuando)
+        _quando(prossima)
+      else
+        x.descrizioneFrequenza,
+      if (x.conto != null) x.conto!,
+      if (x.importoStimato) 'importo stimato',
+    ].join(' · ');
+    return Card(
+      child: ListTile(
+        onTap: onTap,
+        leading: SizedBox(
+          width: 52,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (daVerificare)
+                Icon(Icons.warning_amber_rounded, color: schema.error)
+              else
+                Text(
+                  prossima == null ? '—' : _giornoMese.format(prossima),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+            ],
+          ),
+        ),
+        title: Text(x.nome),
+        subtitle: Text(dettagli),
+        trailing: Text(
+          '${x.importoStimato ? '~' : ''}${euro(x.importoCent)}',
+          style: TextStyle(
+            color: x.entrata ? schema.primary : schema.error,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Crea o modifica una scadenza. Restituisce true se e' stata salvata o eliminata.
+Future<bool> apriEditorScadenza(
+  BuildContext context, {
+  Scadenza? esistente,
+  RicorrenzaProposta? proposta,
+}) async {
+  final stretto = MediaQuery.sizeOf(context).width < 600;
+  final editor = _Editor(esistente: esistente, proposta: proposta);
+  final esito = await showDialog<bool>(
+    context: context,
+    builder: (_) => stretto
+        ? Dialog.fullscreen(child: editor)
+        : Dialog(child: SizedBox(width: 560, height: 760, child: editor)),
+  );
+  return esito ?? false;
+}
+
+class _Editor extends StatefulWidget {
+  const _Editor({this.esistente, this.proposta});
+  final Scadenza? esistente;
+  final RicorrenzaProposta? proposta;
+
+  @override
+  State<_Editor> createState() => _EditorState();
+}
+
+class _EditorState extends State<_Editor> {
+  late final Scadenza? e = widget.esistente;
+  late final RicorrenzaProposta? p = widget.proposta;
+  late final _nome = TextEditingController(text: e?.nome ?? p?.nome ?? '');
+  late final _importo = TextEditingController(
+    text: (e?.importoCent ?? p?.importoCent) == null
+        ? ''
+        : formattaEuro((e?.importoCent ?? p!.importoCent).abs(), simbolo: '').trim(),
+  );
+  late final _testo = TextEditingController(text: e?.testo ?? p?.testo ?? '');
+  late final _note = TextEditingController(text: e?.note ?? '');
+  late String _tipo = e?.tipo ?? (p?.entrata ?? false ? 'stipendio' : 'abbonamento');
+  late bool _entrata = e?.entrata ?? p?.entrata ?? false;
+  late bool _stimato = e?.importoStimato ?? p?.importoVariabile ?? false;
+  late Frequenza _frequenza = _base(e?.frequenza ?? p?.frequenza ?? Frequenza.mensile);
+  late DateTime _data = e?.stato.prossima ?? p?.prossima ?? DateTime.now();
+  late String? _conto = e?.accountId ?? p?.accountId;
+  late String? _categoria = e?.categoryId ?? p?.categoryId;
+  Stream<List<Conto>>? _conti;
+  StreamSubscription<AlberoCategorie>? _ascoltoAlbero;
+  AlberoCategorie? _albero;
+  String? _errore;
+  bool _salvando = false;
+
+  /// Frequenza senza giorno/mese fissi: li prende dalla data scelta.
+  static Frequenza _base(Frequenza f) => Frequenza(f.unita, intervallo: f.intervallo);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final archivio = Servizi.of(context).archivio;
+    _conti ??= archivio.conti();
+    // ascoltato qui e non con uno StreamBuilder: la riga della categoria sta in
+    // una ListView e puo' essere ricreata, ascoltando due volte lo stesso flusso
+    _ascoltoAlbero ??= archivio.categorie().listen((a) => setState(() => _albero = a));
+  }
+
+  @override
+  void dispose() {
+    _ascoltoAlbero?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _salva(List<Conto> conti) async {
+    final archivio = Servizi.of(context).archivio;
+    final int cent;
+    try {
+      cent = centesimiDaTesto(_importo.text).abs();
+    } on FormatException {
+      return setState(() => _errore = 'Importo non valido');
+    }
+    if (_nome.text.trim().isEmpty) return setState(() => _errore = 'Scrivi un nome');
+    final conto = conti.where((c) => c.id == _conto).firstOrNull;
+    if (conto == null) {
+      return setState(() => _errore = 'Scegli il conto da cui parte (o arriva) il pagamento');
+    }
+    setState(() {
+      _salvando = true;
+      _errore = null;
+    });
+    final frequenza = Frequenza(
+      _frequenza.unita,
+      intervallo: _frequenza.intervallo,
+      giorno: _frequenza.unita == UnitaFrequenza.settimana ? null : _data.day,
+      mese: _frequenza.unita == UnitaFrequenza.anno ? _data.month : null,
+    );
+    final (_, collegati) = await archivio.scadenze.salva(
+      id: e?.id,
+      spaceId: conto.spaceId,
+      tipo: _tipo,
+      nome: _nome.text,
+      importoCent: _entrata ? cent : -cent,
+      importoStimato: _stimato,
+      frequenza: frequenza,
+      inizio: DateTime(_data.year, _data.month, _data.day),
+      accountId: conto.id,
+      categoryId: _categoria,
+      testo: _testo.text,
+      note: _note.text,
+      movimentiDaCollegare: p?.movimenti ?? const [],
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          collegati == 0
+              ? 'Scadenza salvata'
+              : 'Scadenza salvata, con $collegati pagamenti già presenti tra i movimenti',
+        ),
+      ),
+    );
+    Navigator.pop(context, true);
+  }
+
+  Future<void> _elimina() async {
+    final archivio = Servizi.of(context).archivio;
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Eliminare "${e!.nome}"?'),
+        content: const Text(
+          'I movimenti già registrati restano, ma non saranno più collegati a questa scadenza.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Elimina')),
+        ],
+      ),
+    );
+    if (conferma != true) return;
+    await archivio.scadenze.elimina(e!.id);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _scegliData() async {
+    final scelta = await showDatePicker(
+      context: context,
+      initialDate: _data,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'Data della prossima scadenza',
+    );
+    if (scelta != null) setState(() => _data = scelta);
+  }
+
+  Future<void> _scegliCategoria() async {
+    final c = await scegliCategoria(context, tipo: _entrata ? 'entrata' : 'spesa', attuale: _categoria);
+    if (c != null) setState(() => _categoria = c.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frequenzaScelta = frequenzeComuni.entries
+        .where((x) => x.value.unita == _frequenza.unita && x.value.intervallo == _frequenza.intervallo)
+        .firstOrNull
+        ?.key;
+    return StreamBuilder<List<Conto>>(
+      stream: _conti,
+      builder: (context, s) {
+        final conti = s.data ?? const <Conto>[];
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(e == null ? 'Nuova scadenza' : 'Modifica scadenza'),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            actions: [
+              if (e != null)
+                IconButton(tooltip: 'Elimina', onPressed: _elimina, icon: const Icon(Icons.delete_outline)),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: FilledButton(
+                  onPressed: _salvando ? null : () => _salva(conti),
+                  child: const Text('Salva'),
+                ),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_errore != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(_errore!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
+              TextField(
+                controller: _nome,
+                decoration: const InputDecoration(
+                  labelText: 'Nome',
+                  hintText: 'es. Affitto, Enel luce, Netflix, Bollo auto',
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _tipo,
+                decoration: const InputDecoration(labelText: 'Tipo'),
+                items: [
+                  for (final t in tipiScadenza.entries) DropdownMenuItem(value: t.key, child: Text(t.value)),
+                ],
+                onChanged: (v) => setState(() {
+                  _tipo = v ?? _tipo;
+                  _entrata = _tipo == 'stipendio';
+                  if (_tipo == 'bolletta') _stimato = true;
+                }),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Uscita')),
+                  ButtonSegment(value: true, label: Text('Entrata')),
+                ],
+                selected: {_entrata},
+                onSelectionChanged: (v) => setState(() => _entrata = v.first),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _importo,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Importo (€)'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: CheckboxListTile(
+                      value: _stimato,
+                      onChanged: (v) => setState(() => _stimato = v ?? false),
+                      title: const Text('Importo variabile'),
+                      subtitle: const Text('es. bollette'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: frequenzaScelta,
+                      decoration: const InputDecoration(labelText: 'Ogni quanto'),
+                      items: [
+                        for (final f in frequenzeComuni.keys) DropdownMenuItem(value: f, child: Text(f)),
+                      ],
+                      onChanged: (v) => setState(() => _frequenza = frequenzeComuni[v] ?? _frequenza),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: InkWell(
+                      onTap: _scegliData,
+                      child: InputDecorator(
+                        decoration: const InputDecoration(labelText: 'Prossima scadenza'),
+                        child: Text(data(_data)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  descriviFrequenza(
+                    Frequenza(_frequenza.unita, intervallo: _frequenza.intervallo, giorno: _data.day),
+                    _data,
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: conti.any((c) => c.id == _conto) ? _conto : null,
+                decoration: const InputDecoration(labelText: 'Conto'),
+                items: [
+                  for (final c in conti)
+                    DropdownMenuItem(
+                      value: c.id,
+                      child: Text('${c.nome} · ${c.spazioCondiviso ? 'condiviso' : 'personale'}'),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _conto = v),
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: _scegliCategoria,
+                child: InputDecorator(
+                  decoration: const InputDecoration(labelText: 'Categoria'),
+                  child: Text(
+                    _categoria == null || _albero == null || _albero!.nomeCompleto(_categoria!).isEmpty
+                        ? 'Scegli…'
+                        : _albero!.nomeCompleto(_categoria!),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _testo,
+                decoration: const InputDecoration(
+                  labelText: 'Come compare nei movimenti',
+                  hintText: 'es. enel, netflix, nome del proprietario',
+                  helperText: 'Serve a riconoscere da solo i pagamenti quando importi l\'estratto conto.',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Note',
+                  hintText: 'es. numero contratto, scadenza disdetta',
+                ),
+              ),
+              if (e != null && e!.numeroPagamenti > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    '${e!.numeroPagamenti} pagamenti collegati'
+                    '${e!.stato.ultimoPagamento != null ? ', l\'ultimo il ${data(e!.stato.ultimoPagamento!)}' : ''}.',
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

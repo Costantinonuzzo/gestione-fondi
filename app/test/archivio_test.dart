@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:powersync/powersync.dart';
@@ -274,5 +275,90 @@ void main() {
       nomeFile: 'estratto.csv',
     );
     expect(nuovo.categorizzati, 3); // Google, rimborso Google Play, stipendio
+  });
+
+  test('scadenze: proposte dai movimenti, pagamenti collegati, import, eliminazione', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    final scadenze = ArchivioScadenze(db, utenteId: () => utente, oggi: () => DateTime(2026, 12, 8));
+    var n = 0;
+    Future<void> movimento(String data, int cent, String descrizione, {String tipo = 'uscita', String? note}) =>
+        db.execute(
+          'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, importo_eur_cent, '
+          "descrizione, note) VALUES (?, ?, ?, ?, 'registrato', ?, ?, ?, ?, ?)",
+          ['t${n++}', personale, conto, tipo, data, cent, cent, descrizione, note],
+        );
+    for (final m in ['08', '09', '10', '11']) {
+      await movimento('2026-$m-12', -799, 'Google');
+      await movimento('2026-$m-01', -65000, 'Mario Bianchi', note: 'Affitto $m');
+    }
+    await movimento('2026-07-20', -8540, 'Enel Energia');
+    await movimento('2026-09-19', -10210, 'Enel Energia');
+    await movimento('2026-11-20', -9330, 'Enel Energia');
+
+    final proposte = await scadenze.proposte();
+    expect(proposte.map((p) => p.nome).toSet(), {'Google', 'Mario Bianchi', 'Enel Energia'});
+    final google = proposte.firstWhere((p) => p.nome == 'Google');
+
+    final (idGoogle, collegati) = await scadenze.salva(
+      spaceId: personale,
+      tipo: 'abbonamento',
+      nome: 'Google One',
+      importoCent: google.importoCent,
+      importoStimato: false,
+      frequenza: google.frequenza,
+      inizio: google.prossima!,
+      accountId: conto,
+      testo: google.testo,
+      movimentiDaCollegare: google.movimenti,
+    );
+    expect(collegati, 4);
+
+    // affitto inserito a mano: il testo si trova nelle note dei bonifici
+    final (_, affitti) = await scadenze.salva(
+      spaceId: personale,
+      tipo: 'affitto',
+      nome: 'Affitto',
+      importoCent: -65000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 12, 1),
+      accountId: conto,
+      testo: 'affitto',
+    );
+    expect(affitti, 4);
+
+    var elenco = await scadenze.scadenze().first;
+    // per prossima data: l'affitto del 1 dicembre non risulta pagato e viene prima
+    expect(elenco.map((x) => x.nome), ['Affitto', 'Google One']);
+    final g = elenco[1];
+    expect(g.stato.stato, StatoPagamento.inRegola);
+    expect(g.stato.prossima, DateTime(2026, 12, 12));
+    expect(g.numeroPagamenti, 4);
+    expect(g.conto, 'Revolut personale');
+    expect(g.mensileCent, -799);
+    expect(elenco[0].stato.stato, StatoPagamento.daVerificare);
+    expect(elenco[0].stato.scadenzaAperta, DateTime(2026, 12, 1));
+
+    // non vengono piu' proposte
+    expect((await scadenze.proposte()).map((p) => p.nome), ['Enel Energia']);
+
+    // l'import riconosce i pagamenti di Google
+    final altro = await archivio.importaRevolut(
+        esito: esito, contoPerProdotto: {ProdottoRevolut.corrente: conto}, nomeFile: 'estratto.csv');
+    expect(altro.collegatiScadenze, 1); // la spesa Google, non il rimborso
+    final pagamenti = await db.getAll('SELECT COUNT(*) AS n FROM transactions WHERE recurrence_id = ?', [idGoogle]);
+    expect(pagamenti.single['n'], 5);
+
+    // verso il server la regola di ricorrenza parte come testo RRULE
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    expect(scrittore.valori['recurrences']!.first['rrule'], 'FREQ=MONTHLY;BYMONTHDAY=12');
+
+    await scadenze.elimina(idGoogle);
+    elenco = await scadenze.scadenze().first;
+    expect(elenco.map((x) => x.nome), ['Affitto']);
+    final scollegati = await db.getAll('SELECT COUNT(*) AS n FROM transactions WHERE recurrence_id = ?', [idGoogle]);
+    expect(scollegati.single['n'], 0);
   });
 }
