@@ -32,6 +32,12 @@ android {
         versionName = flutter.versionName
     }
 
+    // Il controllo lint "vital" della release si blocca su image_picker_android
+    // (errore interno di lint, NoSuchMethodError in JavaDocParser): non serve per l'APK.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
