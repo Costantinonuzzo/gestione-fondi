@@ -772,7 +772,8 @@
           "sotto": [
             "Marketplace online",
             "Libri",
-            "Casa e hobby",
+            "Casa",
+            "Hobby",
             "Altro"
           ]
         }
@@ -1068,6 +1069,7 @@
     "spesa.salute.spese_mediche.psicologo": "spesa.salute.spese_mediche.visite_specialistiche",
     "spesa.salute.farmacia.parafarmaci": "spesa.salute.farmacia.farmaci",
     "spesa.salute.farmacia.occhiali_e_lenti": "spesa.salute.farmacia.occhiali_e_lenti_a_contatto",
-    "spesa.salute.farmacia.lenti_a_contatto": "spesa.salute.farmacia.occhiali_e_lenti_a_contatto"
+    "spesa.salute.farmacia.lenti_a_contatto": "spesa.salute.farmacia.occhiali_e_lenti_a_contatto",
+    "spesa.shopping.acquisti.casa_e_hobby": "spesa.shopping.acquisti.casa"
   }
 }

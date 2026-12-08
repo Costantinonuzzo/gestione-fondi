@@ -24,7 +24,7 @@ do $$ begin
   assert (select count(*) from public.profiles) = 3, 'profili non creati';
   assert (select count(*) from public.spaces where tipo = 'personale') = 3, 'spazi personali non creati';
   assert (select count(*) from public.space_members where ruolo = 'owner') = 3, 'owner non assegnati';
-  assert (select count(*) from public.categories where space_id is null) = 329, 'tassonomia incompleta';
+  assert (select count(*) from public.categories where space_id is null) = 330, 'tassonomia incompleta';
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -155,7 +155,7 @@ set role authenticated;
 do $$ declare bloccato boolean := false; begin
   assert (select count(*) from public.transactions) = 0, 'Luca vede movimenti altrui';
   assert (select count(*) from public.accounts) = 0, 'Luca vede conti altrui';
-  assert (select count(*) from public.categories) = 329, 'Luca deve vedere solo le categorie di sistema';
+  assert (select count(*) from public.categories) = 330, 'Luca deve vedere solo le categorie di sistema';
   begin
     insert into public.transactions (space_id, account_id, tipo, data, importo_cent, importo_eur_cent)
     values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'uscita', '2026-11-11', -100, -100);

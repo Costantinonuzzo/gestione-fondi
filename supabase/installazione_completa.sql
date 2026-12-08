@@ -1358,8 +1358,9 @@ insert into public.categories (id, space_id, parent_id, chiave, livello, tipo, n
   ('2f328494-1299-5a83-8d83-fe78f4deaba5', null, '452b3975-5333-5fce-a002-7308174dd454', 'spesa.shopping.acquisti', 2, 'spesa', 'Acquisti', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 0),
   ('d39c01c7-21de-58c6-931f-8b4ae6236bf5', null, '2f328494-1299-5a83-8d83-fe78f4deaba5', 'spesa.shopping.acquisti.marketplace_online', 3, 'spesa', 'Marketplace online', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 0),
   ('84658868-bddc-5ae7-a7c1-aa85766623d9', null, '2f328494-1299-5a83-8d83-fe78f4deaba5', 'spesa.shopping.acquisti.libri', 3, 'spesa', 'Libri', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 1),
-  ('45a2a85a-76f6-54e4-9bfa-db0d7c70b42c', null, '2f328494-1299-5a83-8d83-fe78f4deaba5', 'spesa.shopping.acquisti.casa_e_hobby', 3, 'spesa', 'Casa e hobby', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 2),
-  ('cd40ecfe-3f4c-5886-a37f-5e90e0a5dc01', null, '2f328494-1299-5a83-8d83-fe78f4deaba5', 'spesa.shopping.acquisti.altro', 3, 'spesa', 'Altro', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 3),
+  ('a635875d-cfef-53e3-89cb-bf4a4b6d7168', null, '2f328494-1299-5a83-8d83-fe78f4deaba5', 'spesa.shopping.acquisti.casa', 3, 'spesa', 'Casa', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 2),
+  ('f92e85b4-6e2b-5f71-a357-ca8382f96b7a', null, '2f328494-1299-5a83-8d83-fe78f4deaba5', 'spesa.shopping.acquisti.hobby', 3, 'spesa', 'Hobby', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 3),
+  ('cd40ecfe-3f4c-5886-a37f-5e90e0a5dc01', null, '2f328494-1299-5a83-8d83-fe78f4deaba5', 'spesa.shopping.acquisti.altro', 3, 'spesa', 'Altro', 'variabile', 'discrezionale', true, null, null, '#BE4BDB', 4),
   ('73cb0171-f892-5318-952f-e25a11e27e22', null, null, 'spesa.risparmio', 1, 'spesa', 'Risparmio e investimenti', null, null, false, null, 'savings', '#2F9E44', 18),
   ('ea919624-f7da-52aa-909a-6d745b67d344', null, '73cb0171-f892-5318-952f-e25a11e27e22', 'spesa.risparmio.accantonamenti', 2, 'spesa', 'Accantonamenti', 'variabile', 'importante', false, null, null, '#2F9E44', 0),
   ('dd6511cf-28ea-56b6-93b9-cffccc1d8a76', null, 'ea919624-f7da-52aa-909a-6d745b67d344', 'spesa.risparmio.accantonamenti.versamento_obiettivo', 3, 'spesa', 'Versamento obiettivo', 'variabile', 'importante', false, null, null, '#2F9E44', 0),
@@ -1495,7 +1496,8 @@ begin
     ('01587c4d-c755-5cb7-b44f-1350a05bf2e3'::uuid, 'f07f14f0-dfd6-5073-9298-3e34dbd1ef70'::uuid),
     ('1ecc4566-11ae-5222-a501-fcb0794838ec'::uuid, '1119e6c5-a888-55e9-ad58-dd0c1641af58'::uuid),
     ('747dfb1f-6d3e-5ecf-9eac-87e5b185511c'::uuid, '4ec34749-4f0f-51b8-8ccd-1f72635b52ed'::uuid),
-    ('3de5c543-de40-566d-8cb6-20df73d2d613'::uuid, '4ec34749-4f0f-51b8-8ccd-1f72635b52ed'::uuid)
+    ('3de5c543-de40-566d-8cb6-20df73d2d613'::uuid, '4ec34749-4f0f-51b8-8ccd-1f72635b52ed'::uuid),
+    ('45a2a85a-76f6-54e4-9bfa-db0d7c70b42c'::uuid, 'a635875d-cfef-53e3-89cb-bf4a4b6d7168'::uuid)
   ) as v (vecchia, nuova) loop
     update public.transaction_splits set category_id = m.nuova where category_id = m.vecchia;
     update public.recurrences set category_id = m.nuova where category_id = m.vecchia;
