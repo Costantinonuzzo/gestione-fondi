@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Accesso a Supabase e PowerSync -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="gestione_fondi"
+        android:label="Gestione Fondi"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
