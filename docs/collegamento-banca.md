@@ -40,7 +40,11 @@ quelli.
 
 Supabase → SQL Editor → New query: incolla
 [`supabase/aggiornamenti/2026-12-08_banca.sql`](../supabase/aggiornamenti/2026-12-08_banca.sql)
-e premi **Run**. (Chi installa da zero con `installazione_completa.sql` lo ha già.)
+e premi **Run**, poi fai lo stesso con
+[`supabase/aggiornamenti/2026-12-08_banca_permessi.sql`](../supabase/aggiornamenti/2026-12-08_banca_permessi.sql)
+(dà alla funzione il permesso di leggere spazi e conti: senza, l'app mostra
+"permission denied for table space_members"). Chi installa da zero con
+`installazione_completa.sql` ha già entrambi.
 
 ## 3. Secret della funzione
 

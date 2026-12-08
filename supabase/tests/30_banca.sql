@@ -26,4 +26,18 @@ reset role;
 do $$ begin
   assert (select count(*) from public.bank_connections) = 1, 'il collegamento non c''e''';
 end $$;
+\echo '30b. La funzione (service_role) legge spazi e conti e gestisce i collegamenti'
+set role service_role;
+do $$ declare nuovo uuid; begin
+  assert (select count(*) from public.space_members
+          where user_id = '11111111-1111-1111-1111-111111111111') > 0, 'la funzione non vede gli spazi';
+  assert (select count(*) from public.accounts
+          where id = 'bbbbbbbb-0000-0000-0000-000000000001') = 1, 'la funzione non vede il conto';
+  insert into public.bank_connections (space_id, account_id, banca, paese)
+    values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'Revolut', 'LT')
+    returning id into nuovo;
+  update public.bank_connections set stato = 'revocato', updated_at = now() where id = nuovo;
+  assert (select stato from public.bank_connections where id = nuovo) = 'revocato', 'aggiornamento non riuscito';
+end $$;
+reset role;
 \echo 'Banca: tutti i controlli superati.'

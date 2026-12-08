@@ -198,7 +198,11 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
             child: ListTile(
               leading: const Icon(Icons.cloud_off_outlined),
               title: Text(
-                errore.nonConfigurato ? 'Il server non è ancora pronto' : 'Server non raggiungibile',
+                errore.nonConfigurato
+                    ? 'Il server non è ancora pronto'
+                    : errore.stato == 0
+                    ? 'Server non raggiungibile'
+                    : 'Il server ha risposto con un errore',
               ),
               subtitle: Text(errore.messaggio),
             ),
