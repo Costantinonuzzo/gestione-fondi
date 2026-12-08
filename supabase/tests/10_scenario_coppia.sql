@@ -24,7 +24,7 @@ do $$ begin
   assert (select count(*) from public.profiles) = 3, 'profili non creati';
   assert (select count(*) from public.spaces where tipo = 'personale') = 3, 'spazi personali non creati';
   assert (select count(*) from public.space_members where ruolo = 'owner') = 3, 'owner non assegnati';
-  assert (select count(*) from public.categories where space_id is null) = 325, 'tassonomia incompleta';
+  assert (select count(*) from public.categories where space_id is null) = 329, 'tassonomia incompleta';
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -83,8 +83,8 @@ update public.transactions set giroconto_id = 'dddddddd-0000-0000-0000-000000000
  where id in ('cccccccc-0000-0000-0000-000000000006', 'cccccccc-0000-0000-0000-000000000007');
 
 insert into public.transaction_splits (space_id, transaction_id, category_id, importo_cent) values
-  (:coppia, 'cccccccc-0000-0000-0000-000000000001', pg_temp.cat('entrata.famiglia_entrate.trasferimenti_familiari.versamento_sul_conto_cointestato'), 150000),
-  (:coppia, 'cccccccc-0000-0000-0000-000000000002', pg_temp.cat('entrata.famiglia_entrate.trasferimenti_familiari.versamento_sul_conto_cointestato'), 150000),
+  (:coppia, 'cccccccc-0000-0000-0000-000000000001', pg_temp.cat('entrata.personale.famiglia.versamento_sul_conto_cointestato'), 150000),
+  (:coppia, 'cccccccc-0000-0000-0000-000000000002', pg_temp.cat('entrata.personale.famiglia.versamento_sul_conto_cointestato'), 150000),
   (:coppia, 'cccccccc-0000-0000-0000-000000000003', pg_temp.cat('spesa.alimentari.spesa.supermercato'), -8540),
   (:coppia, 'cccccccc-0000-0000-0000-000000000004', pg_temp.cat('spesa.casa.abitazione.affitto'), -90000),
   (:coppia, 'cccccccc-0000-0000-0000-000000000005', pg_temp.cat('spesa.alimentari.spesa.supermercato'), -6000),
@@ -155,7 +155,7 @@ set role authenticated;
 do $$ declare bloccato boolean := false; begin
   assert (select count(*) from public.transactions) = 0, 'Luca vede movimenti altrui';
   assert (select count(*) from public.accounts) = 0, 'Luca vede conti altrui';
-  assert (select count(*) from public.categories) = 325, 'Luca deve vedere solo le categorie di sistema';
+  assert (select count(*) from public.categories) = 329, 'Luca deve vedere solo le categorie di sistema';
   begin
     insert into public.transactions (space_id, account_id, tipo, data, importo_cent, importo_eur_cent)
     values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'uscita', '2026-11-11', -100, -100);

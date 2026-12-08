@@ -811,6 +811,38 @@ class Archivio {
     );
   }
 
+  /// Segna un movimento come trasferimento interno (giroconto: denaro spostato tra
+  /// conti propri o in contanti), senza categoria e fuori dai totali di spese ed
+  /// entrate. Con [trasferimento] false torna uscita o entrata secondo il segno,
+  /// da categorizzare.
+  Future<void> segnaTrasferimento(VoceMovimento m, {required bool trasferimento}) =>
+      db.writeTransaction((tx) async {
+        final adesso = DateTime.now().toUtc().toIso8601String();
+        await tx.execute(
+          'UPDATE transaction_splits SET deleted_at = ? WHERE transaction_id = ? AND deleted_at IS NULL',
+          [adesso, m.id],
+        );
+        if (trasferimento) {
+          await tx.execute("UPDATE transactions SET tipo = 'giroconto' WHERE id = ?", [m.id]);
+          return;
+        }
+        final entrata = m.importoCent > 0;
+        await tx.execute('UPDATE transactions SET tipo = ?, giroconto_id = NULL WHERE id = ?', [
+          entrata ? 'entrata' : 'uscita',
+          m.id,
+        ]);
+        await tx.execute(
+          'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) VALUES (?, ?, ?, ?, ?)',
+          [
+            _uuid.v4(),
+            m.spaceId,
+            m.id,
+            idCategoria(entrata ? CategoriePredefinite.entrataVaria : CategoriePredefinite.daCategorizzare),
+            m.importoCent,
+          ],
+        );
+      });
+
   /// Assegna una categoria a un movimento con una sola riga di categoria
   /// (o senza: in quel caso la crea).
   Future<void> assegnaCategoria(VoceMovimento m, String categoryId) async {

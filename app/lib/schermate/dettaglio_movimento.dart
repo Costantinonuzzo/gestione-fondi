@@ -34,7 +34,7 @@ class _Dettaglio extends StatelessWidget {
   static const _tipi = {
     'uscita': 'Uscita',
     'entrata': 'Entrata',
-    'giroconto': 'Giroconto tra conti propri',
+    'giroconto': 'Trasferimento interno (giroconto)',
     'rimborso': 'Rimborso',
   };
 
@@ -68,8 +68,8 @@ class _Dettaglio extends StatelessWidget {
           const Divider(height: 24),
           if (m.giroconto)
             const Text(
-              'I giroconti spostano denaro tra i vostri conti: non hanno categoria '
-              'e non contano come spese o entrate.',
+              'I trasferimenti interni spostano denaro tra i vostri conti o in contanti: '
+              'non hanno categoria e non contano come spese o entrate.',
             )
           else if (m.numeroSplit > 1)
             Text('Diviso su più categorie: ${m.categorie}')
@@ -86,6 +86,19 @@ class _Dettaglio extends StatelessWidget {
               subtitle: m.daCategorizzare ? const Text('Da rivedere') : null,
               trailing: FilledButton.tonal(onPressed: () => _cambia(context), child: const Text('Cambia')),
             ),
+          if (m.tipo != 'rimborso')
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _trasferimento(context),
+                icon: Icon(m.giroconto ? Icons.undo : Icons.swap_horiz),
+                label: Text(
+                  m.giroconto
+                      ? 'Non è un trasferimento: torna ${m.importoCent > 0 ? 'entrata' : 'spesa'}'
+                      : 'È un trasferimento interno (tra miei conti o in contanti)',
+                ),
+              ),
+            ),
           _SezioneCoppia(m: m),
           const SizedBox(height: 16),
           SezioneEtichette(m: m),
@@ -94,6 +107,24 @@ class _Dettaglio extends StatelessWidget {
             SezioneScontrini(m: m, scontrini: scontrini),
           ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _trasferimento(BuildContext context) async {
+    final archivio = Servizi.of(context).archivio;
+    final messaggi = ScaffoldMessenger.of(context);
+    final diventa = !m.giroconto;
+    await archivio.segnaTrasferimento(m, trasferimento: diventa);
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+    messaggi.showSnackBar(
+      SnackBar(
+        content: Text(
+          diventa
+              ? 'Segnato come trasferimento interno: non conta più come spesa o entrata'
+              : 'Non è più un trasferimento: scegli la categoria',
+        ),
       ),
     );
   }

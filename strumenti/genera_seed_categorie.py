@@ -61,6 +61,47 @@ def righe(tassonomia):
                                icona=None, colore=macro.get("colore"), ordine=k)
 
 
+def spostate(tassonomia, chiavi):
+    """Categorie tolte o spostate: movimenti, regole, scadenze, budget, beneficiari
+    e categorie personali passano alla nuova, poi la vecchia viene cancellata.
+    Rieseguire il file non cambia nulla."""
+    mappa = tassonomia.get("spostate", {})
+    for vecchia, nuova in mappa.items():
+        if vecchia in chiavi:
+            sys.exit(f"La categoria spostata esiste ancora: {vecchia}")
+        if nuova not in chiavi:
+            sys.exit(f"Destinazione inesistente per {vecchia}: {nuova}")
+    if not mappa:
+        return []
+    coppie = ",\n".join(
+        f"    ({q(str(uuid.uuid5(NAMESPACE, v)))}::uuid, {q(str(uuid.uuid5(NAMESPACE, n)))}::uuid)"
+        for v, n in mappa.items()
+    )
+    return [
+        "",
+        "-- Categorie tolte o spostate (\"spostate\" in tassonomia/categorie.json): quello che le usa",
+        "-- passa alla nuova, poi la vecchia viene cancellata.",
+        "do $$",
+        "declare m record;",
+        "begin",
+        "  for m in select * from (values",
+        coppie,
+        "  ) as v (vecchia, nuova) loop",
+        "    update public.transaction_splits set category_id = m.nuova where category_id = m.vecchia;",
+        "    update public.recurrences set category_id = m.nuova where category_id = m.vecchia;",
+        "    update public.payees set categoria_predefinita = m.nuova where categoria_predefinita = m.vecchia;",
+        "    update public.budget_lines b set category_id = m.nuova where b.category_id = m.vecchia",
+        "      and not exists (select 1 from public.budget_lines x",
+        "                      where x.budget_id = b.budget_id and x.category_id = m.nuova);",
+        "    update public.rules set azioni = jsonb_set(azioni, '{category_id}', to_jsonb(m.nuova::text))",
+        "      where azioni ->> 'category_id' = m.vecchia::text;",
+        "    update public.categories set parent_id = m.nuova where parent_id = m.vecchia and space_id is not null;",
+        "    update public.categories set deleted_at = now() where id = m.vecchia and deleted_at is null;",
+        "  end loop;",
+        "end $$;",
+    ]
+
+
 def main():
     tassonomia = json.loads((RADICE / "tassonomia" / "categorie.json").read_text(encoding="utf-8"))
     out = [
@@ -85,6 +126,7 @@ def main():
     out.append("  necessita = excluded.necessita, conta_come_spesa = excluded.conta_come_spesa,")
     out.append("  rif_730 = excluded.rif_730, icona = excluded.icona, colore = excluded.colore,")
     out.append("  ordine = excluded.ordine;")
+    out.extend(spostate(tassonomia, {r["chiave"] for r in righe(tassonomia)}))
     dest = RADICE / "supabase" / "seed" / "categorie.sql"
     dest.write_text("\n".join(out) + "\n", encoding="utf-8")
     print(f"Scritto {dest.relative_to(RADICE)}: {conteggio[1]} macro, {conteggio[2]} categorie, "

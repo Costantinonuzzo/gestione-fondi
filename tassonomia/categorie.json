@@ -1,5 +1,5 @@
 {
-  "versione": 2,
+  "versione": 3,
   "note": "Tassonomia di sistema a 3 livelli: macro-categoria > categoria > sottocategoria. natura: fissa | variabile_ricorrente | variabile. necessita: essenziale | importante | discrezionale. conta_come_spesa=false per i movimenti che spostano denaro tra conti propri. rif730 indica il tipo di spesa da raccogliere per la dichiarazione (verificare sempre i requisiti).",
   "spese": [
     {
@@ -116,7 +116,6 @@
           "necessita": "essenziale",
           "sotto": [
             "Supermercato",
-            "Discount",
             "Mercato",
             "Macelleria",
             "Panetteria",
@@ -202,7 +201,7 @@
               "natura": "variabile_ricorrente"
             },
             {
-              "nome": "Pneumatici",
+              "nome": "Manutenzione auto",
               "natura": "variabile"
             }
           ]
@@ -228,24 +227,6 @@
               "necessita": "discrezionale"
             },
             "ZTL"
-          ]
-        },
-        {
-          "key": "moto_bici",
-          "nome": "Moto/Bici",
-          "natura": "variabile",
-          "necessita": "importante",
-          "sotto": [
-            "Carburante moto",
-            {
-              "nome": "Assicurazione moto",
-              "natura": "fissa"
-            },
-            {
-              "nome": "Bollo moto",
-              "natura": "fissa"
-            },
-            "Manutenzione bici"
           ]
         },
         {
@@ -285,12 +266,8 @@
           "rif730": "Spese sanitarie",
           "sotto": [
             "Visite specialistiche",
-            "Ticket SSN",
             "Analisi",
-            "Dentista",
-            "Oculista",
-            "Fisioterapia",
-            "Psicologo"
+            "Ticket SSN"
           ]
         },
         {
@@ -303,12 +280,10 @@
               "nome": "Farmaci",
               "rif730": "Spese sanitarie"
             },
-            "Parafarmaci",
             {
-              "nome": "Occhiali e lenti",
+              "nome": "Occhiali e lenti a contatto",
               "rif730": "Spese sanitarie"
-            },
-            "Lenti a contatto"
+            }
           ]
         },
         {
@@ -344,7 +319,11 @@
               "nome": "Cosmetici",
               "necessita": "discrezionale"
             },
-            "Igiene personale"
+            "Igiene personale",
+            {
+              "nome": "Trattamenti estetici",
+              "necessita": "discrezionale"
+            }
           ]
         },
         {
@@ -851,153 +830,244 @@
   ],
   "entrate": [
     {
-      "key": "lavoro_dipendente",
-      "nome": "Lavoro",
+      "key": "lavoro",
+      "nome": "Lavoro e reddito",
       "icona": "payments",
       "colore": "#2B8A3E",
       "categorie": [
         {
-          "key": "retribuzione",
-          "nome": "Retribuzione",
+          "key": "stipendio",
+          "nome": "Stipendio",
           "natura": "fissa",
           "sotto": [
             "Stipendio",
-            "Tredicesima",
-            "Quattordicesima",
             {
               "nome": "Straordinari",
               "natura": "variabile"
             },
-            {
-              "nome": "Premi e bonus",
-              "natura": "variabile"
-            },
             "Buoni pasto",
-            {
-              "nome": "Rimborsi spese aziendali",
-              "natura": "variabile"
-            },
             {
               "nome": "TFR",
               "natura": "variabile"
             }
           ]
-        }
-      ]
-    },
-    {
-      "key": "lavoro_autonomo",
-      "nome": "Lavoro autonomo",
-      "icona": "work_outline",
-      "colore": "#37B24D",
-      "categorie": [
+        },
+        {
+          "key": "mensilita_bonus",
+          "nome": "Tredicesima, quattordicesima e bonus",
+          "natura": "variabile_ricorrente",
+          "sotto": [
+            "Tredicesima",
+            "Quattordicesima",
+            {
+              "nome": "Premi e bonus",
+              "natura": "variabile"
+            },
+            {
+              "nome": "Welfare aziendale",
+              "natura": "variabile"
+            }
+          ]
+        },
         {
           "key": "compensi",
-          "nome": "Compensi",
+          "nome": "Compensi, parcelle e consulenze",
           "natura": "variabile",
           "sotto": [
-            "Fatture incassate",
+            "Fatture e parcelle",
             "Consulenze",
+            "Prestazioni occasionali",
             "Diritti d'autore"
+          ]
+        },
+        {
+          "key": "rimborsi_spese",
+          "nome": "Rimborso spese",
+          "natura": "variabile",
+          "sotto": [
+            "Rimborsi spese aziendali",
+            "Rimborsi chilometrici",
+            "Trasferte"
           ]
         }
       ]
     },
     {
       "key": "patrimonio",
-      "nome": "Patrimonio",
+      "nome": "Patrimonio e investimenti",
       "icona": "trending_up",
       "colore": "#0B7285",
       "categorie": [
         {
-          "key": "rendite",
-          "nome": "Rendite",
+          "key": "rendimenti",
+          "nome": "Interessi, cedole e dividendi",
           "natura": "variabile",
           "sotto": [
-            {
-              "nome": "Affitti incassati",
-              "natura": "fissa"
-            },
-            "Interessi",
+            "Interessi sul conto",
             "Interessi salvadanaio Revolut",
-            "Dividendi",
             "Cedole",
-            "Plusvalenze",
-            "Vendita beni"
+            "Dividendi"
           ]
-        }
-      ]
-    },
-    {
-      "key": "stato_welfare",
-      "nome": "Stato e welfare",
-      "icona": "account_balance",
-      "colore": "#1864AB",
-      "categorie": [
+        },
         {
-          "key": "prestazioni",
-          "nome": "Prestazioni",
-          "natura": "variabile_ricorrente",
-          "sotto": [
-            "Assegno unico",
-            {
-              "nome": "Rimborso 730",
-              "natura": "variabile"
-            },
-            {
-              "nome": "Bonus statali",
-              "natura": "variabile"
-            },
-            "Pensione",
-            "Indennita (NASpI, malattia)"
-          ]
-        }
-      ]
-    },
-    {
-      "key": "famiglia_entrate",
-      "nome": "Famiglia",
-      "icona": "volunteer_activism",
-      "colore": "#F08C00",
-      "categorie": [
-        {
-          "key": "trasferimenti_familiari",
-          "nome": "Trasferimenti familiari",
+          "key": "vendite_investimenti",
+          "nome": "Plusvalenze e vendita investimenti",
           "natura": "variabile",
           "sotto": [
-            "Regali ricevuti",
+            "Plusvalenze",
+            "Vendita titoli ed ETF",
+            "Vendita crypto",
+            "Riscatto di polizze e fondi"
+          ]
+        },
+        {
+          "key": "affitti",
+          "nome": "Affitti percepiti",
+          "natura": "fissa",
+          "sotto": [
+            "Affitti percepiti",
             {
-              "nome": "Versamento sul conto cointestato",
-              "natura": "variabile_ricorrente"
-            },
-            "Paghetta",
-            {
-              "nome": "Mantenimento ricevuto",
-              "natura": "fissa"
+              "nome": "Affitti brevi",
+              "natura": "variabile"
             }
           ]
         }
       ]
     },
     {
-      "key": "altre_entrate",
-      "nome": "Altro",
-      "icona": "add_circle",
-      "colore": "#868E96",
+      "key": "stato_welfare",
+      "nome": "Pensione e sussidi",
+      "icona": "account_balance",
+      "colore": "#1864AB",
       "categorie": [
         {
-          "key": "varie_entrate",
+          "key": "prestazioni",
+          "nome": "Pensione, assegni e sussidi",
+          "natura": "variabile_ricorrente",
+          "sotto": [
+            {
+              "nome": "Pensione",
+              "natura": "fissa"
+            },
+            {
+              "nome": "Assegno unico",
+              "natura": "fissa"
+            },
+            "Indennità (NASpI, malattia, maternità)",
+            {
+              "nome": "Bonus statali",
+              "natura": "variabile"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "personale",
+      "nome": "Altro e personale",
+      "icona": "volunteer_activism",
+      "colore": "#F08C00",
+      "categorie": [
+        {
+          "key": "regali",
+          "nome": "Regali e mance",
+          "natura": "variabile",
+          "sotto": [
+            "Regali ricevuti",
+            "Mance",
+            "Paghetta"
+          ]
+        },
+        {
+          "key": "rimborsi",
+          "nome": "Rimborsi, cashback e prestiti ricevuti",
+          "natura": "variabile",
+          "sotto": [
+            "Rimborsi fiscali (730)",
+            "Ticket e spese sanitarie rimborsate",
+            "Cashback e premi",
+            "Rimborsi da amici e parenti",
+            "Prestiti ricevuti"
+          ]
+        },
+        {
+          "key": "famiglia",
+          "nome": "Famiglia e coppia",
+          "natura": "variabile_ricorrente",
+          "sotto": [
+            "Versamento sul conto cointestato",
+            {
+              "nome": "Mantenimento ricevuto",
+              "natura": "fissa"
+            }
+          ]
+        },
+        {
+          "key": "varie",
           "nome": "Varie",
           "natura": "variabile",
           "sotto": [
-            "Rimborsi da privati",
-            "Cashback e premi",
             "Vincite",
-            "Vendite usato",
+            "Vendita oggetti usati",
+            "Rettifica saldo",
             "Varie"
           ]
         }
       ]
     }
-  ]
+  ],
+  "spostate": {
+    "spesa.alimentari.spesa.discount": "spesa.alimentari.spesa.supermercato",
+    "entrata.lavoro_dipendente": "entrata.lavoro",
+    "entrata.lavoro_dipendente.retribuzione": "entrata.lavoro.stipendio",
+    "entrata.lavoro_dipendente.retribuzione.stipendio": "entrata.lavoro.stipendio.stipendio",
+    "entrata.lavoro_dipendente.retribuzione.tredicesima": "entrata.lavoro.mensilita_bonus.tredicesima",
+    "entrata.lavoro_dipendente.retribuzione.quattordicesima": "entrata.lavoro.mensilita_bonus.quattordicesima",
+    "entrata.lavoro_dipendente.retribuzione.straordinari": "entrata.lavoro.stipendio.straordinari",
+    "entrata.lavoro_dipendente.retribuzione.premi_e_bonus": "entrata.lavoro.mensilita_bonus.premi_e_bonus",
+    "entrata.lavoro_dipendente.retribuzione.buoni_pasto": "entrata.lavoro.stipendio.buoni_pasto",
+    "entrata.lavoro_dipendente.retribuzione.rimborsi_spese_aziendali": "entrata.lavoro.rimborsi_spese.rimborsi_spese_aziendali",
+    "entrata.lavoro_dipendente.retribuzione.tfr": "entrata.lavoro.stipendio.tfr",
+    "entrata.lavoro_autonomo": "entrata.lavoro",
+    "entrata.lavoro_autonomo.compensi": "entrata.lavoro.compensi",
+    "entrata.lavoro_autonomo.compensi.fatture_incassate": "entrata.lavoro.compensi.fatture_e_parcelle",
+    "entrata.lavoro_autonomo.compensi.consulenze": "entrata.lavoro.compensi.consulenze",
+    "entrata.lavoro_autonomo.compensi.diritti_d_autore": "entrata.lavoro.compensi.diritti_d_autore",
+    "entrata.patrimonio.rendite": "entrata.patrimonio.rendimenti",
+    "entrata.patrimonio.rendite.affitti_incassati": "entrata.patrimonio.affitti.affitti_percepiti",
+    "entrata.patrimonio.rendite.interessi": "entrata.patrimonio.rendimenti.interessi_sul_conto",
+    "entrata.patrimonio.rendite.interessi_salvadanaio_revolut": "entrata.patrimonio.rendimenti.interessi_salvadanaio_revolut",
+    "entrata.patrimonio.rendite.dividendi": "entrata.patrimonio.rendimenti.dividendi",
+    "entrata.patrimonio.rendite.cedole": "entrata.patrimonio.rendimenti.cedole",
+    "entrata.patrimonio.rendite.plusvalenze": "entrata.patrimonio.vendite_investimenti.plusvalenze",
+    "entrata.patrimonio.rendite.vendita_beni": "entrata.personale.varie.vendita_oggetti_usati",
+    "entrata.stato_welfare.prestazioni.rimborso_730": "entrata.personale.rimborsi.rimborsi_fiscali_730",
+    "entrata.stato_welfare.prestazioni.indennita_naspi_malattia": "entrata.stato_welfare.prestazioni.indennita_naspi_malattia_maternita",
+    "entrata.famiglia_entrate": "entrata.personale",
+    "entrata.famiglia_entrate.trasferimenti_familiari": "entrata.personale.famiglia",
+    "entrata.famiglia_entrate.trasferimenti_familiari.regali_ricevuti": "entrata.personale.regali.regali_ricevuti",
+    "entrata.famiglia_entrate.trasferimenti_familiari.versamento_sul_conto_cointestato": "entrata.personale.famiglia.versamento_sul_conto_cointestato",
+    "entrata.famiglia_entrate.trasferimenti_familiari.paghetta": "entrata.personale.regali.paghetta",
+    "entrata.famiglia_entrate.trasferimenti_familiari.mantenimento_ricevuto": "entrata.personale.famiglia.mantenimento_ricevuto",
+    "entrata.altre_entrate": "entrata.personale",
+    "entrata.altre_entrate.varie_entrate": "entrata.personale.varie",
+    "entrata.altre_entrate.varie_entrate.rimborsi_da_privati": "entrata.personale.rimborsi.rimborsi_da_amici_e_parenti",
+    "entrata.altre_entrate.varie_entrate.cashback_e_premi": "entrata.personale.rimborsi.cashback_e_premi",
+    "entrata.altre_entrate.varie_entrate.vincite": "entrata.personale.varie.vincite",
+    "entrata.altre_entrate.varie_entrate.vendite_usato": "entrata.personale.varie.vendita_oggetti_usati",
+    "entrata.altre_entrate.varie_entrate.varie": "entrata.personale.varie.varie",
+    "spesa.trasporti.auto_fisse.pneumatici": "spesa.trasporti.auto_fisse.manutenzione_auto",
+    "spesa.trasporti.moto_bici": "spesa.trasporti.auto",
+    "spesa.trasporti.moto_bici.carburante_moto": "spesa.trasporti.auto.carburante",
+    "spesa.trasporti.moto_bici.assicurazione_moto": "spesa.trasporti.auto_fisse.assicurazione_rc_auto",
+    "spesa.trasporti.moto_bici.bollo_moto": "spesa.trasporti.auto_fisse.bollo_auto",
+    "spesa.trasporti.moto_bici.manutenzione_bici": "spesa.trasporti.auto_fisse.manutenzione_auto",
+    "spesa.salute.spese_mediche.dentista": "spesa.salute.spese_mediche.visite_specialistiche",
+    "spesa.salute.spese_mediche.oculista": "spesa.salute.spese_mediche.visite_specialistiche",
+    "spesa.salute.spese_mediche.fisioterapia": "spesa.salute.spese_mediche.visite_specialistiche",
+    "spesa.salute.spese_mediche.psicologo": "spesa.salute.spese_mediche.visite_specialistiche",
+    "spesa.salute.farmacia.parafarmaci": "spesa.salute.farmacia.farmaci",
+    "spesa.salute.farmacia.occhiali_e_lenti": "spesa.salute.farmacia.occhiali_e_lenti_a_contatto",
+    "spesa.salute.farmacia.lenti_a_contatto": "spesa.salute.farmacia.occhiali_e_lenti_a_contatto"
+  }
 }

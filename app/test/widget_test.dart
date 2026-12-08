@@ -357,7 +357,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Bollo auto'));
       await attendi(tester);
-      expect(find.text('Auto e moto › Bollo auto'), findsOneWidget);
+      expect(find.text('Auto › Bollo auto'), findsOneWidget);
       expect(find.text('Annuale'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Enel casa'), findsOneWidget);
       await chiudi(tester);
@@ -980,6 +980,53 @@ void main() {
       await finche(find.text('Siete in pari'));
       expect(find.text('Siete in pari'), findsOneWidget);
       expect(find.textContaining('Pareggio dato'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'movimenti: segna e togli un trasferimento interno',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final spazio = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(spaceId: spazio, nome: 'Revolut personale', tipo: 'corrente');
+        final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();
+        await archivio.importaRevolut(
+          esito: leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']),
+          contoPerProdotto: {ProdottoRevolut.corrente: conto},
+          nomeFile: 'estratto.csv',
+        );
+      });
+      Future<Map<String, Object?>> bar() => leggi(
+        tester,
+        () => db.get(
+          "SELECT t.tipo, (SELECT COUNT(*) FROM transaction_splits s WHERE s.transaction_id = t.id "
+          "AND s.deleted_at IS NULL) AS righe FROM transactions t WHERE t.descrizione = 'Bar Centrale'",
+        ),
+      );
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Movimenti').first);
+      await attendi(tester);
+      await tester.tap(find.text('Bar Centrale').first);
+      await attendi(tester);
+      await tester.tap(find.textContaining('È un trasferimento interno'));
+      await aspetta(tester, find.textContaining('Segnato come trasferimento interno'));
+      expect(find.textContaining('Segnato come trasferimento interno'), findsOneWidget);
+      expect(await bar(), {'tipo': 'giroconto', 'righe': 0});
+
+      await tester.tap(find.text('Bar Centrale').first);
+      await attendi(tester);
+      expect(find.text('Trasferimento interno (giroconto)'), findsOneWidget);
+      await tester.tap(find.textContaining('Non è un trasferimento'));
+      await aspetta(tester, find.textContaining('Non è più un trasferimento'));
+      expect(await bar(), {'tipo': 'uscita', 'righe': 1});
       await chiudi(tester);
     },
   );

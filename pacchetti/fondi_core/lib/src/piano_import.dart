@@ -19,7 +19,7 @@ String idCategoria(String chiave) => _uuid.v5(namespaceCategorie, chiave);
 /// Chiavi delle categorie usate quando l'utente non ha ancora categorizzato.
 abstract final class CategoriePredefinite {
   static const daCategorizzare = 'spesa.altro.varie.da_categorizzare';
-  static const entrataVaria = 'entrata.altre_entrate.varie_entrate.varie';
+  static const entrataVaria = 'entrata.personale.varie.varie';
   static const canoneConto = 'spesa.finanza.costi_bancari.canone_conto';
   static const commissioniBonifico = 'spesa.finanza.costi_bancari.commissioni_bonifico';
   static const commissioniPrelievo = 'spesa.finanza.costi_bancari.commissioni_prelievo';

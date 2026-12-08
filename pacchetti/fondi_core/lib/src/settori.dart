@@ -1,7 +1,7 @@
 import 'regole.dart' show normalizzaTesto;
 import 'ricorrenze.dart';
 
-/// Un settore di pagamenti abituali (es. "Luce, gas e acqua", "Auto e moto").
+/// Un settore di pagamenti abituali (es. "Luce, gas e acqua", "Auto").
 class Settore {
   const Settore(this.chiave, this.nome);
   final String chiave;
@@ -67,7 +67,7 @@ const settori = <Settore>[
   Settore('utenze', 'Luce, gas, acqua e rifiuti'),
   Settore('telefonia', 'Telefono e internet'),
   Settore('servizi_casa', 'Servizi per la casa'),
-  Settore('veicoli', 'Auto e moto'),
+  Settore('veicoli', 'Auto'),
   Settore('trasporti', 'Trasporti pubblici e sharing'),
   Settore('assicurazioni', 'Assicurazioni'),
   Settore('streaming', 'Streaming, musica e TV'),
@@ -220,7 +220,7 @@ const vociSettori = <VoceSettore>[
     frequenza: Frequenza.annuale,
     esempi: 'controllo annuale e bollino',
   ),
-  // Auto e moto
+  // Auto
   VoceSettore(
     'veicoli.rata_auto',
     'Rata auto o leasing',
@@ -276,7 +276,7 @@ const vociSettori = <VoceSettore>[
   VoceSettore(
     'veicoli.gomme',
     'Cambio gomme',
-    categoria: 'spesa.trasporti.auto_fisse.pneumatici',
+    categoria: 'spesa.trasporti.auto_fisse.manutenzione_auto',
     tipo: 'altro',
     frequenza: Frequenza.semestrale,
     stimato: true,
@@ -311,20 +311,6 @@ const vociSettori = <VoceSettore>[
     tipo: 'abbonamento',
     stimato: true,
     esempi: 'Enel X Way, Be Charge, Ionity',
-  ),
-  VoceSettore(
-    'veicoli.bollo_moto',
-    'Bollo moto',
-    categoria: 'spesa.trasporti.moto_bici.bollo_moto',
-    tipo: 'tassa',
-    frequenza: Frequenza.annuale,
-  ),
-  VoceSettore(
-    'veicoli.assicurazione_moto',
-    'Assicurazione moto o scooter',
-    categoria: 'spesa.trasporti.moto_bici.assicurazione_moto',
-    tipo: 'assicurazione',
-    frequenza: Frequenza.annuale,
   ),
   // Trasporti pubblici
   VoceSettore(
@@ -540,38 +526,18 @@ const vociSettori = <VoceSettore>[
   VoceSettore(
     'salute.lenti',
     'Lenti a contatto',
-    categoria: 'spesa.salute.farmacia.lenti_a_contatto',
+    categoria: 'spesa.salute.farmacia.occhiali_e_lenti_a_contatto',
     tipo: 'altro',
     frequenza: Frequenza.trimestrale,
   ),
   VoceSettore(
-    'salute.psicologo',
-    'Psicologo o psicoterapia',
-    categoria: 'spesa.salute.spese_mediche.psicologo',
-    tipo: 'altro',
-    frequenza: Frequenza.settimanale,
-    esempi: 'anche online: Unobravo, Serenis',
-  ),
-  VoceSettore(
-    'salute.fisioterapia',
-    'Fisioterapia',
-    categoria: 'spesa.salute.spese_mediche.fisioterapia',
-    tipo: 'altro',
-    frequenza: Frequenza.settimanale,
-  ),
-  VoceSettore(
-    'salute.dentista',
-    'Dentista o apparecchio a rate',
-    categoria: 'spesa.salute.spese_mediche.dentista',
-    tipo: 'rata',
-  ),
-  VoceSettore(
     'salute.visite',
-    'Visite di controllo',
+    'Visite specialistiche e analisi',
     categoria: 'spesa.salute.spese_mediche.visite_specialistiche',
     tipo: 'altro',
     frequenza: Frequenza.annuale,
     stimato: true,
+    esempi: 'dentista, oculista, fisioterapia, psicologo',
   ),
   // Sport e benessere
   VoceSettore(
@@ -931,20 +897,20 @@ const vociSettori = <VoceSettore>[
   VoceSettore(
     'entrate.stipendio',
     'Stipendio',
-    categoria: 'entrata.lavoro_dipendente.retribuzione.stipendio',
+    categoria: 'entrata.lavoro.stipendio.stipendio',
     tipo: 'stipendio',
   ),
   VoceSettore(
     'entrate.tredicesima',
     'Tredicesima',
-    categoria: 'entrata.lavoro_dipendente.retribuzione.tredicesima',
+    categoria: 'entrata.lavoro.mensilita_bonus.tredicesima',
     tipo: 'stipendio',
     frequenza: Frequenza.annuale,
   ),
   VoceSettore(
     'entrate.quattordicesima',
     'Quattordicesima',
-    categoria: 'entrata.lavoro_dipendente.retribuzione.quattordicesima',
+    categoria: 'entrata.lavoro.mensilita_bonus.quattordicesima',
     tipo: 'stipendio',
     frequenza: Frequenza.annuale,
   ),
@@ -957,7 +923,7 @@ const vociSettori = <VoceSettore>[
   VoceSettore(
     'entrate.compensi',
     'Compensi da clienti',
-    categoria: 'entrata.lavoro_autonomo.compensi.fatture_incassate',
+    categoria: 'entrata.lavoro.compensi.fatture_e_parcelle',
     tipo: 'altro',
     stimato: true,
     esempi: 'fatture ricorrenti, consulenze',
@@ -971,26 +937,26 @@ const vociSettori = <VoceSettore>[
   VoceSettore(
     'entrate.affitto',
     'Affitto incassato',
-    categoria: 'entrata.patrimonio.rendite.affitti_incassati',
+    categoria: 'entrata.patrimonio.affitti.affitti_percepiti',
     tipo: 'affitto',
   ),
   VoceSettore(
     'entrate.cointestato',
     'Versamento sul conto cointestato',
-    categoria: 'entrata.famiglia_entrate.trasferimenti_familiari.versamento_sul_conto_cointestato',
+    categoria: 'entrata.personale.famiglia.versamento_sul_conto_cointestato',
     tipo: 'altro',
     esempi: 'la quota di ognuno per le spese comuni',
   ),
   VoceSettore(
     'entrate.mantenimento',
     'Mantenimento ricevuto',
-    categoria: 'entrata.famiglia_entrate.trasferimenti_familiari.mantenimento_ricevuto',
+    categoria: 'entrata.personale.famiglia.mantenimento_ricevuto',
     tipo: 'altro',
   ),
   VoceSettore(
     'entrate.altra',
     'Altra entrata fissa',
-    categoria: 'entrata.altre_entrate.varie_entrate.varie',
+    categoria: 'entrata.personale.varie.varie',
     tipo: 'altro',
   ),
   // Altro
@@ -1205,7 +1171,7 @@ const _fornitori = <_Fornitore>[
     'infocert',
     'namirial',
   ]),
-  // Auto e moto
+  // Auto
   _Fornitore('Leasys', 'veicoli.noleggio', [
     'leasys',
     'ayvens',
@@ -1298,8 +1264,8 @@ const _fornitori = <_Fornitore>[
   ]),
   _Fornitore('Helpling', 'servizi_casa.pulizie', ['helpling', 'batmaid']),
   // Salute e sport
-  _Fornitore('Unobravo', 'salute.psicologo', ['unobravo', 'serenis', 'psicologo', 'psicoterapia']),
-  _Fornitore('Fisioterapia', 'salute.fisioterapia', ['fisioterapia', 'fisioterapista']),
+  _Fornitore('Unobravo', 'salute.visite', ['unobravo', 'serenis', 'psicologo', 'psicoterapia']),
+  _Fornitore('Fisioterapia', 'salute.visite', ['fisioterapia', 'fisioterapista']),
   _Fornitore('Palestra', 'sport.palestra', [
     'mcfit',
     'virgin active',

@@ -91,7 +91,7 @@ void main() {
   test('ricerca per nome, esempi, settore e fornitore', () {
     List<String> trova(String q) => [for (final v in cercaVoci(q)) v.chiave];
     expect(trova('netflix'), ['streaming.video']);
-    expect(trova('bollo'), containsAll(['veicoli.bollo', 'veicoli.bollo_moto', 'tasse.bollo_conto']));
+    expect(trova('bollo'), containsAll(['veicoli.bollo', 'tasse.bollo_conto']));
     expect(trova('luce'), contains('utenze.luce'));
     expect(trova('assic casa'), contains('assicurazioni.casa'));
     expect(trova(''), hasLength(vociSettori.length));
