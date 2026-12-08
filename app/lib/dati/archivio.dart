@@ -2,6 +2,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:powersync/powersync.dart';
 import 'package:uuid/uuid.dart';
 
+import 'consigli.dart';
 import 'piani.dart';
 import 'scadenze.dart';
 
@@ -183,6 +184,7 @@ class Archivio {
   /// Abbonamenti, bollette e altre scadenze.
   late final scadenze = ArchivioScadenze(db, utenteId: utenteId);
   late final piani = ArchivioPiani(this);
+  late final consigli = ArchivioConsigli(this);
 
   String get _utente {
     final id = utenteId();

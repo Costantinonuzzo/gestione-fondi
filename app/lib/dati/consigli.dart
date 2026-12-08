@@ -1,0 +1,235 @@
+import 'dart:convert';
+
+import 'package:fondi_core/fondi_core.dart';
+import 'package:uuid/uuid.dart';
+
+import 'archivio.dart';
+
+const _uuid = Uuid();
+
+String _data(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Conti con i soldi di tutti i giorni e conti di risparmio (per il fondo emergenza).
+const _tipiCorrenti = {'corrente', 'carta_prepagata', 'contanti', 'wallet'};
+const _tipiRisparmio = {'risparmio', 'salvadanaio'};
+
+/// Legge dal database i dati per le regole dei consigli e ricorda quelli nascosti.
+class ArchivioConsigli {
+  ArchivioConsigli(this.archivio, {DateTime Function()? oggi}) : oggi = oggi ?? DateTime.now;
+
+  final Archivio archivio;
+  final DateTime Function() oggi;
+
+  /// Consigli non nascosti, dal più importante, aggiornati quando cambiano i dati.
+  Stream<List<Consiglio>> consigli() => archivio.db
+      .watch(
+        'SELECT 1',
+        triggerOnTables: const {
+          'transactions',
+          'transaction_splits',
+          'accounts',
+          'recurrences',
+          'categories',
+          'insights',
+        },
+      )
+      .asyncMap((_) => calcola());
+
+  Future<List<Consiglio>> calcola() async {
+    final dati = await leggiDati();
+    final nascosti = await _nascosti();
+    return [
+      for (final c in generaConsigli(dati))
+        if (!nascosti.contains(c.chiave)) c,
+    ];
+  }
+
+  Future<Set<String>> _nascosti() async {
+    final r = await archivio.db.getAll("SELECT dati FROM insights WHERE stato = 'ignorato'");
+    return {for (final x in r) ?_chiave(x['dati'] as String?)};
+  }
+
+  String? _chiave(String? dati) {
+    if (dati == null) return null;
+    try {
+      final j = jsonDecode(dati);
+      return j is Map ? j['chiave'] as String? : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Nasconde il consiglio (per tutti nello spazio): torna solo se il fatto cambia.
+  Future<void> nascondi(Consiglio c) async {
+    final spazi = await archivio.spazi().first;
+    final spazio = spazi.firstOrNull; // il condiviso viene per primo
+    if (spazio == null) return;
+    final adesso = DateTime.now().toUtc().toIso8601String();
+    await archivio.db.execute(
+      'INSERT INTO insights (id, space_id, tipo, periodo, dati, stato, created_at, updated_at) '
+      "VALUES (?, ?, ?, ?, ?, 'ignorato', ?, ?)",
+      [
+        _uuid.v4(),
+        spazio.id,
+        c.tipo,
+        _data(c.periodo),
+        jsonEncode({'chiave': c.chiave, 'titolo': c.titolo}),
+        adesso,
+        adesso,
+      ],
+    );
+  }
+
+  /// Rimette in elenco un consiglio nascosto.
+  Future<void> ripristina(Consiglio c) => archivio.db.execute(
+    "DELETE FROM insights WHERE stato = 'ignorato' AND json_extract(dati, '\$.chiave') = ?",
+    [c.chiave],
+  );
+
+  /// Rimette in elenco tutti i consigli nascosti.
+  Future<void> ripristinaNascosti() => archivio.db.execute("DELETE FROM insights WHERE stato = 'ignorato'");
+
+  Future<int> contaNascosti() async =>
+      (await archivio.db.get("SELECT COUNT(*) AS n FROM insights WHERE stato = 'ignorato'"))['n'] as int;
+
+  Future<DatiConsigli> leggiDati() async {
+    final adesso = oggi();
+    final meseCorrente = DateTime(adesso.year, adesso.month);
+    final da = DateTime(meseCorrente.year, meseCorrente.month - 6);
+    final db = archivio.db;
+    final albero = await archivio.categorie().first;
+
+    // entrate e uscite come nel cruscotto
+    final totali = {
+      for (final x in await db.getAll(
+        '''
+        SELECT substr(t.data, 1, 7) AS mese,
+          COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
+          COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
+        FROM transactions t
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
+        GROUP BY mese
+      ''',
+        [_data(da), _data(meseCorrente)],
+      ))
+        x['mese'] as String: (x['entrate'] as int, x['uscite'] as int),
+    };
+
+    // spese per categoria di secondo livello e parte essenziale
+    final perMese = <String, Map<String, int>>{};
+    final essenziali = <String, int>{};
+    for (final x in await db.getAll(
+      '''
+      SELECT substr(t.data, 1, 7) AS mese,
+        CASE c.livello WHEN 3 THEN c.parent_id WHEN 2 THEN c.id END AS categoria,
+        COALESCE(c.necessita, p.necessita) AS essenza,
+        -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      LEFT JOIN categories p ON p.id = c.parent_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
+        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+        AND COALESCE(c.conta_come_spesa, 1) = 1
+      GROUP BY mese, categoria, essenza
+    ''',
+      [_data(da), _data(meseCorrente)],
+    )) {
+      final mese = x['mese'] as String;
+      final spesa = x['spesa'] as int;
+      if (x['categoria'] case final String c) {
+        (perMese[mese] ??= {}).update(c, (v) => v + spesa, ifAbsent: () => spesa);
+      }
+      if (x['essenza'] == 'essenziale') essenziali.update(mese, (v) => v + spesa, ifAbsent: () => spesa);
+    }
+
+    final mesi = [
+      for (var i = 0; i < 6; i++)
+        if (DateTime(da.year, da.month + i) case final m)
+          if (_data(m).substring(0, 7) case final k)
+            MeseConsigli(
+              mese: m,
+              entrateCent: totali[k]?.$1 ?? 0,
+              usciteCent: totali[k]?.$2 ?? 0,
+              essenzialiCent: essenziali[k] ?? 0,
+              perCategoria: perMese[k] ?? const {},
+            ),
+    ];
+
+    final conti = await archivio.conti().first;
+    int somma(Set<String> tipi) =>
+        conti.where((c) => tipi.contains(c.tipo)).fold(0, (t, c) => t + c.saldoCent);
+
+    // scadenze attive con i pagamenti collegati
+    final pagamenti = <String, List<(DateTime, int)>>{};
+    for (final x in await db.getAll('''
+      SELECT recurrence_id, data, importo_cent FROM transactions
+      WHERE recurrence_id IS NOT NULL AND deleted_at IS NULL AND stato = 'registrato'
+      ORDER BY data
+    ''')) {
+      final d = DateTime.tryParse(x['data'] as String? ?? '');
+      if (d == null) continue;
+      (pagamenti[x['recurrence_id'] as String] ??= []).add((d, -(x['importo_cent'] as int)));
+    }
+    final ricorrenze = <RicorrenzaConsigli>[];
+    for (final x in await db.getAll('''
+      SELECT id, nome, tipo, importo_cent, rrule, category_id FROM recurrences
+      WHERE deleted_at IS NULL AND COALESCE(attiva, 1) = 1
+    ''')) {
+      final Frequenza f;
+      try {
+        f = Frequenza.daRrule(x['rrule'] as String? ?? '');
+      } on FormatException {
+        continue;
+      }
+      final categoria = x['category_id'] as String?;
+      ricorrenze.add(
+        RicorrenzaConsigli(
+          id: x['id'] as String,
+          nome: x['nome'] as String? ?? '',
+          tipo: x['tipo'] as String? ?? 'altro',
+          importoCent: x['importo_cent'] as int? ?? 0,
+          frequenza: f,
+          categoryId: categoria,
+          nomeCategoria: categoria == null ? null : albero.perId[categoria]?.nome,
+          pagamenti: pagamenti[x['id']] ?? const [],
+        ),
+      );
+    }
+
+    // spese detraibili: fino a settembre quelle dell'anno prima (il 730 in corso)
+    final anno = adesso.month <= 9 ? adesso.year - 1 : adesso.year;
+    final detraibili = {
+      for (final x in await db.getAll(
+        '''
+        SELECT COALESCE(c.rif_730, p.rif_730) AS voce, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
+        FROM transactions t
+        JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+        JOIN categories c ON c.id = s.category_id
+        LEFT JOIN categories p ON p.id = c.parent_id
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
+          AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+          AND COALESCE(c.rif_730, p.rif_730) IS NOT NULL
+        GROUP BY voce
+      ''',
+        ['$anno-01-01', '${anno + 1}-01-01'],
+      ))
+        x['voce'] as String: x['spesa'] as int,
+    };
+
+    return DatiConsigli(
+      oggi: adesso,
+      mesi: mesi,
+      nomiCategorie: {
+        for (final c in albero.perId.values)
+          if (c.livello == 2) c.id: albero.nomeCompleto(c.id),
+      },
+      saldoCorrentiCent: somma(_tipiCorrenti),
+      saldoRisparmiCent: somma(_tipiRisparmio),
+      ricorrenze: ricorrenze,
+      annoDetraibili: anno,
+      detraibili: detraibili,
+    );
+  }
+}

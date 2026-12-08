@@ -103,6 +103,9 @@ const _mesi = [
   'dicembre',
 ];
 
+/// Nome italiano del mese (1 = gennaio).
+String nomeMese(int mese) => _mesi[mese - 1];
+
 /// Descrizione in italiano, es. "Ogni mese, il giorno 5".
 String descriviFrequenza(Frequenza f, DateTime inizio) {
   final giorno = f.giorno ?? inizio.day;

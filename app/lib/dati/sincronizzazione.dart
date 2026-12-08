@@ -50,6 +50,7 @@ const colonneJson = <String, Set<String>>{
   'rules': {'condizioni', 'azioni'},
   'payees': {'alias'},
   'recurrences': {'giorni_preavviso'},
+  'insights': {'dati'},
 };
 
 Map<String, dynamic> valoriPerServer(String tabella, Map<String, dynamic> valori) {

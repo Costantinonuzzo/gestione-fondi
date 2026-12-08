@@ -459,4 +459,86 @@ void main() {
     expect(find.text('Tu 250,00 €'), findsOneWidget);
     await chiudi(tester);
   });
+  testWidgets(
+    'consigli: punti di attenzione nel cruscotto, elenco e nascondi',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final adesso = DateTime.now();
+      String giorno(int mesiFa, int g) {
+        final d = DateTime(adesso.year, adesso.month - mesiFa, g);
+        return '${d.year}-${d.month.toString().padLeft(2, '0')}-${g.toString().padLeft(2, '0')}';
+      }
+
+      await tester.runAsync(() async {
+        for (final (id, parent, livello, nome, necessita) in [
+          ('c1', null, 1, 'Svago', null),
+          ('c2', 'c1', 2, 'Ristoranti', 'discrezionale'),
+          ('c3', null, 1, 'Casa', null),
+          ('c4', 'c3', 2, 'Utenze', 'essenziale'),
+        ]) {
+          await db.execute(
+            'INSERT INTO categories (id, parent_id, livello, tipo, nome, necessita) VALUES (?, ?, ?, ?, ?, ?)',
+            [id, parent, livello, 'spesa', nome, necessita],
+          );
+        }
+        final spazio = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: spazio,
+          nome: 'Revolut cointestato',
+          tipo: 'corrente',
+        );
+        var n = 0;
+        Future<void> movimento(String data, int cent, String? categoria, String tipo) async {
+          final id = 'm${n++}';
+          await db.execute(
+            'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, descrizione) '
+            "VALUES (?, ?, ?, ?, 'registrato', ?, ?, 'prova')",
+            [id, spazio, conto, tipo, data, cent],
+          );
+          await db.execute(
+            'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) '
+            'VALUES (?, ?, ?, ?, ?)',
+            ['s$id', spazio, id, categoria, cent],
+          );
+        }
+
+        for (var m = 3; m >= 1; m--) {
+          await movimento(giorno(m, 1), 150000, null, 'entrata');
+          await movimento(giorno(m, 5), -100000, 'c4', 'uscita');
+          await movimento(giorno(m, 15), m == 1 ? -60000 : -10000, 'c2', 'uscita');
+        }
+      });
+
+      await tester.pumpWidget(app());
+      // i consigli fanno diverse letture in sequenza
+      for (var i = 0; i < 8 && find.text('Punti di attenzione').evaluate().isEmpty; i++) {
+        await attendi(tester);
+      }
+      expect(find.text('Punti di attenzione'), findsOneWidget);
+      // conto senza saldo, uscite (1.600) oltre le entrate (1.500), ristoranti +500%
+      expect(find.text('Fondo emergenza: ancora da costruire'), findsOneWidget);
+      expect(find.textContaining('Svago › Ristoranti: +500%'), findsOneWidget);
+
+      await tester.tap(find.textContaining('Tutti i consigli'));
+      for (var i = 0; i < 3; i++) {
+        await attendi(tester);
+      }
+      expect(find.text('Consigli'), findsOneWidget);
+      expect(find.textContaining('Perché: '), findsWidgets);
+      expect(find.textContaining('non consulenza finanziaria'), findsOneWidget);
+      final prima = find.text('Nascondi').evaluate().length;
+
+      await tester.tap(find.text('Nascondi').first);
+      for (var i = 0; i < 8 && find.text('Nascondi').evaluate().length == prima; i++) {
+        await attendi(tester);
+      }
+      expect(find.text('Nascondi').evaluate().length, prima - 1);
+      expect(find.text('Mostra il consiglio nascosto'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
 }

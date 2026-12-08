@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/consigli.dart';
 import 'package:gestione_fondi/dati/piani.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
@@ -555,5 +556,97 @@ void main() {
 
     await piani.eliminaObiettivo(id);
     expect(await piani.elencoObiettivi(), isEmpty);
+  });
+  test('consigli: dati dal database, spese essenziali e detraibili, nascondere', () async {
+    final spazio = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: spazio,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: DateTime(2026, 1, 1),
+    );
+    for (final (chiave, parent, livello, necessita, rif) in [
+      ('spesa.casa', null, 1, null, null),
+      ('spesa.casa.utenze', 'spesa.casa', 2, 'essenziale', null),
+      ('spesa.casa.utenze.luce', 'spesa.casa.utenze', 3, 'essenziale', null),
+      ('spesa.salute', null, 1, null, null),
+      ('spesa.salute.farmacia', 'spesa.salute', 2, 'essenziale', null),
+      ('spesa.salute.farmacia.farmaci', 'spesa.salute.farmacia', 3, 'essenziale', 'Spese sanitarie'),
+      ('spesa.svago', null, 1, null, null),
+      ('spesa.svago.uscite', 'spesa.svago', 2, 'discrezionale', null),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, necessita, rif_730) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          'spesa',
+          chiave.split('.').last,
+          chiave,
+          necessita,
+          rif,
+        ],
+      );
+    }
+    var n = 0;
+    Future<void> movimento(String data, int cent, String? categoria, {String tipo = 'uscita'}) async {
+      final id = 'mov${n++}';
+      await db.execute(
+        'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, descrizione) '
+        "VALUES (?, ?, ?, ?, 'registrato', ?, ?, 'prova')",
+        [id, spazio, conto, tipo, data, cent],
+      );
+      await db.execute(
+        'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) '
+        'VALUES (?, ?, ?, ?, ?)',
+        ['s$id', spazio, id, categoria == null ? null : idCategoria(categoria), cent],
+      );
+    }
+
+    for (final m in ['09', '10', '11']) {
+      await movimento('2026-$m-01', 200000, null, tipo: 'entrata');
+      await movimento('2026-$m-05', -8000, 'spesa.casa.utenze.luce');
+      await movimento('2026-$m-10', -2000, 'spesa.salute.farmacia.farmaci');
+      await movimento('2026-$m-20', m == '11' ? -30000 : -10000, 'spesa.svago.uscite');
+    }
+    await movimento('2026-12-03', -5000, 'spesa.svago.uscite'); // mese in corso: non conta
+
+    final consigli = ArchivioConsigli(archivio, oggi: () => DateTime(2026, 12, 8));
+    final dati = await consigli.leggiDati();
+    expect(dati.mesi.map((m) => m.mese.month), [6, 7, 8, 9, 10, 11]);
+    final novembre = dati.mesi.last;
+    expect(novembre.entrateCent, 200000);
+    expect(novembre.usciteCent, 40000);
+    expect(novembre.essenzialiCent, 10000);
+    expect(novembre.perCategoria[idCategoria('spesa.svago.uscite')], 30000);
+    expect(novembre.perCategoria[idCategoria('spesa.casa.utenze')], 8000);
+    expect(dati.nomiCategorie[idCategoria('spesa.svago.uscite')], 'svago › uscite');
+    expect(dati.annoDetraibili, 2026);
+    expect(dati.detraibili, {'Spese sanitarie': 6000});
+    // saldo 1.000 + 3 x 2.000 - 3 x 200 - 100 (ottobre e settembre) ... come nella lista conti
+    final saldo = (await archivio.conti().first).single.saldoCent;
+    expect(dati.saldoCorrentiCent, saldo);
+
+    var elenco = await consigli.calcola();
+    final crescita = elenco.firstWhere((c) => c.tipo == 'categoria_in_crescita');
+    expect(crescita.titolo, 'svago › uscite: +200% a novembre 2026');
+    expect(elenco.map((c) => c.tipo), contains('spese_730'));
+
+    await consigli.nascondi(crescita);
+    elenco = await consigli.calcola();
+    expect(elenco.where((c) => c.tipo == 'categoria_in_crescita'), isEmpty);
+    expect(await consigli.contaNascosti(), 1);
+    final riga = await db.get('SELECT tipo, periodo, stato, dati FROM insights');
+    expect(riga['periodo'], '2026-11-01');
+    expect(valoriPerServer('insights', {'dati': riga['dati']})['dati'], isA<Map<String, dynamic>>());
+
+    await consigli.ripristina(crescita);
+    expect((await consigli.calcola()).where((c) => c.tipo == 'categoria_in_crescita'), hasLength(1));
+    await consigli.nascondi(crescita);
+    await consigli.ripristinaNascosti();
+    expect(await consigli.contaNascosti(), 0);
   });
 }

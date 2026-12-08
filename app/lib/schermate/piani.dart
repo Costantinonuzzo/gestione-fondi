@@ -601,22 +601,36 @@ class _SchedaObiettivo extends StatelessWidget {
 }
 
 /// Crea o modifica un obiettivo di risparmio.
-Future<void> apriEditorObiettivo(BuildContext context, {Obiettivo? esistente}) {
-  return showDialog<void>(context: context, builder: (_) => _EditorObiettivo(esistente));
+/// Per un obiettivo nuovo si possono proporre [nome] e [importoCent].
+Future<void> apriEditorObiettivo(
+  BuildContext context, {
+  Obiettivo? esistente,
+  String? nome,
+  int? importoCent,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _EditorObiettivo(esistente, nome: nome, importoCent: importoCent),
+  );
 }
 
 class _EditorObiettivo extends StatefulWidget {
-  const _EditorObiettivo(this.e);
+  const _EditorObiettivo(this.e, {this.nome, this.importoCent});
   final Obiettivo? e;
+  final String? nome;
+  final int? importoCent;
 
   @override
   State<_EditorObiettivo> createState() => _EditorObiettivoState();
 }
 
 class _EditorObiettivoState extends State<_EditorObiettivo> {
-  late final _nome = TextEditingController(text: widget.e?.nome ?? '');
+  late final _nome = TextEditingController(text: widget.e?.nome ?? widget.nome ?? '');
   late final _importo = TextEditingController(
-    text: widget.e == null ? '' : formattaEuro(widget.e!.andamento.obiettivoCent, simbolo: '').trim(),
+    text: switch (widget.e?.andamento.obiettivoCent ?? widget.importoCent) {
+      final cent? => formattaEuro(cent, simbolo: '').trim(),
+      null => '',
+    },
   );
   late DateTime? _scadenza = widget.e?.scadenza;
   late String? _spazio = widget.e?.spaceId;

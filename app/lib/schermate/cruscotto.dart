@@ -11,6 +11,7 @@ import '../comune/grafici.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'consigli.dart';
 import 'dettaglio_categoria.dart';
 import 'esporta.dart';
 
@@ -81,6 +82,7 @@ class _Contenuto extends StatelessWidget {
           const _PrimoAvvio()
         else if (personale != null && contiPersonali.isEmpty)
           _ContiPersonali(personale: personale),
+        const PuntiDiAttenzione(),
         const _RiepilogoMese(),
         const SizedBox(height: 16),
         _ElencoConti(spazi: spazi, conti: conti),

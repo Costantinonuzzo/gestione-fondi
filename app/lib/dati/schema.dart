@@ -230,6 +230,16 @@ const schema = Schema([
       Index('versamenti_obiettivo', [IndexedColumn('goal_id')]),
     ],
   ),
+  // consigli nascosti dall'utente (gli altri si calcolano al volo)
+  Table('insights', [
+    Column.text('space_id'),
+    Column.text('tipo'),
+    Column.text('periodo'),
+    Column.text('dati'),
+    Column.text('stato'),
+    Column.text('created_at'),
+    Column.text('updated_at'),
+  ]),
   Table('import_batches', [
     Column.text('space_id'),
     Column.text('account_id'),
