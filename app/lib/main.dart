@@ -12,12 +12,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'configurazione.dart';
 import 'dati/archivio.dart';
 import 'dati/aggiornamenti.dart';
+import 'dati/avvisi.dart';
 import 'dati/banca.dart';
 import 'dati/blocco.dart';
 import 'dati/notifiche.dart';
 import 'dati/schema.dart';
 import 'dati/scontrini.dart';
 import 'dati/servizi.dart';
+import 'dati/sfondo.dart';
 import 'dati/sincronizzazione.dart';
 import 'schermate/blocco.dart';
 import 'schermate/cancello.dart';
@@ -39,6 +41,13 @@ Future<void> main() async {
   await archivio.caricaSezione();
 
   final promemoria = NotificheDiSistema.supportato ? GestorePromemoria(archivio, NotificheDiSistema()) : null;
+  final avvisi = NotificheDiSistema.supportato
+      ? GestoreAvvisi(
+          archivio,
+          NotificheDiSistema(),
+          inPrimoPiano: () => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+        )
+      : null;
 
   final banca = SincronizzatoreBanca(archivio, PonteBancaSupabase(client));
   final scontrini = supporto == null
@@ -58,6 +67,7 @@ Future<void> main() async {
       archivio: archivio,
       sinc: sinc,
       promemoria: promemoria,
+      avvisi: avvisi,
       banca: banca,
       scontrini: scontrini,
       blocco: blocco,
@@ -65,6 +75,18 @@ Future<void> main() async {
       child: const GestioneFondiApp(),
     ),
   );
+
+  avvisi?.avvia();
+  // telefono: banca e avvisi anche ad app chiusa; se parte con l'app aperta, aggiorna lei
+  LavoroInSfondo.ascolta(() async {
+    await SincronizzatoreBanca(
+      archivio,
+      PonteBancaSupabase(client, inSfondo: true),
+    ).aggiornaTutti(ogni: intervalloSfondo - const Duration(minutes: 30));
+    await banca.ricarica();
+    await avvisi?.controlla();
+  });
+  unawaited(archivio.avvisi.inSfondo().then((attivo) => LavoroInSfondo.imposta(attivo: attivo)));
 
   if (promemoria != null) {
     promemoria.avvia();

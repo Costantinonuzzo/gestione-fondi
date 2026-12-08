@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/aggiornamenti.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/avvisi.dart';
 import 'package:gestione_fondi/dati/backup.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
@@ -114,7 +115,8 @@ class CanaleFinto implements CanaleNotifiche {
   Future<bool> chiediPermesso() async => true;
 
   @override
-  Future<void> mostra(int id, String titolo, String testo) async => mostrate.add('$titolo | $testo');
+  Future<void> mostra(int id, String titolo, String testo, {bool avviso = false}) async =>
+      mostrate.add('$titolo | $testo');
 
   @override
   Future<void> programma(List<Promemoria> promemoria) async => programmate = promemoria;
@@ -864,6 +866,9 @@ void main() {
     final lotto = await db.get('SELECT formato, nome_file FROM import_batches');
     expect((lotto['formato'], lotto['nome_file']), ('psd2', 'Collegamento Revolut'));
     expect(banca.collegamenti.value!.single.ultimoAggiornamento, adesso);
+    // il movimento non ancora contabilizzato si vede a parte, fuori dai totali
+    final attesa = await archivio.inAttesa().first;
+    expect(attesa.map((m) => (m.descrizione, m.importoCent, m.conto)), [('Bar', -300, 'Revolut personale')]);
 
     // riaprendo l'app subito dopo non si richiama la banca
     expect(await banca.aggiornaTutti(), isEmpty);
@@ -875,7 +880,13 @@ void main() {
       ...ponte.transazioni,
       transazione(ref: 't5', importo: '40.00', data: '2026-12-08', controparte: 'Farmacia'),
     ];
+    ponte.transazioni.removeWhere((t) => t['status'] == 'PDNG');
     final secondo = await banca.aggiornaTutti();
+    expect(
+      await archivio.inAttesa().first,
+      isEmpty,
+      reason: 'contabilizzato o sparito: non e\' piu\' in attesa',
+    );
     expect(ponte.richiesteDal.last, DateTime(2026, 11, 28));
     expect((secondo.single.salvataggio!.importati, secondo.single.salvataggio!.saldiImpostati), (1, 0));
     expect((await archivio.conti().first).single.saldoCent, 196000);
@@ -1584,6 +1595,139 @@ void main() {
     final ancora = await archivio.importaDaBanca(esito: esito, accountId: conto, nomeBanca: 'Revolut');
     expect(ancora.importati, 0);
     expect(saldi[contanti], (await archivio.conti().first).firstWhere((c) => c.id == contanti).saldoCent);
+  });
+
+  test('avvisi: spese grandi, cointestato, addebiti doppi, budget, una volta sola', () async {
+    const altra = '22222222-2222-2222-2222-222222222222';
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Casa');
+    await db.execute("INSERT INTO profiles (id, nome) VALUES (?, 'Anna')", [altra]);
+    final mio = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final comune = await archivio.creaConto(
+      spaceId: coppia,
+      nome: 'Cointestato',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final oggi = DateTime(2026, 12, 20, 10);
+    final canale = CanaleFinto(programmabile: false);
+    var primoPiano = false;
+    final avvisi = GestoreAvvisi(
+      archivio,
+      canale,
+      pronto: () => true,
+      inPrimoPiano: () => primoPiano,
+      oggi: () => oggi,
+    );
+
+    // un movimento gia' presente prima di attivare gli avvisi non e' una novita'
+    await archivio.creaMovimento(
+      accountId: mio,
+      entrata: false,
+      importoCent: 90000,
+      data: DateTime(2026, 12, 19),
+      descrizione: 'Affitto vecchio',
+    );
+    expect(await avvisi.controlla(), isEmpty);
+    expect(canale.mostrate, isEmpty);
+
+    // dalla banca: una spesa grande e un riepilogo dei nuovi
+    final esito = leggiMovimentiBanca([
+      transazione(ref: 'g1', importo: '230.00', data: '2026-12-20', info: 'Mediaworld'),
+      transazione(ref: 'g2', importo: '49.99', data: '2026-12-19', info: 'AMAZON.IT'),
+      transazione(ref: 'g3', importo: '49.99', data: '2026-12-20', info: 'AMAZON.IT'),
+      transazione(ref: 'g4', importo: '8.00', data: '2026-12-20', info: 'Bar'),
+    ]);
+    await archivio.importaDaBanca(esito: esito, accountId: mio, nomeBanca: 'Revolut');
+    // l'altra persona inserisce a mano una spesa sul cointestato
+    final ristoranti = idCategoria('spesa.ristoranti_prova');
+    await db.execute(
+      'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) '
+      "VALUES (?, NULL, 1, 'spesa', 'Ristoranti', 'spesa.ristoranti_prova')",
+      [ristoranti],
+    );
+    await db.execute(
+      'INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione, created_by) '
+      "VALUES ('a1', ?, ?, '2026-12-20', -7000, 'uscita', 'registrato', 'Ristorante', ?)",
+      [coppia, comune, altra],
+    );
+    await db.execute(
+      'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) '
+      "VALUES ('s1', ?, 'a1', ?, -7000)",
+      [coppia, ristoranti],
+    );
+    // una spesa vecchia arrivata adesso non avvisa
+    await db.execute(
+      'INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) '
+      "VALUES ('v1', ?, ?, '2026-11-01', -99000, 'uscita', 'registrato', 'Vecchia')",
+      [personale, mio],
+    );
+    final primi = await avvisi.controlla();
+    expect(
+      primi.map((a) => a.tipo),
+      unorderedEquals([
+        TipoAvviso.spesaGrande,
+        TipoAvviso.spesaCointestato,
+        TipoAvviso.addebitoDoppio,
+        TipoAvviso.nuoviMovimenti,
+      ]),
+    );
+    expect(
+      canale.mostrate,
+      unorderedEquals([
+        'Spesa di 230,00 € | Mediaworld · Revolut',
+        'Spesa sul conto cointestato: 70,00 € | Ristorante · Anna · Cointestato',
+        'Possibile addebito doppio | AMAZON.IT: 49,99 € il 19/12 e il 20/12 · Revolut',
+        '3 movimenti nuovi | -49,99 € AMAZON.IT · -49,99 € AMAZON.IT · -8,00 € Bar',
+      ]),
+    );
+
+    // niente di nuovo: nessun avviso ripetuto
+    expect(await avvisi.controlla(), isEmpty);
+
+    // budget di coppia per i ristoranti: all'80% avvisa, poi quando lo supera
+    await archivio.piani.impostaLimite(spaceId: coppia, categoryId: ristoranti, importoCent: 8500);
+    primoPiano = true;
+    final budget = await avvisi.controlla();
+    expect(budget.map((a) => a.chiave), [startsWith('budget:')]);
+    expect(budget.single.titolo, 'Budget al 82%: Ristoranti (Casa)');
+    await archivio.creaMovimento(
+      accountId: comune,
+      entrata: false,
+      importoCent: 2000,
+      data: DateTime(2026, 12, 20),
+      descrizione: 'Gelato',
+      categoryId: ristoranti,
+    );
+    final superato = await avvisi.controlla();
+    // con l'app aperta niente riepilogo dei nuovi; spesa piccola e mia: niente avviso
+    expect(superato.map((a) => a.tipo), [TipoAvviso.budgetSuperato]);
+    expect(await avvisi.controlla(), isEmpty);
+
+    // soglie spente
+    await archivio.avvisi.impostaSoglie(
+      const SoglieAvvisi(
+        nuoviMovimenti: false,
+        spesaGrandeCent: 0,
+        cointestatoCent: 0,
+        addebitiDoppi: false,
+        budget: false,
+      ),
+    );
+    expect((await archivio.avvisi.soglie()).spesaGrandeCent, 0);
+    await archivio.creaMovimento(
+      accountId: mio,
+      entrata: false,
+      importoCent: 99900,
+      data: DateTime(2026, 12, 20),
+      descrizione: 'Divano',
+    );
+    expect(await avvisi.controlla(), isEmpty);
   });
 
   test('etichette: nomi senza doppioni, sui movimenti, rinomina che unisce, eliminazione', () async {

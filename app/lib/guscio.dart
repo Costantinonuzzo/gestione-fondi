@@ -38,6 +38,7 @@ const _sezioni = <_Sezione>[
 class _GuscioState extends State<Guscio> {
   int _indice = 0;
   AppLifecycleListener? _vita;
+  Timer? _ogniMezzora;
 
   @override
   void didChangeDependencies() {
@@ -55,6 +56,10 @@ class _GuscioState extends State<Guscio> {
 
       avvia();
       _vita = AppLifecycleListener(onResume: avvia);
+      // con l'app sempre aperta (es. sul PC) la banca si rilegge da sola ogni qualche ora
+      if (servizi.banca case final banca?) {
+        _ogniMezzora = Timer.periodic(const Duration(minutes: 30), (_) => unawaited(banca.avvia()));
+      }
     }
   }
 
@@ -76,6 +81,7 @@ class _GuscioState extends State<Guscio> {
   @override
   void dispose() {
     _vita?.dispose();
+    _ogniMezzora?.cancel();
     super.dispose();
   }
 

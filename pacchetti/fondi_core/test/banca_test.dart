@@ -214,4 +214,26 @@ void main() {
     expect(p.movimenti[4].valori['tipo'], 'uscita', reason: 'il bar resta una spesa');
     expect(p.batch.single['importati'], 3);
   });
+
+  test('movimenti in attesa: solo quelli PDNG, dal piu\' recente', () {
+    final attesa = leggiInAttesa([
+      tx(ref: 'B1', creditor: 'Esselunga'),
+      tx(ref: 'B2', status: 'PDNG', creditor: 'Bar Sport', amount: '4.50', data: '2026-12-06'),
+      tx(
+          ref: 'B3',
+          status: 'PDNG',
+          indicatore: 'CRDT',
+          debtor: 'Amazon',
+          info: ['Rimborso ordine'],
+          amount: '19.99',
+          data: '2026-12-07'),
+      tx(ref: 'B4', status: 'PDNG', amount: '0.00'),
+    ]);
+    expect(attesa, hasLength(2));
+    expect(attesa[0].descrizione, 'Rimborso ordine');
+    expect(attesa[0].importoCent, 1999);
+    expect(attesa[0].data, DateTime(2026, 12, 7));
+    expect(attesa[1].descrizione, 'Bar Sport');
+    expect(attesa[1].importoCent, -450);
+  });
 }

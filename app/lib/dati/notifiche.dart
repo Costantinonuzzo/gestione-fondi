@@ -20,7 +20,8 @@ abstract class CanaleNotifiche {
   /// Chiede il permesso di mostrare notifiche dove serve (Android 13+).
   Future<bool> chiediPermesso();
 
-  Future<void> mostra(int id, String titolo, String testo);
+  /// [avviso]: avvisi sui movimenti e sui budget (canale a parte dalle scadenze).
+  Future<void> mostra(int id, String titolo, String testo, {bool avviso = false});
 
   /// Sostituisce tutti gli avvisi programmati con [promemoria].
   Future<void> programma(List<Promemoria> promemoria);
@@ -35,6 +36,16 @@ class NotificheDiSistema implements CanaleNotifiche {
       'scadenze',
       'Scadenze',
       channelDescription: 'Promemoria di bollette, abbonamenti e altre spese ricorrenti',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  static const _dettagliAvvisi = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'avvisi',
+      'Avvisi sui movimenti',
+      channelDescription: 'Movimenti nuovi, spese grandi, addebiti doppi e budget',
       importance: Importance.high,
       priority: Priority.high,
     ),
@@ -71,10 +82,15 @@ class NotificheDiSistema implements CanaleNotifiche {
   }
 
   @override
-  Future<void> mostra(int id, String titolo, String testo) async {
+  Future<void> mostra(int id, String titolo, String testo, {bool avviso = false}) async {
     if (!supportato) return;
     await inizializza();
-    await _plugin.show(id: id, title: titolo, body: testo, notificationDetails: _dettagli);
+    await _plugin.show(
+      id: id,
+      title: titolo,
+      body: testo,
+      notificationDetails: avviso ? _dettagliAvvisi : _dettagli,
+    );
   }
 
   @override

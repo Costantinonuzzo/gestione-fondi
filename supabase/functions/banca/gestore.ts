@@ -32,7 +32,7 @@ class Errore extends Error {
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-gf-sfondo',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
@@ -158,6 +158,8 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
     });
 
   function intestazioniPsu(req: Request): Record<string, string> {
+    // lettura ad app chiusa: l'utente non c'è, la banca la conta tra le 4 giornaliere
+    if (req.headers.get('x-gf-sfondo') === '1') return {};
     // l'utente è presente: la banca non conta la richiesta tra le 4 giornaliere senza utente
     const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
     const agente = req.headers.get('user-agent') ?? '';

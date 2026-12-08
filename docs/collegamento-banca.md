@@ -103,6 +103,21 @@ In alto in Cruscotto e Movimenti la scelta **Tutto · Personale · Coppia**
 mostra tutti i conti, solo i propri personali o solo quelli condivisi. Resta
 salvata sul dispositivo.
 
+## Aggiornamenti automatici e avvisi
+
+- **App aperta**: i movimenti si rileggono all'apertura, quando l'app torna in
+  primo piano e, se resta aperta (es. sul PC), da sola ogni 4 ore circa.
+- **Telefono, app chiusa**: circa ogni 6 ore Android legge la banca, scarica i
+  movimenti dell'altra persona e manda gli avvisi. Si spegne in **Profilo →
+  Avvisi → Controlla anche ad app chiusa**. Senza l'utente presente la banca
+  concede 4 letture al giorno, per questo non si legge più spesso.
+- **Movimenti in attesa**: quelli che la banca mostra ma non ha ancora
+  contabilizzato compaiono in cima a **Movimenti**, in grigio, e non contano
+  nei totali finché non diventano movimenti veri.
+- **Avvisi** (Profilo → Avvisi): riepilogo dei movimenti nuovi, spese sopra
+  una soglia, spese sul conto cointestato inserite dall'altra persona o arrivate
+  dalla banca, possibili addebiti doppi, budget all'80% e superati.
+
 ## Problemi comuni
 
 - **"Il server non è ancora pronto"**: la funzione non è pubblicata (passo 4) o

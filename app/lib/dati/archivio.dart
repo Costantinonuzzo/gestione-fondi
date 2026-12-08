@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:powersync/powersync.dart';
 import 'package:uuid/uuid.dart';
 
+import 'avvisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
 import 'etichette.dart';
@@ -56,6 +57,22 @@ class Conto {
   final String? istituto;
   final int saldoCent;
   final bool spazioCondiviso;
+}
+
+/// Movimento non ancora contabilizzato dalla banca (solo su questo dispositivo).
+class VoceInAttesa {
+  const VoceInAttesa({
+    required this.accountId,
+    required this.conto,
+    required this.data,
+    required this.importoCent,
+    required this.descrizione,
+  });
+  final String accountId;
+  final String conto;
+  final DateTime data;
+  final int importoCent;
+  final String descrizione;
 }
 
 class VoceMovimento {
@@ -266,6 +283,7 @@ class Archivio {
   late final piani = ArchivioPiani(this);
   late final consigli = ArchivioConsigli(this);
   late final promemoria = ArchivioPromemoria(this);
+  late final avvisi = ArchivioAvvisi(this);
   late final patrimonio = ArchivioPatrimonio(this);
   late final coppia = ArchivioCoppia(this);
   late final previsione = ArchivioPrevisione(this);
@@ -399,6 +417,47 @@ class Archivio {
       );
 
   /// Movimenti della sezione scelta, dal piu' recente.
+  /// Movimenti che la banca non ha ancora contabilizzato, dal piu' recente.
+  Stream<List<VoceInAttesa>> inAttesa() => perSezione(
+    (tipo) => db
+        .watch(
+          '''
+          SELECT w.id, w.account_id, w.data, w.importo_cent, w.descrizione, a.nome AS conto
+          FROM in_attesa w
+          JOIN accounts a ON a.id = w.account_id AND a.deleted_at IS NULL
+          WHERE (? IS NULL OR a.space_id IN (SELECT id FROM spaces WHERE tipo = ?))
+          ORDER BY w.data DESC, w.id
+          ''',
+          parameters: [tipo, tipo],
+          triggerOnTables: const {'in_attesa', 'accounts'},
+        )
+        .map(
+          (r) => [
+            for (final x in r)
+              VoceInAttesa(
+                accountId: x['account_id'] as String,
+                conto: x['conto'] as String? ?? '',
+                data: DateTime.parse(x['data'] as String),
+                importoCent: x['importo_cent'] as int,
+                descrizione: x['descrizione'] as String? ?? '',
+              ),
+          ],
+        ),
+  );
+
+  /// Sostituisce i movimenti in attesa di un conto con quelli appena letti dalla banca.
+  Future<void> salvaInAttesa(String accountId, List<MovimentoInAttesa> elenco) => db.writeTransaction((
+    tx,
+  ) async {
+    await tx.execute('DELETE FROM in_attesa WHERE account_id = ?', [accountId]);
+    for (final m in elenco) {
+      await tx.execute(
+        'INSERT INTO in_attesa (id, account_id, data, importo_cent, descrizione) VALUES (uuid(), ?, ?, ?, ?)',
+        [accountId, _giorno(m.data), m.importoCent, m.descrizione],
+      );
+    }
+  });
+
   Stream<List<VoceMovimento>> movimenti({int limite = 500}) =>
       perSezione((tipo) => _movimenti(limite: limite, tipoSpazio: tipo));
 

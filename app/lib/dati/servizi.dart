@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'aggiornamenti.dart';
 import 'archivio.dart';
+import 'avvisi.dart';
 import 'banca.dart';
 import 'blocco.dart';
 import 'notifiche.dart';
@@ -15,6 +16,7 @@ class Servizi extends InheritedWidget {
     required this.archivio,
     required this.sinc,
     this.promemoria,
+    this.avvisi,
     this.banca,
     this.scontrini,
     this.blocco,
@@ -27,6 +29,9 @@ class Servizi extends InheritedWidget {
 
   /// Avvisi delle scadenze; assente dove le notifiche non ci sono (es. nei test).
   final GestorePromemoria? promemoria;
+
+  /// Avvisi su movimenti e budget; assente dove le notifiche non ci sono.
+  final GestoreAvvisi? avvisi;
 
   /// Movimenti dalla banca (PSD2); assente nei test che non lo usano.
   final SincronizzatoreBanca? banca;
@@ -53,6 +58,7 @@ class Servizi extends InheritedWidget {
       archivio != oldWidget.archivio ||
       sinc != oldWidget.sinc ||
       promemoria != oldWidget.promemoria ||
+      avvisi != oldWidget.avvisi ||
       banca != oldWidget.banca ||
       scontrini != oldWidget.scontrini ||
       blocco != oldWidget.blocco ||

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:fondi_core/fondi_core.dart' show SoglieAvvisi;
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' show SyncStatus;
 
@@ -9,6 +10,7 @@ import '../comune/formati.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import '../dati/sfondo.dart';
 import 'aggiornamento.dart';
 import 'backup.dart';
 import 'banca.dart';
@@ -241,9 +243,140 @@ class _ProfiloState extends State<Profilo> {
             Text('Promemoria', style: testo.titleMedium),
             const _Promemoria(),
           ],
+          if (servizi.avvisi != null) ...[
+            const SizedBox(height: 16),
+            Text('Avvisi', style: testo.titleMedium),
+            const SezioneAvvisi(),
+          ],
           const SizedBox(height: 16),
           Text('App', style: testo.titleMedium),
           SezioneVersione(controllo: servizi.aggiornamenti),
+        ],
+      ),
+    );
+  }
+}
+
+/// Avvisi su movimenti e budget, su questo dispositivo.
+class SezioneAvvisi extends StatefulWidget {
+  const SezioneAvvisi({super.key});
+
+  @override
+  State<SezioneAvvisi> createState() => _SezioneAvvisiState();
+}
+
+class _SezioneAvvisiState extends State<SezioneAvvisi> {
+  SoglieAvvisi? _soglie;
+  bool _sfondo = true;
+
+  static const _grandi = [0, 5000, 10000, 15000, 20000, 30000, 50000];
+  static const _cointestato = [0, 2000, 5000, 10000, 20000];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_soglie == null) unawaited(_carica());
+  }
+
+  Future<void> _carica() async {
+    final a = Servizi.of(context).archivio.avvisi;
+    final soglie = await a.soglie();
+    final sfondo = await a.inSfondo();
+    if (mounted) {
+      setState(() {
+        _soglie = soglie;
+        _sfondo = sfondo;
+      });
+    }
+  }
+
+  Future<void> _cambia({bool? nuovi, int? grande, int? cointestato, bool? doppi, bool? budget}) async {
+    final servizi = Servizi.of(context);
+    final s = _soglie!;
+    await servizi.archivio.avvisi.impostaSoglie(
+      SoglieAvvisi(
+        nuoviMovimenti: nuovi ?? s.nuoviMovimenti,
+        spesaGrandeCent: grande ?? s.spesaGrandeCent,
+        cointestatoCent: cointestato ?? s.cointestatoCent,
+        addebitiDoppi: doppi ?? s.addebitiDoppi,
+        budget: budget ?? s.budget,
+      ),
+    );
+    await servizi.avvisi?.canale.chiediPermesso();
+    await _carica();
+  }
+
+  Future<void> _cambiaSfondo(bool attivo) async {
+    final servizi = Servizi.of(context);
+    await servizi.archivio.avvisi.impostaInSfondo(attivo);
+    await LavoroInSfondo.imposta(attivo: attivo);
+    await _carica();
+  }
+
+  String _soglia(int cent) => cent == 0 ? 'Mai' : 'Da ${euro(cent).replaceFirst(',00', '')}';
+
+  Widget _scelta(int valore, List<int> scelte, ValueChanged<int> cambia) => DropdownButton<int>(
+    value: scelte.contains(valore) ? valore : null,
+    hint: Text(_soglia(valore)),
+    onChanged: (v) {
+      if (v != null) cambia(v);
+    },
+    items: [for (final v in scelte) DropdownMenuItem(value: v, child: Text(_soglia(v)))],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _soglie;
+    if (s == null) return const SizedBox.shrink();
+    return Card(
+      child: Column(
+        children: [
+          SwitchListTile(
+            secondary: const Icon(Icons.fiber_new_outlined),
+            title: const Text('Movimenti nuovi'),
+            subtitle: const Text('Un riepilogo quando arrivano movimenti dalla banca e l\'app non è aperta'),
+            value: s.nuoviMovimenti,
+            onChanged: (v) => _cambia(nuovi: v),
+          ),
+          ListTile(
+            leading: const Icon(Icons.priority_high),
+            title: const Text('Spese grandi'),
+            subtitle: const Text('Su qualsiasi conto, tranne bollette e abbonamenti già noti'),
+            trailing: _scelta(s.spesaGrandeCent, _grandi, (v) => _cambia(grande: v)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.group_outlined),
+            title: const Text('Spese sul conto cointestato'),
+            subtitle: const Text('Quelle che non hai inserito tu, così sai cosa esce dal conto comune'),
+            trailing: _scelta(s.cointestatoCent, _cointestato, (v) => _cambia(cointestato: v)),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.content_copy_outlined),
+            title: const Text('Possibili addebiti doppi'),
+            subtitle: const Text('Stesso importo e stessa descrizione sullo stesso conto entro 2 giorni'),
+            value: s.addebitiDoppi,
+            onChanged: (v) => _cambia(doppi: v),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.pie_chart_outline),
+            title: const Text('Budget'),
+            subtitle: const Text(
+              'Quando una categoria arriva all\'80% del limite del mese e quando lo supera',
+            ),
+            value: s.budget,
+            onChanged: (v) => _cambia(budget: v),
+          ),
+          if (LavoroInSfondo.supportato)
+            SwitchListTile(
+              secondary: const Icon(Icons.sync),
+              title: const Text('Controlla anche ad app chiusa'),
+              subtitle: const Text(
+                'Circa ogni 6 ore il telefono legge i movimenti dalla banca e manda gli avvisi, '
+                'anche senza aprire l\'app',
+              ),
+              value: _sfondo,
+              onChanged: _cambiaSfondo,
+            ),
         ],
       ),
     );

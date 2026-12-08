@@ -149,6 +149,62 @@ EsitoImportRevolut leggiMovimentiBanca(
   return EsitoImportRevolut(movimenti, scartate, transazioni.length);
 }
 
+/// Movimento non ancora contabilizzato (stato PDNG): la banca lo mostra ma
+/// puo' ancora cambiare importo o sparire, quindi non entra nei movimenti.
+class MovimentoInAttesa {
+  const MovimentoInAttesa({
+    required this.data,
+    required this.importoCent,
+    required this.descrizione,
+    this.valuta = 'EUR',
+  });
+
+  final DateTime data;
+
+  /// Negativo per le uscite.
+  final int importoCent;
+  final String descrizione;
+  final String valuta;
+}
+
+/// I movimenti in attesa (PDNG) della risposta della banca, dal piu' recente.
+List<MovimentoInAttesa> leggiInAttesa(List<Map<String, dynamic>> transazioni) {
+  final out = <MovimentoInAttesa>[];
+  for (final t in transazioni) {
+    if ((_testo(t['status']) ?? 'BOOK').toUpperCase() != 'PDNG') continue;
+    final importo = t['transaction_amount'];
+    final testoImporto = importo is Map ? '${importo['amount'] ?? ''}' : '';
+    final int cent;
+    try {
+      cent = centesimiDaTesto(testoImporto).abs();
+    } on FormatException {
+      continue;
+    }
+    if (cent == 0) continue;
+    final data = DateTime.tryParse(
+      _testo(t['transaction_date']) ?? _testo(t['value_date']) ?? _testo(t['booking_date']) ?? '',
+    );
+    if (data == null) continue;
+    final uscita = (_testo(t['credit_debit_indicator']) ?? '').toUpperCase() == 'DBIT' ||
+        testoImporto.trim().startsWith('-');
+    String? nomeDi(Object? parte) => parte is Map ? _testo(parte['name']) : null;
+    final controparte = uscita ? nomeDi(t['creditor']) : nomeDi(t['debtor']);
+    final informazioni = t['remittance_information'] is List
+        ? _testo((t['remittance_information'] as List).whereType<String>().join(' '))
+        : _testo(t['remittance_information']);
+    out.add(
+      MovimentoInAttesa(
+        data: data,
+        importoCent: uscita ? -cent : cent,
+        descrizione: informazioni ?? controparte ?? 'Movimento in attesa',
+        valuta: (importo is Map ? _testo(importo['currency']) : null)?.toUpperCase() ?? 'EUR',
+      ),
+    );
+  }
+  out.sort((a, b) => b.data.compareTo(a.data));
+  return out;
+}
+
 /// Saldo dalla risposta di `GET /accounts/{uid}/balances`, preferendo il contabile.
 int? saldoBanca(List<Map<String, dynamic>> saldi) {
   const preferiti = ['CLBD', 'ITBD', 'XPCD', 'ITAV', 'CLAV', 'OPBD'];

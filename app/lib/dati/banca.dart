@@ -122,8 +122,11 @@ abstract interface class PonteBanca {
 }
 
 class PonteBancaSupabase implements PonteBanca {
-  PonteBancaSupabase(this.client);
+  PonteBancaSupabase(this.client, {this.inSfondo = false});
   final SupabaseClient client;
+
+  /// Letture fatte ad app chiusa: la banca le conta tra le 4 giornaliere senza utente.
+  final bool inSfondo;
 
   Future<dynamic> _chiama(String via, {Map<String, dynamic>? corpo, Map<String, String>? parametri}) async {
     try {
@@ -132,6 +135,7 @@ class PonteBancaSupabase implements PonteBanca {
         body: corpo,
         queryParameters: parametri,
         method: corpo == null ? HttpMethod.get : HttpMethod.post,
+        headers: inSfondo ? const {'x-gf-sfondo': '1'} : null,
       );
       return r.data;
     } on FunctionsFetchException catch (e) {
@@ -269,6 +273,7 @@ class SincronizzatoreBanca {
         saldoBancaCent: saldoBanca(lettura.saldi),
         oggi: oggi,
       );
+      await archivio.salvaInAttesa(c.accountId, leggiInAttesa(lettura.transazioni));
       esito = AggiornamentoBanca(c, salvataggio: salvataggio);
     } on ErroreBanca catch (e) {
       esito = AggiornamentoBanca(c, errore: e);
@@ -322,6 +327,7 @@ class SincronizzatoreBanca {
       saldoBancaCent: saldoBanca(lettura.saldi),
       oggi: oggi,
     );
+    await archivio.salvaInAttesa(c.accountId, leggiInAttesa(lettura.transazioni));
     esiti.value = {...esiti.value, c.id: AggiornamentoBanca(c, salvataggio: esito.salvataggio)};
     try {
       await ricarica();
@@ -332,13 +338,14 @@ class SincronizzatoreBanca {
   }
 
   /// Aggiorna i collegamenti attivi; con [forza] anche quelli letti da poco.
-  Future<List<AggiornamentoBanca>> aggiornaTutti({bool forza = false}) async {
+  /// [ogni]: quanto tempo deve essere passato dall'ultima lettura (di default [intervallo]).
+  Future<List<AggiornamentoBanca>> aggiornaTutti({bool forza = false, Duration? ogni}) async {
     final elenco = await ricarica();
     final risultati = <AggiornamentoBanca>[];
     final adesso = _adesso();
     for (final c in elenco.where((c) => c.attivo)) {
       final ultimo = c.ultimoAggiornamento;
-      if (!forza && ultimo != null && adesso.difference(ultimo) < intervallo) continue;
+      if (!forza && ultimo != null && adesso.difference(ultimo) < (ogni ?? intervallo)) continue;
       risultati.add(await aggiorna(c));
     }
     if (risultati.isNotEmpty) await ricarica();

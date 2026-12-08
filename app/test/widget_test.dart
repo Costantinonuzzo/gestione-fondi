@@ -39,7 +39,8 @@ class CanaleFinto implements CanaleNotifiche {
   Future<bool> chiediPermesso() async => true;
 
   @override
-  Future<void> mostra(int id, String titolo, String testo) async => mostrate.add(titolo);
+  Future<void> mostra(int id, String titolo, String testo, {bool avviso = false}) async =>
+      mostrate.add(titolo);
 
   @override
   Future<void> programma(List<Promemoria> promemoria) async {}
@@ -217,14 +218,24 @@ void main() {
           "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
           [personale, utente],
         );
-        await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+        final revolut = await archivio.creaConto(
+          spaceId: personale,
+          nome: 'Revolut personale',
+          tipo: 'corrente',
+        );
         await archivio.creaConto(spaceId: personale, nome: 'Contanti', tipo: 'contanti');
+        await archivio.salvaInAttesa(revolut, [
+          MovimentoInAttesa(data: DateTime(2026, 12, 8), importoCent: -300, descrizione: 'Bar Sport'),
+        ]);
       });
 
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
       await aspetta(tester, find.text('Nuovo movimento'));
+      // il movimento non ancora contabilizzato dalla banca si vede in cima
+      await aspetta(tester, find.text('Bar Sport'));
+      expect(find.textContaining('In attesa ·'), findsOneWidget);
       await tester.tap(find.text('Nuovo movimento'));
       await aspetta(tester, find.text('Importo'));
       // per una spesa propone i contanti

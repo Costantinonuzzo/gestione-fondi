@@ -57,6 +57,7 @@ class Finto {
   chiamate: string[] = [];
   contatore = 0;
   sessioneScaduta = false;
+  ipAtteso: string | undefined = '1.2.3.4';
 
   filtra(righe: Riga[], q: URLSearchParams): Riga[] {
     return righe.filter((r) => {
@@ -145,7 +146,7 @@ class Finto {
     if (via.startsWith('/sessions/') && metodo === 'DELETE') return Response.json({});
     if (via === '/accounts/uid-eur/transactions') {
       if (this.sessioneScaduta) return Response.json({ message: 'Session expired' }, { status: 401 });
-      assert.equal(intestazioni['Psu-Ip-Address'], '1.2.3.4');
+      assert.equal(intestazioni['Psu-Ip-Address'], this.ipAtteso);
       const continua = url.searchParams.get('continuation_key');
       return continua
         ? Response.json({ transactions: [{ entry_reference: 't2' }], continuation_key: null })
@@ -184,7 +185,7 @@ function ambiente(extra: Record<string, string> = {}) {
 
 const adesso = () => new Date('2026-12-08T10:00:00Z');
 
-function richiesta(metodo: string, via: string, corpo?: unknown, token = 'tok-u1') {
+function richiesta(metodo: string, via: string, corpo?: unknown, token = 'tok-u1', extra: Record<string, string> = {}) {
   return new Request(`${SUPABASE}/functions/v1/banca/${via}`, {
     method: metodo,
     headers: {
@@ -192,6 +193,7 @@ function richiesta(metodo: string, via: string, corpo?: unknown, token = 'tok-u1
       'Content-Type': 'application/json',
       'x-forwarded-for': '1.2.3.4, 10.0.0.1',
       'user-agent': 'GestioneFondi/1.0',
+      ...extra,
     },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   });
@@ -322,4 +324,19 @@ test('consenso rifiutato, sessione scaduta e consenso oltre la data', async () =
   const c = elenco.collegamenti.find((x: Riga) => x.id === collegamento_id);
   assert.equal(c.stato, 'scaduto');
   assert.equal(riga2.stato, 'scaduto');
+});
+
+test('lettura ad app chiusa: senza i dati dell\'utente presente', async () => {
+  const f = new Finto();
+  const gestisci = creaGestore(ambiente(), f.fetch, adesso);
+  const { collegamento_id } = await (
+    await gestisci(richiesta('POST', 'collega', { account_id: 'a1', banca: 'Revolut' }))
+  ).json();
+  const riga = f.tabelle.bank_connections[0];
+  await gestisci(new Request(`${SUPABASE}/functions/v1/banca/ritorno?code=codice-ok&state=${riga.richiesta}`));
+  f.ipAtteso = undefined;
+  const r = await gestisci(
+    richiesta('POST', 'movimenti', { collegamento_id, dal: '2026-11-01' }, 'tok-u1', { 'x-gf-sfondo': '1' }),
+  );
+  assert.equal(r.status, 200);
 });
