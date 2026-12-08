@@ -9,8 +9,10 @@ import '../dati/ricerca.dart';
 import '../dati/servizi.dart';
 import 'banca.dart';
 import 'dettaglio_movimento.dart';
+import 'etichette.dart';
 import 'filtri_movimenti.dart';
 import 'importa_revolut.dart';
+import 'nuovo_movimento.dart';
 
 /// Elenco dei movimenti della sezione scelta (tutti, personali o di coppia),
 /// raggruppati per giorno, con ricerca e filtri (periodo, importo, tipo, conto,
@@ -28,6 +30,127 @@ class _MovimentiState extends State<Movimenti> {
   Stream<AlberoCategorie>? _categorie;
   var _filtro = const FiltroMovimenti();
 
+  /// Movimenti scelti per una modifica multipla (vuoto = nessuna selezione).
+  final _scelti = <String>{};
+  List<VoceMovimento> _visibili = const [];
+
+  List<VoceMovimento> get _selezionati => [
+    for (final m in _visibili)
+      if (_scelti.contains(m.id)) m,
+  ];
+
+  void _scegli(VoceMovimento m) => setState(() {
+    if (!_scelti.remove(m.id)) _scelti.add(m.id);
+  });
+
+  void _avvisa(String testo) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testo)));
+
+  Future<void> _categoriaATutti() async {
+    final scelti = _selezionati;
+    if (scelti.isEmpty) return;
+    final archivio = Servizi.of(context).archivio;
+    final tipo = tipoCategoriaPer(scelti.first);
+    final c = await scegliCategoria(context, tipo: tipo);
+    if (c == null || !mounted) return;
+    final adatti = [
+      for (final m in scelti)
+        if (tipoCategoriaPer(m) == tipo) m,
+    ];
+    final n = await archivio.assegnaCategoriaATutti(adatti, c.id);
+    if (!mounted) return;
+    setState(_scelti.clear);
+    final saltati = scelti.length - n;
+    _avvisa(
+      'Categoria "${c.nome}" a $n movimenti'
+      '${saltati > 0 ? ' ($saltati saltati: trasferimenti, divisi o di altro tipo)' : ''}',
+    );
+  }
+
+  Future<void> _etichettaATutti() async {
+    final scelti = _selezionati;
+    if (scelti.isEmpty) return;
+    final etichette = Servizi.of(context).archivio.etichette;
+    final spazi = {for (final m in scelti) m.spaceId};
+    String? nome;
+    if (spazi.length == 1) {
+      final e = await scegliEtichetta(context, spaceId: spazi.single);
+      nome = e?.nome;
+    } else {
+      nome = await _chiediNome();
+    }
+    if (nome == null || nome.trim().isEmpty || !mounted) return;
+    final perSpazio = {for (final s in spazi) s: await etichette.trovaOCrea(s, nome)};
+    for (final m in scelti) {
+      await etichette.aggiungi(transactionId: m.id, etichetta: perSpazio[m.spaceId]!);
+    }
+    if (!mounted) return;
+    setState(_scelti.clear);
+    _avvisa('Etichetta #${perSpazio.values.first.nome} a ${scelti.length} movimenti');
+  }
+
+  Future<String?> _chiediNome() {
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Etichetta'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Nome', hintText: 'es. vacanze'),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Aggiungi')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _trasferimentoATutti() async {
+    final scelti = _selezionati;
+    if (scelti.isEmpty) return;
+    final n = await Servizi.of(context).archivio.segnaTrasferimentoATutti(scelti, trasferimento: true);
+    if (!mounted) return;
+    setState(_scelti.clear);
+    _avvisa('$n movimenti segnati come trasferimento interno');
+  }
+
+  PreferredSizeWidget _barraSelezione() => AppBar(
+    leading: IconButton(
+      tooltip: 'Annulla la selezione',
+      onPressed: () => setState(_scelti.clear),
+      icon: const Icon(Icons.close),
+    ),
+    title: Text(_scelti.length == 1 ? '1 selezionato' : '${_scelti.length} selezionati'),
+    actions: [
+      IconButton(
+        tooltip: 'Seleziona tutti quelli in elenco',
+        onPressed: () => setState(() => _scelti.addAll(_visibili.map((m) => m.id))),
+        icon: const Icon(Icons.select_all),
+      ),
+      TextButton.icon(
+        onPressed: _categoriaATutti,
+        icon: const Icon(Icons.label_outline),
+        label: const Text('Categoria'),
+      ),
+      TextButton.icon(
+        onPressed: _etichettaATutti,
+        icon: const Icon(Icons.sell_outlined),
+        label: const Text('Etichetta'),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: TextButton.icon(
+          onPressed: _trasferimentoATutti,
+          icon: const Icon(Icons.swap_horiz),
+          label: const Text('Trasferimento'),
+        ),
+      ),
+    ],
+  );
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -44,37 +167,48 @@ class _MovimentiState extends State<Movimenti> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Movimenti'),
-        actions: [
-          if (Servizi.of(context).banca != null)
-            TextButton.icon(
-              onPressed: () => apriBanca(context),
-              icon: const Icon(Icons.account_balance_outlined),
-              label: const Text('Banca'),
+      floatingActionButton: _scelti.isNotEmpty
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'nuovo-dai-movimenti',
+              onPressed: () => apriNuovoMovimento(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Nuovo movimento'),
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextButton.icon(
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ImportaRevolut())),
-              icon: const Icon(Icons.upload_file_outlined),
-              label: const Text('Importa estratto conto'),
+      appBar: _scelti.isNotEmpty
+          ? _barraSelezione()
+          : AppBar(
+              title: const Text('Movimenti'),
+              actions: [
+                if (Servizi.of(context).banca != null)
+                  TextButton.icon(
+                    onPressed: () => apriBanca(context),
+                    icon: const Icon(Icons.account_balance_outlined),
+                    label: const Text('Banca'),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: (_) => const ImportaRevolut())),
+                    icon: const Icon(Icons.upload_file_outlined),
+                    label: const Text('Importa estratto conto'),
+                  ),
+                ),
+              ],
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(64),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: SearchBar(
+                    hintText: 'Cerca per descrizione, categoria, conto, etichetta o importo',
+                    leading: const Icon(Icons.search),
+                    onChanged: (v) => setState(() => _filtro = _filtro.copia(testo: v.trim())),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: SearchBar(
-              hintText: 'Cerca per descrizione, categoria, conto, etichetta o importo',
-              leading: const Icon(Icons.search),
-              onChanged: (v) => setState(() => _filtro = _filtro.copia(testo: v.trim())),
-            ),
-          ),
-        ),
-      ),
       body: StreamBuilder<AlberoCategorie>(
         stream: _categorie,
         builder: (context, cat) => StreamBuilder<List<VoceMovimento>>(
@@ -86,6 +220,7 @@ class _MovimentiState extends State<Movimenti> {
             final daFare = tutti.where((m) => m.daCategorizzare).length;
             final conti = <String, String>{for (final m in tutti) m.accountId: m.conto};
             final elenco = tutti.where((m) => _filtro.corrisponde(m, albero: albero)).toList();
+            _visibili = elenco;
             final filtri = Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Wrap(
@@ -99,6 +234,13 @@ class _MovimentiState extends State<Movimenti> {
                     showCheckmark: false,
                     onSelected: (_) => _apriFiltri(tutti, albero),
                   ),
+                  if (_scelti.isEmpty)
+                    ActionChip(
+                      avatar: const Icon(Icons.checklist, size: 18),
+                      label: const Text('Seleziona'),
+                      tooltip: 'Scegli più movimenti per cambiarli insieme',
+                      onPressed: elenco.isEmpty ? null : () => setState(() => _scelti.add(elenco.first.id)),
+                    ),
                   FilterChip(
                     label: Text('Da categorizzare ($daFare)'),
                     selected: _filtro.soloDaCategorizzare,
@@ -165,9 +307,17 @@ class _MovimentiState extends State<Movimenti> {
                   ),
                 );
               }
-              righe.add(RigaVoce(m, albero: albero, onTap: () => apriMovimento(context, m, albero)));
+              righe.add(
+                RigaVoce(
+                  m,
+                  albero: albero,
+                  selezionato: _scelti.isEmpty ? null : _scelti.contains(m.id),
+                  onTap: () => _scelti.isEmpty ? apriMovimento(context, m, albero) : _scegli(m),
+                  onLongPress: () => _scegli(m),
+                ),
+              );
             }
-            return ListView(padding: const EdgeInsets.only(bottom: 24), children: righe);
+            return ListView(padding: const EdgeInsets.only(bottom: 88), children: righe);
           },
         ),
       ),
@@ -176,10 +326,14 @@ class _MovimentiState extends State<Movimenti> {
 }
 
 class RigaVoce extends StatelessWidget {
-  const RigaVoce(this.m, {super.key, this.albero, this.onTap});
+  const RigaVoce(this.m, {super.key, this.albero, this.onTap, this.onLongPress, this.selezionato});
   final VoceMovimento m;
   final AlberoCategorie? albero;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// null = nessuna selezione in corso; altrimenti la riga mostra la casella.
+  final bool? selezionato;
 
   @override
   Widget build(BuildContext context) {
@@ -195,7 +349,11 @@ class RigaVoce extends StatelessWidget {
     return ListTile(
       dense: true,
       onTap: onTap,
-      leading: conCategoria
+      onLongPress: onLongPress,
+      selected: selezionato ?? false,
+      leading: selezionato != null
+          ? Checkbox(value: selezionato, onChanged: (_) => onTap?.call())
+          : conCategoria
           ? Icon(iconaCategoria(albero!, m.categoryId), color: coloreCategoria(albero!, m.categoryId))
           : Icon(
               giroconto

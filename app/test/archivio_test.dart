@@ -1309,6 +1309,283 @@ void main() {
     expect(await db.getAll('SELECT * FROM ps_crud'), isEmpty, reason: 'la scelta non va sul server');
   });
 
+  test('movimenti a mano: spesa, entrata, trasferimento tra spazi, modifica ed eliminazione', () async {
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    final mio = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut personale',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final contanti = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Contanti',
+      tipo: 'contanti',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final comune = await archivio.creaConto(
+      spaceId: coppia,
+      nome: 'Cointestato',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final cibo = idCategoria('spesa.alimentari.supermercato.supermercato');
+    final giorno = DateTime(2026, 12, 5);
+
+    await archivio.creaMovimento(
+      accountId: contanti,
+      entrata: false,
+      importoCent: 1250,
+      data: giorno,
+      descrizione: 'Mercato',
+      categoryId: cibo,
+    );
+    await archivio.creaMovimento(
+      accountId: mio,
+      entrata: true,
+      importoCent: 5000,
+      data: giorno,
+      descrizione: 'Regalo',
+    );
+    await archivio.creaTrasferimento(daContoId: mio, aContoId: comune, importoCent: 30000, data: giorno);
+    await archivio.creaTrasferimento(
+      daContoId: mio,
+      aContoId: contanti,
+      importoCent: 5000,
+      data: giorno,
+      descrizione: 'Prelievo',
+    );
+
+    final elenco = await archivio.movimenti().first;
+    expect(elenco, hasLength(6));
+    expect(elenco.every((m) => m.manuale), isTrue);
+    final mercato = elenco.firstWhere((m) => m.descrizione == 'Mercato');
+    expect(mercato.importoCent, -1250);
+    expect(mercato.categoryId, cibo);
+    expect(
+      elenco.firstWhere((m) => m.descrizione == 'Regalo').categoryId,
+      idCategoria(CategoriePredefinite.entrataVaria),
+    );
+    // il trasferimento verso il cointestato: due gambe, una per spazio, fuori dai totali
+    final versamento = elenco.where((m) => m.descrizione == 'Trasferimento').toList();
+    expect(versamento.map((m) => m.importoCent).toSet(), {-30000, 30000});
+    expect(versamento.map((m) => m.spaceId).toSet(), {personale, coppia});
+    expect(versamento.first.girocontoId, versamento.last.girocontoId);
+    final totali = await archivio.totaliMese(DateTime(2026, 12)).first;
+    expect((totali.entrateCent, totali.usciteCent), (5000, 1250));
+    final saldi = {for (final c in await archivio.conti().first) c.nome: c.saldoCent};
+    expect(saldi, {'Cointestato': 30000, 'Revolut personale': 5000 - 30000 - 5000, 'Contanti': 5000 - 1250});
+    final mieRighe = await db.getAll("SELECT pagato_da FROM transactions WHERE account_id = ?", [comune]);
+    expect(mieRighe.single['pagato_da'], isNull, reason: 'sul cointestato decide la sezione coppia');
+
+    // modifica: il trasferimento cambia anche l'altra gamba
+    final prelievo = elenco.firstWhere((m) => m.descrizione == 'Prelievo' && m.importoCent < 0);
+    await archivio.modificaMovimento(
+      prelievo,
+      importoCent: 6000,
+      data: DateTime(2026, 12, 6),
+      descrizione: 'Bancomat',
+    );
+    final dopo = await archivio.movimenti().first;
+    final gambe = dopo.where((m) => m.girocontoId == prelievo.girocontoId).toList();
+    expect(gambe.map((m) => (m.importoCent, m.descrizione, m.data)).toSet(), {
+      (-6000, 'Bancomat', DateTime(2026, 12, 6)),
+      (6000, 'Bancomat', DateTime(2026, 12, 6)),
+    });
+    await archivio.modificaMovimento(
+      mercato,
+      importoCent: 1500,
+      data: giorno,
+      descrizione: 'Mercato rionale',
+    );
+    final split = await archivio.righeDi(mercato.id);
+    expect(split.single.importoCent, -1500);
+
+    // eliminazione: anche l'altra gamba
+    await archivio.eliminaMovimento(gambe.first);
+    expect((await archivio.movimenti().first).where((m) => m.girocontoId == prelievo.girocontoId), isEmpty);
+    // i movimenti importati non si modificano
+    final importato = VoceMovimento(
+      id: 'x',
+      data: giorno,
+      descrizione: 'Banca',
+      importoCent: -100,
+      tipo: 'uscita',
+      conto: 'Revolut',
+      categorie: '',
+    );
+    expect(() => archivio.eliminaMovimento(importato), throwsStateError);
+    expect(
+      () => archivio.creaMovimento(
+        accountId: mio,
+        entrata: false,
+        importoCent: 0,
+        data: giorno,
+        descrizione: 'x',
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('dividere un movimento su più categorie e cambiare più movimenti insieme', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Personale',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final cibo = idCategoria('spesa.alimentari.supermercato.supermercato');
+    final casa = idCategoria('spesa.shopping.acquisti.casa');
+    final dicembre = DateTime(2026, 12, 3);
+    for (final (d, euro) in [('Esselunga', 8000), ('Bar', 300), ('Pizzeria', 2500)]) {
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: euro,
+        data: dicembre,
+        descrizione: d,
+      );
+    }
+    var elenco = await archivio.movimenti().first;
+    final spesa = elenco.firstWhere((m) => m.descrizione == 'Esselunga');
+
+    await archivio.dividiMovimento(spesa, [
+      (categoryId: cibo, importoCent: -6000),
+      (categoryId: casa, importoCent: -2000),
+    ]);
+    expect((await archivio.righeDi(spesa.id)).map((r) => r.importoCent), [-6000, -2000]);
+    final perCategoria = await archivio.spesePerCategoria(DateTime(2026, 12)).first;
+    expect(perCategoria[cibo], 6000);
+    expect(perCategoria[casa], 2000);
+    expect(
+      () => archivio.dividiMovimento(spesa, [(categoryId: cibo, importoCent: -1000)]),
+      throwsArgumentError,
+      reason: 'la somma deve tornare',
+    );
+    expect(
+      () => archivio.dividiMovimento(spesa, [
+        (categoryId: cibo, importoCent: -9000),
+        (categoryId: casa, importoCent: 1000),
+      ]),
+      throwsArgumentError,
+      reason: 'segni diversi',
+    );
+
+    // categoria a piu' movimenti: quello diviso viene saltato
+    elenco = await archivio.movimenti().first;
+    final n = await archivio.assegnaCategoriaATutti(elenco, cibo);
+    expect(n, 2);
+    elenco = await archivio.movimenti().first;
+    expect(elenco.firstWhere((m) => m.descrizione == 'Bar').categoryId, cibo);
+    expect(elenco.firstWhere((m) => m.descrizione == 'Esselunga').numeroSplit, 2);
+    final giri = await archivio.segnaTrasferimentoATutti(
+      elenco.where((m) => m.descrizione != 'Esselunga'),
+      trasferimento: true,
+    );
+    expect(giri, 2);
+    expect((await archivio.movimenti().first).where((m) => m.giroconto), hasLength(2));
+  });
+
+  test('conti: modifica, archivio, ordine ed eliminazione solo senza movimenti', () async {
+    final personale = await spazioPersonale();
+    final a = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'A',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final b = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'B',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final c = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'C',
+      tipo: 'contanti',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    await archivio.creaMovimento(
+      accountId: a,
+      entrata: false,
+      importoCent: 100,
+      data: DateTime(2026, 12, 1),
+      descrizione: 'x',
+    );
+
+    await archivio.modificaConto(
+      a,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      istituto: 'Revolut',
+      saldoInizialeCent: 10000,
+      dataSaldoIniziale: DateTime(2026, 11, 1),
+    );
+    final dati = await archivio.datiConto(a);
+    expect(
+      (dati.nome, dati.saldoInizialeCent, dati.dataSaldoIniziale, dati.movimenti),
+      ('Revolut', 10000, DateTime(2026, 11, 1), 1),
+    );
+    expect((await archivio.conti().first).firstWhere((x) => x.id == a).saldoCent, 9900);
+
+    // all'inizio in ordine di nome: B, C, Revolut
+    await archivio.spostaConto(c, su: true);
+    expect((await archivio.conti().first).map((x) => x.nome), ['C', 'B', 'Revolut']);
+    await archivio.spostaConto(c, su: true);
+    expect((await archivio.conti().first).map((x) => x.nome), ['C', 'B', 'Revolut'], reason: 'gia\' primo');
+    await archivio.spostaConto(a, su: true);
+    expect((await archivio.conti().first).map((x) => x.nome), ['C', 'Revolut', 'B']);
+
+    await archivio.archiviaConto(b, archiviato: true);
+    expect((await archivio.conti().first).map((x) => x.nome), ['C', 'Revolut']);
+    expect((await archivio.contiArchiviati().first).single.nome, 'B');
+    await archivio.archiviaConto(b, archiviato: false);
+    expect(await archivio.contiArchiviati().first, isEmpty);
+
+    expect(() => archivio.eliminaConto(a), throwsStateError);
+    await archivio.eliminaConto(b);
+    expect((await archivio.conti().first).map((x) => x.nome), ['C', 'Revolut']);
+  });
+
+  test('banca: i prelievi al bancomat vanno nei Contanti dello stesso spazio', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final contanti = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Contanti',
+      tipo: 'contanti',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final esito = leggiMovimentiBanca([
+      {
+        'entry_reference': 'ATM1',
+        'transaction_amount': {'currency': 'EUR', 'amount': '50.00'},
+        'credit_debit_indicator': 'DBIT',
+        'status': 'BOOK',
+        'booking_date': '2026-12-04',
+        'remittance_information': ['Prelievo contanti ATM Roma'],
+      },
+    ]);
+    final r = await archivio.importaDaBanca(esito: esito, accountId: conto, nomeBanca: 'Revolut');
+    expect(r.importati, 1);
+    final saldi = {for (final c in await archivio.conti().first) c.id: c.saldoCent};
+    expect(saldi[contanti], 5000);
+    final totali = await archivio.totaliMese(DateTime(2026, 12)).first;
+    expect(totali.usciteCent, 0, reason: 'un prelievo non è una spesa');
+    // rileggere la banca non duplica
+    final ancora = await archivio.importaDaBanca(esito: esito, accountId: conto, nomeBanca: 'Revolut');
+    expect(ancora.importati, 0);
+    expect(saldi[contanti], (await archivio.conti().first).firstWhere((c) => c.id == contanti).saldoCent);
+  });
+
   test('etichette: nomi senza doppioni, sui movimenti, rinomina che unisce, eliminazione', () async {
     final personale = await spazioPersonale();
     final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');

@@ -93,6 +93,7 @@ PianoImport pianificaImport({
   Iterable<Regola> regole = const [],
   String Function()? nuovoId,
   String formato = 'revolut_csv',
+  Map<String, String> contantiPerSpazio = const {},
 }) {
   final id = nuovoId ?? () => _uuid.v4();
   final batchPerConto = <String, Map<String, Object?>>{};
@@ -126,11 +127,17 @@ PianoImport pianificaImport({
     batch['importati'] = (batch['importati'] as int) + 1;
 
     final txId = id();
+    // prelievo al bancomat con un conto Contanti nello stesso spazio: i soldi
+    // passano dal conto ai contanti, quindi e' un giroconto con le due gambe
+    final contanti = !m.eCommissione && m.riga.tipoRevolut == 'ATM' && m.importoCent < 0
+        ? contantiPerSpazio[dest.spaceId]
+        : null;
+    final tipo = contanti != null ? TipoMovimento.giroconto : m.tipo;
     final valori = <String, Object?>{
       'id': txId,
       'space_id': dest.spaceId,
       'account_id': dest.accountId,
-      'tipo': m.tipo.name,
+      'tipo': tipo.name,
       'stato': 'registrato',
       'data': _data(m.data),
       'importo_cent': m.importoCent,
@@ -146,7 +153,7 @@ PianoImport pianificaImport({
       'created_by': utenteId,
     };
     var categoria = idCategoria(chiaveCategoriaPredefinita(m));
-    if (!m.eCommissione && m.tipo != TipoMovimento.giroconto) {
+    if (!m.eCommissione && tipo != TipoMovimento.giroconto) {
       final regola = scegliRegola(
         regole,
         spaceId: dest.spaceId,
@@ -160,7 +167,7 @@ PianoImport pianificaImport({
         daRegole++;
       }
     }
-    final split = m.tipo == TipoMovimento.giroconto
+    final split = tipo == TipoMovimento.giroconto
         ? const <Map<String, Object?>>[]
         : [
             {
@@ -172,6 +179,27 @@ PianoImport pianificaImport({
             }
           ];
     movimenti.add(RigaMovimento(valori, split));
+    if (contanti != null) {
+      final giroconto = id();
+      valori['giroconto_id'] = giroconto;
+      // l'altra gamma non ha impronta ne' import: rileggere l'estratto non la duplica
+      // (il prelievo viene saltato come gia' presente) e "Sostituisci l'estratto" non la tocca
+      movimenti.add(RigaMovimento({
+        'id': id(),
+        'space_id': dest.spaceId,
+        'account_id': contanti,
+        'tipo': TipoMovimento.giroconto.name,
+        'stato': 'registrato',
+        'data': _data(m.data),
+        'importo_cent': -m.importoCent,
+        'valuta': m.valuta,
+        'importo_eur_cent': -m.importoCent,
+        'descrizione': 'Prelievo: ${valori['descrizione']}',
+        'giroconto_id': giroconto,
+        'pagato_da': valori['pagato_da'],
+        'created_by': utenteId,
+      }, const []));
+    }
   }
   for (final b in batchPerConto.values) {
     b['duplicati'] = giaPresenti;

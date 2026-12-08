@@ -8,7 +8,9 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/coppia.dart';
 import '../dati/servizi.dart';
+import 'dividi_movimento.dart';
 import 'etichette.dart';
+import 'nuovo_movimento.dart';
 import 'scontrini.dart';
 
 /// Tipo di categoria adatto al movimento: le uscite e i rimborsi sono spese.
@@ -72,7 +74,14 @@ class _Dettaglio extends StatelessWidget {
               'non hanno categoria e non contano come spese o entrate.',
             )
           else if (m.numeroSplit > 1)
-            Text('Diviso su più categorie: ${m.categorie}')
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.call_split),
+              title: Text('Diviso su più categorie: ${m.categorie}'),
+              trailing: albero == null
+                  ? null
+                  : FilledButton.tonal(onPressed: () => _dividi(context), child: const Text('Modifica')),
+            )
           else
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -85,6 +94,15 @@ class _Dettaglio extends StatelessWidget {
               title: Text(categoria ?? (m.categorie.isEmpty ? 'Da categorizzare' : m.categorie)),
               subtitle: m.daCategorizzare ? const Text('Da rivedere') : null,
               trailing: FilledButton.tonal(onPressed: () => _cambia(context), child: const Text('Cambia')),
+            ),
+          if (!m.giroconto && m.numeroSplit <= 1 && albero != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _dividi(context),
+                icon: const Icon(Icons.call_split),
+                label: const Text('Dividi su più categorie'),
+              ),
             ),
           if (m.tipo != 'rimborso')
             Align(
@@ -99,6 +117,20 @@ class _Dettaglio extends StatelessWidget {
                 ),
               ),
             ),
+          if (m.manuale)
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    unawaited(apriModificaMovimento(context, m));
+                  },
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Modifica importo, data o descrizione'),
+                ),
+              ],
+            ),
           _SezioneCoppia(m: m),
           const SizedBox(height: 16),
           SezioneEtichette(m: m),
@@ -109,6 +141,15 @@ class _Dettaglio extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _dividi(BuildContext context) async {
+    final messaggi = ScaffoldMessenger.of(context);
+    final navigatore = Navigator.of(context);
+    final fatto = await apriDivisione(context, m, albero!);
+    if (fatto != true) return;
+    navigatore.pop();
+    messaggi.showSnackBar(const SnackBar(content: Text('Movimento diviso su più categorie')));
   }
 
   Future<void> _trasferimento(BuildContext context) async {

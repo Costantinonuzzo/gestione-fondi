@@ -17,6 +17,7 @@ String _nome(String nome) => nome.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').
 final _salvadanaio = RegExp(r'\b(pocket|vault|salvadanaio)\b', caseSensitive: false);
 final _rimborso = RegExp(r'\b(refund|rimborso|chargeback|storno)\b', caseSensitive: false);
 final _carta = RegExp(r'\b(card|carta|pos)\b', caseSensitive: false);
+final _prelievo = RegExp(r'\b(atm|bancomat|prelievo|prelevamento|cash withdrawal)\b', caseSensitive: false);
 
 String? _testo(Object? v) {
   final s = v is String ? v.trim() : null;
@@ -92,7 +93,9 @@ EsitoImportRevolut leggiMovimentiBanca(
 
     final riga = RigaRevolut(
       numeroRiga: numero,
-      tipoRevolut: pagamentoCarta ? 'CARD_PAYMENT' : 'TRANSFER',
+      tipoRevolut: uscita && _prelievo.hasMatch('$descrizione ${codice ?? ''}')
+          ? 'ATM'
+          : (pagamentoCarta ? 'CARD_PAYMENT' : 'TRANSFER'),
       prodotto: 'Current',
       dataInizio: data,
       dataCompletamento: data,

@@ -174,4 +174,44 @@ void main() {
     expect(abbinaMovimenti([m(1, -100), m(5, -100)], [m(4, -100)]), {0: 1});
     expect(abbinaMovimenti(const [], nuovi), isEmpty);
   });
+
+  test('prelievo al bancomat: giroconto verso il conto Contanti dello stesso spazio', () {
+    final esito = leggiMovimentiBanca([
+      tx(ref: 'P1', amount: '50.00', info: ['Prelievo di contanti presso BANCOMAT Roma']),
+      tx(ref: 'P2', amount: '20.00', info: ['Cash withdrawal at ATM']),
+      tx(ref: 'P3', amount: '8.00', creditor: 'Bar Sport', info: ['Bar Sport'], mcc: '5812'),
+    ]);
+    expect(esito.movimenti.map((m) => m.riga.tipoRevolut), ['ATM', 'ATM', 'CARD_PAYMENT']);
+
+    const conto = DestinazioneConto(accountId: 'personale', spaceId: 'spazio');
+    var n = 0;
+    PianoImport piano(Map<String, String> contanti) => pianificaImport(
+          esito: esito,
+          destinazioni: {ProdottoRevolut.corrente: conto},
+          hashEsistenti: {},
+          utenteId: 'u',
+          nomeFile: 'banca',
+          formato: 'psd2',
+          nuovoId: () => 'id-${n++}',
+          contantiPerSpazio: contanti,
+        );
+
+    // senza conto Contanti: restano uscite da categorizzare
+    expect(piano(const {}).movimenti.map((m) => m.valori['tipo']), ['uscita', 'uscita', 'uscita']);
+
+    final p = piano(const {'spazio': 'contanti', 'altro': 'contanti-altro'});
+    expect(p.movimenti, hasLength(5));
+    final prelievo = p.movimenti[0];
+    final contanti = p.movimenti[1];
+    expect(prelievo.valori['tipo'], 'giroconto');
+    expect(prelievo.split, isEmpty);
+    expect(contanti.valori['account_id'], 'contanti');
+    expect(contanti.valori['tipo'], 'giroconto');
+    expect(contanti.valori['importo_cent'], 5000);
+    expect(contanti.valori['giroconto_id'], prelievo.valori['giroconto_id']);
+    expect(contanti.valori['import_hash'], isNull);
+    expect(contanti.valori['import_batch_id'], isNull);
+    expect(p.movimenti[4].valori['tipo'], 'uscita', reason: 'il bar resta una spesa');
+    expect(p.batch.single['importati'], 3);
+  });
 }

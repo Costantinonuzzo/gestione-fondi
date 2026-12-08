@@ -16,6 +16,7 @@ import 'consigli.dart';
 import 'coppia.dart';
 import 'dettaglio_categoria.dart';
 import 'esporta.dart';
+import 'nuovo_movimento.dart';
 import 'patrimonio.dart';
 import 'previsione.dart';
 
@@ -43,6 +44,12 @@ class _CruscottoState extends State<Cruscotto> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        heroTag: 'nuovo-dal-cruscotto',
+        tooltip: 'Nuovo movimento',
+        onPressed: () => apriNuovoMovimento(context),
+        child: const Icon(Icons.add),
+      ),
       appBar: AppBar(
         title: const Text('Cruscotto'),
         actions: [
@@ -505,6 +512,7 @@ class _ElencoContiState extends State<_ElencoConti> {
             for (final c in elenco)
               Card(
                 child: ListTile(
+                  onTap: () => apriConto(context, c),
                   leading: Icon(iconaConto(c.tipo)),
                   title: Text(c.nome),
                   subtitle: Text(
@@ -524,7 +532,48 @@ class _ElencoContiState extends State<_ElencoConti> {
             icon: const Icon(Icons.add),
             label: const Text('Aggiungi conto'),
           ),
+        const _Archiviati(),
       ],
     );
   }
+}
+
+/// Conti archiviati: fuori da elenchi e totali, si riprendono toccandoli.
+class _Archiviati extends StatefulWidget {
+  const _Archiviati();
+
+  @override
+  State<_Archiviati> createState() => _ArchiviatiState();
+}
+
+class _ArchiviatiState extends State<_Archiviati> {
+  Stream<List<Conto>>? _conti;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _conti ??= Servizi.of(context).archivio.contiArchiviati();
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<Conto>>(
+    stream: _conti,
+    builder: (context, s) {
+      final conti = s.data ?? const <Conto>[];
+      if (conti.isEmpty) return const SizedBox.shrink();
+      return ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text('Conti archiviati (${conti.length})'),
+        children: [
+          for (final c in conti)
+            ListTile(
+              leading: Icon(iconaConto(c.tipo)),
+              title: Text(c.nome),
+              subtitle: Text(c.spazioCondiviso ? 'condiviso' : 'personale'),
+              onTap: () => apriConto(context, c),
+            ),
+        ],
+      );
+    },
+  );
 }

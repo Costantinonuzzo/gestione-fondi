@@ -75,6 +75,8 @@ class VoceMovimento {
     this.categoryIds = const [],
     this.etichette = const [],
     this.numeroScontrini = 0,
+    this.manuale = false,
+    this.girocontoId,
   });
   final String id;
   final DateTime data;
@@ -99,6 +101,12 @@ class VoceMovimento {
 
   /// Foto o PDF di scontrini allegati.
   final int numeroScontrini;
+
+  /// Inserito a mano (non da un estratto o dalla banca): si puo' modificare ed eliminare.
+  final bool manuale;
+
+  /// Stesso valore sulle due gambe di un trasferimento tra conti.
+  final String? girocontoId;
 
   bool get giroconto => tipo == 'giroconto';
   bool get daCategorizzare => !giroconto && (categoryId == null || categorieDaSmistare.contains(categoryId));
@@ -193,6 +201,26 @@ class EsitoSostituzione {
   final int abbinati;
   final EsitoSalvataggio salvataggio;
   final bool saldoAllineato;
+}
+
+/// Dati di un conto da modificare.
+class DatiConto {
+  const DatiConto({
+    required this.nome,
+    required this.tipo,
+    required this.istituto,
+    required this.saldoInizialeCent,
+    required this.dataSaldoIniziale,
+    required this.archiviato,
+    required this.movimenti,
+  });
+  final String nome;
+  final String tipo;
+  final String? istituto;
+  final int saldoInizialeCent;
+  final DateTime dataSaldoIniziale;
+  final bool archiviato;
+  final int movimenti;
 }
 
 class EsitoSalvataggio {
@@ -378,7 +406,8 @@ class Archivio {
       .watch(
         '''
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, t.importo_cent, t.tipo,
-               t.space_id, t.account_id, t.note,
+               t.space_id, t.account_id, t.note, t.giroconto_id,
+               (t.import_hash IS NULL AND t.import_batch_id IS NULL) AS manuale,
                a.nome AS conto, COALESCE(group_concat(c.nome, ', '), '') AS categorie,
                MIN(s.category_id) AS category_id, COUNT(s.id) AS numero_split,
                group_concat(s.category_id, ',') AS categorie_id,
@@ -418,6 +447,8 @@ class Archivio {
               etichette: _elenco(x['etichette'], '\x1f')
                 ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
               numeroScontrini: x['scontrini'] as int,
+              manuale: x['manuale'] == 1,
+              girocontoId: x['giroconto_id'] as String?,
             ),
         ],
       );
@@ -885,6 +916,7 @@ class Archivio {
           if (r['tipo_spazio'] == 'personale') r['id'] as String,
       },
       regole: await regole(),
+      contantiPerSpazio: await _contantiPerSpazio(),
     );
     final collegati = await scadenze.collegaImport(piano);
     final daScrivere = ritocca == null ? piano : ritocca(piano);
@@ -910,13 +942,346 @@ class Archivio {
       if (dopo != null) await dopo(tx.execute, tx.getAll, saldi.isNotEmpty);
     });
     return EsitoSalvataggio(
-      importati: piano.movimenti.length,
+      // le gambe sul conto Contanti dei prelievi non sono movimenti dell'estratto
+      importati: piano.movimenti.where((m) => m.valori['import_hash'] != null).length,
       giaPresenti: piano.giaPresenti,
       senzaConto: piano.senzaConto,
       saldiImpostati: saldi.length,
       categorizzati: piano.categorizzatiDaRegole,
       collegatiScadenze: collegati,
     );
+  }
+
+  // ------------------------------------------------------ movimenti a mano
+
+  Future<({String spaceId, bool personale})> _infoConto(_Leggi leggi, String accountId) async {
+    final r = await leggi(
+      'SELECT a.space_id, s.tipo FROM accounts a JOIN spaces s ON s.id = a.space_id WHERE a.id = ?',
+      [accountId],
+    );
+    if (r.isEmpty) throw StateError('Conto non trovato');
+    return (spaceId: r.single['space_id'] as String, personale: r.single['tipo'] == 'personale');
+  }
+
+  /// Spesa o entrata inserita a mano. [importoCent] e' sempre positivo: il segno
+  /// lo decide [entrata]. Senza [categoryId] resta da categorizzare.
+  Future<String> creaMovimento({
+    required String accountId,
+    required bool entrata,
+    required int importoCent,
+    required DateTime data,
+    required String descrizione,
+    String? categoryId,
+    String? note,
+  }) {
+    if (importoCent <= 0) throw ArgumentError('Importo non valido');
+    final utente = _utente;
+    return db.writeTransaction((tx) async {
+      final conto = await _infoConto(tx.getAll, accountId);
+      final id = _uuid.v4();
+      final importo = entrata ? importoCent : -importoCent;
+      await _inserisci(tx.execute, 'transactions', {
+        'id': id,
+        'space_id': conto.spaceId,
+        'account_id': accountId,
+        'tipo': entrata ? 'entrata' : 'uscita',
+        'stato': 'registrato',
+        'data': _data(data),
+        'importo_cent': importo,
+        'valuta': 'EUR',
+        'importo_eur_cent': importo,
+        'descrizione': descrizione,
+        'note': note,
+        'pagato_da': conto.personale ? utente : null,
+        'created_by': utente,
+      });
+      await _inserisci(tx.execute, 'transaction_splits', {
+        'id': _uuid.v4(),
+        'space_id': conto.spaceId,
+        'transaction_id': id,
+        'category_id':
+            categoryId ??
+            idCategoria(entrata ? CategoriePredefinite.entrataVaria : CategoriePredefinite.daCategorizzare),
+        'importo_cent': importo,
+      });
+      return id;
+    });
+  }
+
+  /// Trasferimento tra due conti (anche di spazi diversi, es. dal personale al
+  /// cointestato, o un prelievo verso i contanti): due gambe di giroconto.
+  Future<String> creaTrasferimento({
+    required String daContoId,
+    required String aContoId,
+    required int importoCent,
+    required DateTime data,
+    String? descrizione,
+  }) {
+    if (importoCent <= 0) throw ArgumentError('Importo non valido');
+    if (daContoId == aContoId) throw ArgumentError('Scegli due conti diversi');
+    final utente = _utente;
+    return db.writeTransaction((tx) async {
+      final giroconto = _uuid.v4();
+      for (final (conto, importo) in [(daContoId, -importoCent), (aContoId, importoCent)]) {
+        final info = await _infoConto(tx.getAll, conto);
+        await _inserisci(tx.execute, 'transactions', {
+          'id': _uuid.v4(),
+          'space_id': info.spaceId,
+          'account_id': conto,
+          'tipo': 'giroconto',
+          'stato': 'registrato',
+          'data': _data(data),
+          'importo_cent': importo,
+          'valuta': 'EUR',
+          'importo_eur_cent': importo,
+          'descrizione': (descrizione == null || descrizione.trim().isEmpty) ? 'Trasferimento' : descrizione,
+          'giroconto_id': giroconto,
+          'pagato_da': info.personale ? utente : null,
+          'created_by': utente,
+        });
+      }
+      return giroconto;
+    });
+  }
+
+  /// Corregge un movimento inserito a mano. Un trasferimento corregge anche l'altra gamba.
+  Future<void> modificaMovimento(
+    VoceMovimento m, {
+    required int importoCent,
+    required DateTime data,
+    required String descrizione,
+    String? note,
+  }) {
+    if (!m.manuale) throw StateError('Si possono modificare solo i movimenti inseriti a mano');
+    if (importoCent <= 0) throw ArgumentError('Importo non valido');
+    final importo = m.importoCent < 0 ? -importoCent : importoCent;
+    return db.writeTransaction((tx) async {
+      await tx.execute(
+        'UPDATE transactions SET importo_cent = ?, importo_eur_cent = ?, data = ?, descrizione = ?, note = ? '
+        'WHERE id = ?',
+        [importo, importo, _data(data), descrizione, note, m.id],
+      );
+      final righe = await tx.getAll(
+        'SELECT id, category_id FROM transaction_splits WHERE transaction_id = ? AND deleted_at IS NULL',
+        [m.id],
+      );
+      if (righe.length == 1) {
+        await tx.execute('UPDATE transaction_splits SET importo_cent = ? WHERE id = ?', [
+          importo,
+          righe.single['id'],
+        ]);
+      } else if (righe.length > 1) {
+        // una divisione su piu' categorie non torna piu' col totale: resta la prima
+        await tx.execute(
+          'UPDATE transaction_splits SET deleted_at = ? WHERE transaction_id = ? AND deleted_at IS NULL',
+          [DateTime.now().toUtc().toIso8601String(), m.id],
+        );
+        await _assegna(tx.execute, tx.getAll, m.id, m.spaceId, importo, righe.first['category_id'] as String);
+      }
+      if (m.girocontoId != null) {
+        await tx.execute(
+          'UPDATE transactions SET importo_cent = ?, importo_eur_cent = ?, data = ?, descrizione = ? '
+          'WHERE giroconto_id = ? AND id <> ? AND deleted_at IS NULL',
+          [-importo, -importo, _data(data), descrizione, m.girocontoId, m.id],
+        );
+      }
+    });
+  }
+
+  /// Elimina un movimento inserito a mano (con l'altra gamba, se e' un trasferimento a mano).
+  Future<void> eliminaMovimento(VoceMovimento m) async {
+    if (!m.manuale) throw StateError('Si possono eliminare solo i movimenti inseriti a mano');
+    final ids = {m.id};
+    if (m.girocontoId != null) {
+      final altre = await db.getAll(
+        'SELECT id FROM transactions WHERE giroconto_id = ? AND deleted_at IS NULL AND '
+        'import_hash IS NULL AND import_batch_id IS NULL',
+        [m.girocontoId],
+      );
+      ids.addAll([for (final r in altre) r['id'] as String]);
+    }
+    await db.writeTransaction((tx) => _cancellaMovimenti(tx.execute, ids));
+  }
+
+  /// Divide un movimento su piu' categorie. Gli importi hanno lo stesso segno del
+  /// movimento e la loro somma deve essere uguale all'importo.
+  Future<void> dividiMovimento(VoceMovimento m, List<({String categoryId, int importoCent})> righe) {
+    if (m.giroconto) throw StateError('I trasferimenti non hanno categoria');
+    if (righe.isEmpty) throw ArgumentError('Serve almeno una riga');
+    final somma = righe.fold<int>(0, (t, r) => t + r.importoCent);
+    if (somma != m.importoCent) throw ArgumentError('La somma delle righe non è uguale all\'importo');
+    if (righe.any((r) => r.importoCent == 0 || r.importoCent.sign != m.importoCent.sign)) {
+      throw ArgumentError('Ogni riga deve avere un importo dello stesso segno del movimento');
+    }
+    return db.writeTransaction((tx) async {
+      await tx.execute(
+        'UPDATE transaction_splits SET deleted_at = ? WHERE transaction_id = ? AND deleted_at IS NULL',
+        [DateTime.now().toUtc().toIso8601String(), m.id],
+      );
+      for (final r in righe) {
+        await _inserisci(tx.execute, 'transaction_splits', {
+          'id': _uuid.v4(),
+          'space_id': m.spaceId,
+          'transaction_id': m.id,
+          'category_id': r.categoryId,
+          'importo_cent': r.importoCent,
+        });
+      }
+    });
+  }
+
+  /// Righe di categoria di un movimento.
+  Future<List<({String categoryId, int importoCent})>> righeDi(String transactionId) async {
+    final r = await db.getAll(
+      'SELECT category_id, importo_cent FROM transaction_splits '
+      'WHERE transaction_id = ? AND deleted_at IS NULL ORDER BY ABS(importo_cent) DESC, id',
+      [transactionId],
+    );
+    return [
+      for (final x in r) (categoryId: x['category_id'] as String, importoCent: x['importo_cent'] as int),
+    ];
+  }
+
+  // ---------------------------------------------------- piu' movimenti insieme
+
+  /// Stessa categoria a piu' movimenti; salta trasferimenti e movimenti divisi.
+  /// Restituisce quanti ne ha cambiati.
+  Future<int> assegnaCategoriaATutti(Iterable<VoceMovimento> movimenti, String categoryId) =>
+      db.writeTransaction((tx) async {
+        var n = 0;
+        for (final m in movimenti) {
+          if (m.giroconto || m.numeroSplit > 1) continue;
+          await _assegna(tx.execute, tx.getAll, m.id, m.spaceId, m.importoCent, categoryId);
+          n++;
+        }
+        return n;
+      });
+
+  /// Segna (o toglie) come trasferimento interno piu' movimenti. Restituisce quanti ne ha cambiati.
+  Future<int> segnaTrasferimentoATutti(
+    Iterable<VoceMovimento> movimenti, {
+    required bool trasferimento,
+  }) async {
+    var n = 0;
+    for (final m in movimenti) {
+      if (m.tipo == 'rimborso' || m.giroconto == trasferimento) continue;
+      await segnaTrasferimento(m, trasferimento: trasferimento);
+      n++;
+    }
+    return n;
+  }
+
+  // ------------------------------------------------------------------ conti
+
+  /// Conti archiviati (non contano nei totali), per riprenderli.
+  Stream<List<Conto>> contiArchiviati() => db
+      .watch(
+        'SELECT a.id, a.space_id, a.nome, a.tipo, a.istituto, s.tipo AS tipo_spazio '
+        'FROM accounts a JOIN spaces s ON s.id = a.space_id '
+        'WHERE a.deleted_at IS NULL AND COALESCE(a.archiviato, 0) = 1 ORDER BY a.nome',
+      )
+      .map(
+        (r) => [
+          for (final x in r)
+            Conto(
+              id: x['id'],
+              spaceId: x['space_id'],
+              nome: x['nome'],
+              tipo: x['tipo'],
+              istituto: x['istituto'],
+              saldoCent: 0,
+              spazioCondiviso: x['tipo_spazio'] == 'condiviso',
+            ),
+        ],
+      );
+
+  /// Dati modificabili di un conto.
+  Future<DatiConto> datiConto(String id) async {
+    final r = await db.get(
+      'SELECT nome, tipo, istituto, COALESCE(saldo_iniziale_cent, 0) AS saldo, data_saldo_iniziale, '
+      'COALESCE(archiviato, 0) AS archiviato, '
+      '(SELECT COUNT(*) FROM transactions t WHERE t.account_id = accounts.id AND t.deleted_at IS NULL) '
+      'AS movimenti FROM accounts WHERE id = ?',
+      [id],
+    );
+    return DatiConto(
+      nome: r['nome'] as String,
+      tipo: r['tipo'] as String,
+      istituto: r['istituto'] as String?,
+      saldoInizialeCent: r['saldo'] as int,
+      dataSaldoIniziale: DateTime.tryParse('${r['data_saldo_iniziale']}') ?? DateTime.now(),
+      archiviato: r['archiviato'] == 1,
+      movimenti: r['movimenti'] as int,
+    );
+  }
+
+  Future<void> modificaConto(
+    String id, {
+    required String nome,
+    required String tipo,
+    String? istituto,
+    required int saldoInizialeCent,
+    required DateTime dataSaldoIniziale,
+  }) => db.execute(
+    'UPDATE accounts SET nome = ?, tipo = ?, istituto = ?, saldo_iniziale_cent = ?, data_saldo_iniziale = ? '
+    'WHERE id = ?',
+    [nome, tipo, istituto, saldoInizialeCent, _data(dataSaldoIniziale), id],
+  );
+
+  Future<void> archiviaConto(String id, {required bool archiviato}) =>
+      db.execute('UPDATE accounts SET archiviato = ? WHERE id = ?', [archiviato ? 1 : 0, id]);
+
+  /// Elimina un conto senza movimenti (quelli con movimenti si archiviano).
+  Future<void> eliminaConto(String id) => db.writeTransaction((tx) async {
+    final n = await tx.getAll(
+      'SELECT COUNT(*) AS n FROM transactions WHERE account_id = ? AND deleted_at IS NULL',
+      [id],
+    );
+    if ((n.single['n'] as int) > 0) {
+      throw StateError('Il conto ha dei movimenti: archivialo per toglierlo dai totali');
+    }
+    await tx.execute('UPDATE accounts SET deleted_at = ? WHERE id = ?', [
+      DateTime.now().toUtc().toIso8601String(),
+      id,
+    ]);
+  });
+
+  /// Sposta un conto di un posto in su ([su]) o in giu' tra i conti del suo spazio.
+  Future<void> spostaConto(String id, {required bool su}) => db.writeTransaction((tx) async {
+    final spazio = (await tx.getAll('SELECT space_id FROM accounts WHERE id = ?', [id])).single['space_id'];
+    final conti = [
+      for (final r in await tx.getAll(
+        'SELECT id FROM accounts WHERE space_id = ? AND deleted_at IS NULL AND COALESCE(archiviato, 0) = 0 '
+        'ORDER BY COALESCE(ordine, 0), nome',
+        [spazio],
+      ))
+        r['id'] as String,
+    ];
+    final i = conti.indexOf(id);
+    final j = su ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= conti.length) return;
+    conti[i] = conti[j];
+    conti[j] = id;
+    for (final (k, conto) in conti.indexed) {
+      await tx.execute('UPDATE accounts SET ordine = ? WHERE id = ? AND COALESCE(ordine, -1) <> ?', [
+        k,
+        conto,
+        k,
+      ]);
+    }
+  });
+
+  /// Il conto Contanti (il primo, se sono piu') di ogni spazio, per i prelievi al bancomat.
+  Future<Map<String, String>> _contantiPerSpazio() async {
+    final r = await db.getAll(
+      "SELECT id, space_id FROM accounts WHERE tipo = 'contanti' AND deleted_at IS NULL "
+      'AND COALESCE(archiviato, 0) = 0 ORDER BY COALESCE(ordine, 0), created_at DESC',
+    );
+    final mappa = <String, String>{};
+    for (final x in r) {
+      mappa.putIfAbsent(x['space_id'] as String, () => x['id'] as String);
+    }
+    return mappa;
   }
 
   /// Segna un movimento come trasferimento interno (giroconto: denaro spostato tra

@@ -203,6 +203,62 @@ void main() {
   );
 
   testWidgets(
+    'movimenti: spesa a mano dal pulsante + e modifica di più movimenti insieme',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const personale = '99999999-0000-0000-0000-000000000001';
+      final archivio = Archivio(db, utenteId: () => utente);
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+        await archivio.creaConto(spaceId: personale, nome: 'Contanti', tipo: 'contanti');
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Movimenti').first);
+      await aspetta(tester, find.text('Nuovo movimento'));
+      await tester.tap(find.text('Nuovo movimento'));
+      await aspetta(tester, find.text('Importo'));
+      // per una spesa propone i contanti
+      expect(find.textContaining('Contanti ·'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Importo'), '12,50');
+      await tester.enterText(find.widgetWithText(TextField, 'Descrizione'), 'Mercato');
+      await tester.tap(find.widgetWithText(FilledButton, 'Salva'));
+      await aspetta(tester, find.textContaining('salvata'));
+      await aspetta(tester, find.text('Mercato'));
+      expect(find.textContaining(RegExp(r'Spesa di 12,50.€ salvata')), findsOneWidget);
+      final riga = await leggi(
+        tester,
+        () => db.get(
+          'SELECT t.importo_cent, a.nome FROM transactions t JOIN accounts a ON a.id = t.account_id',
+        ),
+      );
+      expect((riga['importo_cent'], riga['nome']), (-1250, 'Contanti'));
+
+      // selezione: segna il movimento come trasferimento interno
+      tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Seleziona'));
+      await tester.pump();
+      expect(find.text('1 selezionato'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Trasferimento'));
+      await aspetta(tester, find.textContaining('segnati come trasferimento interno'));
+      expect(find.text('1 movimenti segnati come trasferimento interno'), findsOneWidget);
+      final tipo = await leggi(tester, () => db.get('SELECT tipo FROM transactions'));
+      expect(tipo['tipo'], 'giroconto');
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
     'sezioni: Personale mostra solo i propri conti e movimenti, Coppia solo il cointestato',
     timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {
