@@ -1,0 +1,42 @@
+# Configurazione della sincronizzazione PowerSync (Sync Streams, edition 3).
+# Ogni dispositivo riceve: le categorie di sistema, il proprio profilo e tutti i
+# dati degli spazi di cui l'utente e' membro (personale + Coppia).
+# Da incollare nel PowerSync Dashboard > Sync Streams, poi "Deploy".
+config:
+  edition: 3
+
+streams:
+  categorie_sistema:
+    auto_subscribe: true
+    priority: 1
+    query: SELECT * FROM categories WHERE space_id IS NULL
+
+  profilo:
+    auto_subscribe: true
+    priority: 1
+    query: SELECT * FROM profiles WHERE id = auth.user_id()
+
+  dati_spazi:
+    auto_subscribe: true
+    with:
+      miei_spazi: SELECT space_id FROM space_members WHERE user_id = auth.user_id()
+    queries:
+      - SELECT * FROM spaces WHERE id IN miei_spazi
+      - SELECT * FROM space_members WHERE space_id IN miei_spazi
+      - SELECT * FROM accounts WHERE space_id IN miei_spazi
+      - SELECT * FROM categories WHERE space_id IN miei_spazi
+      - SELECT * FROM category_overrides WHERE space_id IN miei_spazi
+      - SELECT * FROM payees WHERE space_id IN miei_spazi
+      - SELECT * FROM recurrences WHERE space_id IN miei_spazi
+      - SELECT * FROM bill_readings WHERE space_id IN miei_spazi
+      - SELECT * FROM transactions WHERE space_id IN miei_spazi
+      - SELECT * FROM transaction_splits WHERE space_id IN miei_spazi
+      - SELECT * FROM tags WHERE space_id IN miei_spazi
+      - SELECT * FROM transaction_tags WHERE space_id IN miei_spazi
+      - SELECT * FROM import_batches WHERE space_id IN miei_spazi
+      - SELECT * FROM rules WHERE space_id IN miei_spazi
+      - SELECT * FROM budgets WHERE space_id IN miei_spazi
+      - SELECT * FROM budget_lines WHERE space_id IN miei_spazi
+      - SELECT * FROM goals WHERE space_id IN miei_spazi
+      - SELECT * FROM goal_contributions WHERE space_id IN miei_spazi
+      - SELECT * FROM insights WHERE space_id IN miei_spazi

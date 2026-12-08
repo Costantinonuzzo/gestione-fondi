@@ -39,6 +39,11 @@ dependencies:
   intl: ^0.20.3
   fondi_core:
     path: ../pacchetti/fondi_core
+  powersync: ^2.6.4
+  supabase_flutter: ^2.18.3
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  uuid: ^4.6.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

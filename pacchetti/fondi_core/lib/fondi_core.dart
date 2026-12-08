@@ -3,5 +3,6 @@ library;
 
 export 'src/csv.dart';
 export 'src/denaro.dart';
+export 'src/piano_import.dart';
 export 'src/revolut.dart';
 export 'src/riepilogo.dart';

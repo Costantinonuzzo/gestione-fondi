@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'schermate/cruscotto.dart';
 import 'schermate/importa_revolut.dart';
 import 'schermate/in_arrivo.dart';
+import 'schermate/movimenti.dart';
+import 'schermate/profilo.dart';
 
 /// Struttura principale: barra laterale su PC e tablet, barra in basso su telefono.
 class Guscio extends StatefulWidget {
@@ -20,15 +23,12 @@ class _Sezione {
 }
 
 const _sezioni = <_Sezione>[
-  _Sezione('Cruscotto', Icons.dashboard_outlined, Icons.dashboard,
-      InArrivo(titolo: 'Cruscotto', descrizione: 'Saldi, patrimonio, entrate e uscite del mese e grafici per categoria.')),
-  _Sezione('Movimenti', Icons.receipt_long_outlined, Icons.receipt_long,
-      InArrivo(titolo: 'Movimenti', descrizione: 'Elenco, ricerca e inserimento rapido dei movimenti con categorie e split.')),
+  _Sezione('Cruscotto', Icons.dashboard_outlined, Icons.dashboard, Cruscotto()),
+  _Sezione('Movimenti', Icons.receipt_long_outlined, Icons.receipt_long, Movimenti()),
   _Sezione('Scadenze', Icons.event_outlined, Icons.event,
       InArrivo(titolo: 'Scadenze', descrizione: 'Abbonamenti, bollette, affitto, bollo e canoni con promemoria.')),
-  _Sezione('Obiettivi', Icons.savings_outlined, Icons.savings,
-      InArrivo(titolo: 'Obiettivi', descrizione: 'Obiettivi di risparmio della coppia con le quote di ciascuno.')),
   _Sezione('Importa', Icons.upload_file_outlined, Icons.upload_file, ImportaRevolut()),
+  _Sezione('Profilo', Icons.account_circle_outlined, Icons.account_circle, Profilo()),
 ];
 
 class _GuscioState extends State<Guscio> {
@@ -37,7 +37,7 @@ class _GuscioState extends State<Guscio> {
   @override
   Widget build(BuildContext context) {
     final largo = MediaQuery.sizeOf(context).width >= 840;
-    final pagina = _sezioni[_indice].pagina;
+    final pagina = IndexedStack(index: _indice, children: [for (final s in _sezioni) s.pagina]);
 
     if (largo) {
       return Scaffold(

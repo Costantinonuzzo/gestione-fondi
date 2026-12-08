@@ -1,0 +1,190 @@
+/// Trasforma un estratto conto letto in righe pronte per il database
+/// (tabelle transactions e transaction_splits), senza dipendere dal database.
+library;
+
+import 'package:uuid/uuid.dart';
+
+import 'revolut.dart';
+
+const _uuid = Uuid();
+
+/// Namespace degli id stabili delle categorie di sistema (uguale a
+/// strumenti/genera_seed_categorie.py).
+const namespaceCategorie = '6f1c2b3a-9d4e-4f5a-8b7c-1d2e3f4a5b6c';
+
+/// Id della categoria di sistema con questa chiave, es. 'spesa.altro.varie.da_categorizzare'.
+String idCategoria(String chiave) => _uuid.v5(namespaceCategorie, chiave);
+
+/// Chiavi delle categorie usate quando l'utente non ha ancora categorizzato.
+abstract final class CategoriePredefinite {
+  static const daCategorizzare = 'spesa.altro.varie.da_categorizzare';
+  static const entrataVaria = 'entrata.altre_entrate.varie_entrate.varie';
+  static const canoneConto = 'spesa.finanza.costi_bancari.canone_conto';
+  static const commissioniBonifico = 'spesa.finanza.costi_bancari.commissioni_bonifico';
+  static const commissioniPrelievo = 'spesa.finanza.costi_bancari.commissioni_prelievo';
+  static const commissioniCambio = 'spesa.finanza.costi_bancari.commissioni_cambio_valuta';
+}
+
+/// Conto di destinazione di un import: dove finisce ogni prodotto Revolut.
+class DestinazioneConto {
+  const DestinazioneConto({required this.accountId, required this.spaceId});
+  final String accountId;
+  final String spaceId;
+}
+
+class RigaMovimento {
+  RigaMovimento(this.valori, this.split);
+
+  /// Colonne della tabella transactions.
+  final Map<String, Object?> valori;
+
+  /// Righe di transaction_splits (vuota per i giroconti).
+  final List<Map<String, Object?>> split;
+}
+
+class PianoImport {
+  PianoImport(this.batch, this.movimenti, this.giaPresenti, this.senzaConto);
+
+  /// Riga della tabella import_batches, una per conto coinvolto.
+  final List<Map<String, Object?>> batch;
+  final List<RigaMovimento> movimenti;
+
+  /// Movimenti saltati perche' gia' importati in precedenza.
+  final int giaPresenti;
+
+  /// Movimenti saltati perche' il loro prodotto non ha un conto di destinazione.
+  final int senzaConto;
+}
+
+String _data(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+String chiaveCategoriaPredefinita(MovimentoProposto m) {
+  if (m.eCommissione) {
+    final t = m.riga.tipoRevolut;
+    if (t == 'EXCHANGE') return CategoriePredefinite.commissioniCambio;
+    if (t == 'ATM') return CategoriePredefinite.commissioniPrelievo;
+    if (m.descrizione.toLowerCase().contains('canone')) return CategoriePredefinite.canoneConto;
+    return CategoriePredefinite.commissioniBonifico;
+  }
+  if (m.tipo == TipoMovimento.entrata) return CategoriePredefinite.entrataVaria;
+  return CategoriePredefinite.daCategorizzare;
+}
+
+/// Prepara l'import.
+///
+/// [destinazioni]: conto di destinazione per ogni prodotto Revolut.
+/// [hashEsistenti]: import_hash gia' presenti nei conti di destinazione.
+/// [utenteId]: chi sta importando (created_by, e pagato_da sui conti personali).
+/// [contiPersonali]: account_id dei conti personali dell'utente.
+PianoImport pianificaImport({
+  required EsitoImportRevolut esito,
+  required Map<ProdottoRevolut, DestinazioneConto> destinazioni,
+  required Set<String> hashEsistenti,
+  required String utenteId,
+  required String nomeFile,
+  Set<String> contiPersonali = const {},
+  String Function()? nuovoId,
+}) {
+  final id = nuovoId ?? () => _uuid.v4();
+  final batchPerConto = <String, Map<String, Object?>>{};
+  final movimenti = <RigaMovimento>[];
+  var giaPresenti = 0, senzaConto = 0;
+
+  for (final m in esito.movimenti) {
+    final dest = destinazioni[m.riga.prodottoNormalizzato];
+    if (dest == null) {
+      senzaConto++;
+      continue;
+    }
+    if (hashEsistenti.contains(m.importHash)) {
+      giaPresenti++;
+      continue;
+    }
+    final batch = batchPerConto.putIfAbsent(dest.accountId, () => {
+          'id': id(),
+          'space_id': dest.spaceId,
+          'account_id': dest.accountId,
+          'formato': 'revolut_csv',
+          'nome_file': nomeFile,
+          'righe_lette': esito.righeLette,
+          'importati': 0,
+          'duplicati': 0,
+          'scartati': esito.scartate.length,
+          'created_by': utenteId,
+        });
+    batch['importati'] = (batch['importati'] as int) + 1;
+
+    final txId = id();
+    final valori = <String, Object?>{
+      'id': txId,
+      'space_id': dest.spaceId,
+      'account_id': dest.accountId,
+      'tipo': m.tipo.name,
+      'stato': 'registrato',
+      'data': _data(m.data),
+      'importo_cent': m.importoCent,
+      'valuta': m.valuta,
+      // TODO(cambi): convertire con i tassi BCE quando arrivano conti in altre valute.
+      'importo_eur_cent': m.importoCent,
+      'descrizione': m.eCommissione ? m.descrizione : (m.controparte ?? m.descrizione),
+      'note': !m.eCommissione && m.controparte != null && m.controparte != m.descrizione
+          ? m.descrizione
+          : null,
+      'pagato_da': contiPersonali.contains(dest.accountId) ? utenteId : null,
+      'import_hash': m.importHash,
+      'import_batch_id': batch['id'],
+      'created_by': utenteId,
+    };
+    final split = m.tipo == TipoMovimento.giroconto
+        ? const <Map<String, Object?>>[]
+        : [
+            {
+              'id': id(),
+              'space_id': dest.spaceId,
+              'transaction_id': txId,
+              'category_id': idCategoria(chiaveCategoriaPredefinita(m)),
+              'importo_cent': m.importoCent,
+            }
+          ];
+    movimenti.add(RigaMovimento(valori, split));
+  }
+  for (final b in batchPerConto.values) {
+    b['duplicati'] = giaPresenti;
+  }
+  return PianoImport(batchPerConto.values.toList(), movimenti, giaPresenti, senzaConto);
+}
+
+/// Saldo del conto prima del primo movimento dell'estratto.
+class SaldoPartenza {
+  const SaldoPartenza(this.data, this.saldoCent);
+
+  /// Data dalla quale contare i movimenti (la piu' vecchia dell'estratto).
+  final DateTime data;
+  final int saldoCent;
+
+  String get dataTesto => _data(data);
+}
+
+/// Ricava dall'estratto il saldo di partenza di un prodotto Revolut, cosi' che
+/// saldo di partenza + movimenti importati = saldo indicato dalla banca.
+/// Restituisce null se l'estratto non ha la colonna del saldo per quel prodotto.
+SaldoPartenza? saldoPartenza(EsitoImportRevolut esito, ProdottoRevolut prodotto) {
+  final righe = {
+    for (final m in esito.movimenti)
+      if (m.riga.prodottoNormalizzato == prodotto) m.riga.numeroRiga: m.riga,
+  }.values.toList();
+  if (righe.isEmpty) return null;
+  final conSaldo = righe.where((r) => r.saldoCent != null).toList()
+    ..sort((a, b) {
+      final c = (a.dataCompletamento ?? a.dataInizio).compareTo(b.dataCompletamento ?? b.dataInizio);
+      return c != 0 ? c : a.numeroRiga.compareTo(b.numeroRiga);
+    });
+  if (conSaldo.isEmpty) return null;
+  final prima = conSaldo.first;
+  final dataMinima = righe.map((r) => r.dataInizio).reduce((a, b) => a.isBefore(b) ? a : b);
+  return SaldoPartenza(
+    DateTime(dataMinima.year, dataMinima.month, dataMinima.day),
+    prima.saldoCent! - (prima.importoCent - prima.commissioneCent),
+  );
+}

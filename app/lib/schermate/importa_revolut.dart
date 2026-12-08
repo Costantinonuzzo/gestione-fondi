@@ -4,7 +4,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/conti.dart';
 import '../comune/formati.dart';
+import '../dati/archivio.dart';
+import '../dati/servizi.dart';
 
 /// Restituisce nome e contenuto del file scelto, o null se l'utente annulla.
 typedef CaricaFile = Future<({String nome, String testo})?> Function();
@@ -20,8 +23,7 @@ Future<({String nome, String testo})?> _scegliCsv() async {
   return (nome: file.name, testo: utf8.decode(byte, allowMalformed: true));
 }
 
-/// Anteprima dell'import di un estratto conto Revolut.
-/// Il salvataggio nel database arriva con la sincronizzazione (Fase 0, passo successivo).
+/// Anteprima e salvataggio dell'import di un estratto conto Revolut.
 class ImportaRevolut extends StatefulWidget {
   const ImportaRevolut({super.key, this.caricaFile = _scegliCsv});
   final CaricaFile caricaFile;
@@ -166,6 +168,15 @@ class _Anteprima extends StatelessWidget {
                 'I trasferimenti con questo conto diventano giroconti: non contano come spese o entrate.'),
           ),
         ],
+        if (Servizi.maybeOf(context) != null) ...[
+          const SizedBox(height: 12),
+          _Salvataggio(
+            key: ValueKey(esito),
+            esito: esito,
+            nomeFile: nomeFile,
+            estrattoPersonale: cointestato != null,
+          ),
+        ],
         if (esito.scartate.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text('${esito.scartate.length} righe non importate: '
@@ -174,6 +185,161 @@ class _Anteprima extends StatelessWidget {
         const Divider(height: 32),
         for (final m in movimenti) _RigaMovimento(m),
       ],
+    );
+  }
+}
+
+const _nomiProdotto = {
+  ProdottoRevolut.corrente: 'Conto (Attuale)',
+  ProdottoRevolut.risparmi: 'Salvadanaio (Risparmi)',
+  ProdottoRevolut.deposito: 'Deposito',
+  ProdottoRevolut.altro: 'Altro prodotto',
+};
+
+/// Sceglie in quale conto dell'app finisce ogni prodotto dell'estratto e salva.
+class _Salvataggio extends StatefulWidget {
+  const _Salvataggio({
+    super.key,
+    required this.esito,
+    required this.nomeFile,
+    required this.estrattoPersonale,
+  });
+
+  final EsitoImportRevolut esito;
+  final String nomeFile;
+
+  /// L'estratto ha trasferimenti verso un conto cointestato: e' un conto personale.
+  final bool estrattoPersonale;
+
+  @override
+  State<_Salvataggio> createState() => _SalvataggioState();
+}
+
+class _SalvataggioState extends State<_Salvataggio> {
+  Stream<List<Conto>>? _conti;
+  Stream<List<Spazio>>? _spazi;
+  final _scelte = <ProdottoRevolut, String?>{};
+  bool _salvando = false;
+  String? _risultato;
+
+  late final List<ProdottoRevolut> _prodotti = {
+    for (final m in widget.esito.movimenti) m.riga.prodottoNormalizzato,
+  }.toList()
+    ..sort((a, b) => a.index.compareTo(b.index));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final archivio = Servizi.of(context).archivio;
+    _conti ??= archivio.conti();
+    _spazi ??= archivio.spazi();
+  }
+
+  /// Proposta iniziale: conto corrente e salvadanaio dello spazio giusto.
+  String? _proposta(ProdottoRevolut p, List<Conto> conti) {
+    final tipo = switch (p) {
+      ProdottoRevolut.corrente => 'corrente',
+      ProdottoRevolut.risparmi => 'salvadanaio',
+      _ => null,
+    };
+    if (tipo == null) return null;
+    final adatti = conti.where((c) => c.tipo == tipo && c.spazioCondiviso != widget.estrattoPersonale);
+    return adatti.length == 1 ? adatti.first.id : null;
+  }
+
+  Future<void> _salva() async {
+    final archivio = Servizi.of(context).archivio;
+    setState(() {
+      _salvando = true;
+      _risultato = null;
+    });
+    try {
+      final esito = await archivio.importaRevolut(
+        esito: widget.esito,
+        contoPerProdotto: {
+          for (final e in _scelte.entries)
+            if (e.value != null) e.key: e.value!,
+        },
+        nomeFile: widget.nomeFile,
+      );
+      _risultato = [
+        esito.importati == 1 ? 'Salvato 1 movimento' : 'Salvati ${esito.importati} movimenti',
+        if (esito.giaPresenti > 0) '${esito.giaPresenti} erano già presenti',
+        if (esito.senzaConto > 0) '${esito.senzaConto} non salvati perché senza conto',
+        if (esito.saldiImpostati > 0) 'saldo di partenza preso dall\'estratto',
+      ].join(' · ');
+    } catch (e) {
+      _risultato = 'Salvataggio non riuscito: $e';
+    }
+    if (mounted) setState(() => _salvando = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    return StreamBuilder<List<Spazio>>(
+      stream: _spazi,
+      builder: (context, sp) => StreamBuilder<List<Conto>>(
+        stream: _conti,
+        builder: (context, s) {
+          final conti = s.data;
+          final spazi = sp.data ?? const <Spazio>[];
+          if (conti == null) return const SizedBox.shrink();
+          for (final p in _prodotti) {
+            if (_scelte[p] != null && !conti.any((c) => c.id == _scelte[p])) _scelte.remove(p);
+            _scelte.putIfAbsent(p, () => _proposta(p, conti));
+          }
+          final pronto = _scelte.values.any((v) => v != null);
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Dove salvare i movimenti', style: testo.titleMedium),
+                const SizedBox(height: 4),
+                const Text('Importare di nuovo lo stesso estratto non crea doppioni.'),
+                const SizedBox(height: 12),
+                if (conti.isEmpty)
+                  const Text('Non ci sono ancora conti: creali dal Cruscotto o con "Aggiungi conto".'),
+                for (final p in _prodotti)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: DropdownButtonFormField<String?>(
+                      key: ValueKey('conto-${p.name}'),
+                      initialValue: _scelte[p],
+                      decoration: InputDecoration(labelText: _nomiProdotto[p]),
+                      items: [
+                        const DropdownMenuItem(value: null, child: Text('Non importare')),
+                        for (final c in conti)
+                          DropdownMenuItem(
+                            value: c.id,
+                            child: Text('${c.nome} · ${c.spazioCondiviso ? 'condiviso' : 'personale'}'),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _scelte[p] = v),
+                    ),
+                  ),
+                Wrap(spacing: 12, runSpacing: 8, children: [
+                  FilledButton.icon(
+                    onPressed: pronto && !_salvando ? _salva : null,
+                    icon: const Icon(Icons.save_alt),
+                    label: const Text('Salva movimenti'),
+                  ),
+                  if (spazi.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () => aggiungiConto(context, spazi),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Aggiungi conto'),
+                    ),
+                ]),
+                if (_risultato != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_risultato!, style: testo.bodyMedium),
+                ],
+              ]),
+            ),
+          );
+        },
+      ),
     );
   }
 }

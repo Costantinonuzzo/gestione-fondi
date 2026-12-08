@@ -906,6 +906,25 @@ grant usage, select on all sequences in schema public to authenticated;
 grant execute on function public.accetta_invito(text) to authenticated;
 
 
+-- ===== supabase/migrations/20261208000006_replica_powersync.sql =====
+
+-- =============================================================================
+-- PowerSync: le cancellazioni devono portare la riga intera nel WAL.
+-- =============================================================================
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'profiles','spaces','space_members','accounts','categories','category_overrides','payees',
+    'recurrences','bill_readings','transactions','transaction_splits','tags','transaction_tags',
+    'attachments','import_batches','rules','budgets','budget_lines','goals','goal_contributions',
+    'insights'
+  ] loop
+    execute format('alter table public.%I replica identity full', t);
+  end loop;
+end $$;
+
+
 -- ===== supabase/seed/categorie.sql =====
 
 -- Generato da strumenti/genera_seed_categorie.py: non modificare a mano.
