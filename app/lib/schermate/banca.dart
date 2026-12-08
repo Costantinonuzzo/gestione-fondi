@@ -27,6 +27,7 @@ class CollegamentoBancaPagina extends StatefulWidget {
 
 class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
   Stream<List<Conto>>? _conti;
+  Stream<Map<String, ({int tutti, int recenti})>>? _daEstratto;
   SincronizzatoreBanca? _banca;
   ErroreBanca? _errore;
   bool _caricato = false;
@@ -47,6 +48,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     _conti ??= s.archivio.conti();
     if (_banca == null) {
       _banca = s.banca;
+      if (_banca case final banca?) _daEstratto = s.archivio.movimentiDaEstratto(dal: banca.inizioStorico);
       unawaited(_ricarica());
     }
   }
@@ -119,6 +121,24 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     });
   }
 
+  Future<void> _sostituisci(CollegamentoBanca c, ({int tutti, int recenti}) estratto) async {
+    final banca = _banca!;
+    final tutto = await showDialog<bool>(
+      context: context,
+      builder: (_) => _SceltaSostituzione(estratto: estratto, dal: banca.inizioStorico),
+    );
+    if (tutto == null || !mounted) return;
+    final messaggi = ScaffoldMessenger.of(context);
+    await _occupato(c.id, () async {
+      try {
+        final esito = await banca.sostituisciEstratto(c, tutto: tutto);
+        messaggi.showSnackBar(SnackBar(content: Text(descriviSostituzione(esito))));
+      } on ErroreBanca catch (e) {
+        messaggi.showSnackBar(SnackBar(content: Text(e.messaggio)));
+      }
+    });
+  }
+
   Future<void> _scollega(CollegamentoBanca c) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -165,9 +185,13 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
               valueListenable: banca.collegamenti,
               builder: (context, collegamenti, _) => ValueListenableBuilder<Map<String, AggiornamentoBanca>>(
                 valueListenable: banca.esiti,
-                builder: (context, esiti, _) => StreamBuilder<List<Conto>>(
-                  stream: _conti,
-                  builder: (context, s) => _elenco(context, s.data, collegamenti, esiti),
+                builder: (context, esiti, _) => StreamBuilder<Map<String, ({int tutti, int recenti})>>(
+                  stream: _daEstratto,
+                  builder: (context, estratto) => StreamBuilder<List<Conto>>(
+                    stream: _conti,
+                    builder: (context, s) =>
+                        _elenco(context, s.data, collegamenti, esiti, estratto.data ?? const {}),
+                  ),
                 ),
               ),
             ),
@@ -179,6 +203,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     List<Conto>? conti,
     List<CollegamentoBanca>? collegamenti,
     Map<String, AggiornamentoBanca> esiti,
+    Map<String, ({int tutti, int recenti})> daEstratto,
   ) {
     final testo = Theme.of(context).textTheme;
     final errore = _errore;
@@ -227,6 +252,8 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
               onCollega: () => _collega(conto),
               onAggiorna: (c, {contoBanca}) => _aggiorna(c, contoBanca: contoBanca),
               onScollega: _scollega,
+              estratto: daEstratto[conto.id],
+              onSostituisci: (c) => _sostituisci(c, daEstratto[conto.id]!),
             ),
       ],
     );
@@ -243,6 +270,18 @@ String descriviSalvataggio(EsitoSalvataggio e) => [
   if (e.categorizzati > 0) '${e.categorizzati} già categorizzati',
   if (e.collegatiScadenze > 0) '${e.collegatiScadenze} pagamenti di scadenze riconosciuti',
   if (e.saldiImpostati > 0) 'saldo allineato alla banca',
+].join(' · ');
+
+/// Riassunto della sostituzione dell'estratto con i dati della banca.
+String descriviSostituzione(EsitoSostituzione e) => [
+  e.tolti == 1 ? '1 movimento dell\'estratto tolto' : '${e.tolti} movimenti dell\'estratto tolti',
+  switch (e.salvataggio.importati) {
+    0 => 'nessun movimento nuovo dalla banca',
+    1 => '1 movimento nuovo dalla banca',
+    final n => '$n movimenti nuovi dalla banca',
+  },
+  if (e.abbinati > 0) '${e.abbinati} con categorie ed etichette riportate',
+  if (e.saldoAllineato) 'saldo allineato alla banca',
 ].join(' · ');
 
 String _quando(DateTime d) {
@@ -262,6 +301,8 @@ class _SchedaConto extends StatelessWidget {
     required this.onCollega,
     required this.onAggiorna,
     required this.onScollega,
+    this.estratto,
+    this.onSostituisci,
   });
 
   final Conto conto;
@@ -272,6 +313,10 @@ class _SchedaConto extends StatelessWidget {
   final VoidCallback onCollega;
   final Future<void> Function(CollegamentoBanca c, {String? contoBanca}) onAggiorna;
   final ValueChanged<CollegamentoBanca> onScollega;
+
+  /// Movimenti del conto arrivati dall'estratto conto (tutti e quelli che la banca puo' sostituire).
+  final ({int tutti, int recenti})? estratto;
+  final ValueChanged<CollegamentoBanca>? onSostituisci;
 
   @override
   Widget build(BuildContext context) {
@@ -322,6 +367,12 @@ class _SchedaConto extends StatelessWidget {
           onPressed: abilitato && !occupato ? onCollega : null,
           icon: const Icon(Icons.autorenew),
           label: const Text('Rinnova consenso'),
+        ),
+      if (c != null && c.attivo && (estratto?.tutti ?? 0) > 0 && onSostituisci != null)
+        OutlinedButton.icon(
+          onPressed: occupato ? null : () => onSostituisci!(c),
+          icon: const Icon(Icons.swap_horiz),
+          label: const Text('Sostituisci l\'estratto'),
         ),
       if (c != null && c.stato != 'scaduto')
         TextButton(
@@ -378,6 +429,17 @@ class _SchedaConto extends StatelessWidget {
                       },
               ),
             ],
+            if (c != null && c.attivo && (estratto?.tutti ?? 0) > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                estratto!.tutti == 1
+                    ? '1 movimento di questo conto viene dall\'estratto conto importato: '
+                          'puoi sostituirlo con quello della banca.'
+                    : '${estratto!.tutti} movimenti di questo conto vengono dall\'estratto conto importato: '
+                          'puoi sostituirli con quelli della banca.',
+                style: testo.bodyMedium,
+              ),
+            ],
             if (esito != null) ...[
               const SizedBox(height: 8),
               Text(
@@ -392,6 +454,81 @@ class _SchedaConto extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Chiede cosa togliere dell'estratto conto: restituisce true per tutto,
+/// false per il solo periodo che la banca fornisce.
+class _SceltaSostituzione extends StatefulWidget {
+  const _SceltaSostituzione({required this.estratto, required this.dal});
+  final ({int tutti, int recenti}) estratto;
+  final DateTime dal;
+
+  @override
+  State<_SceltaSostituzione> createState() => _SceltaSostituzioneState();
+}
+
+class _SceltaSostituzioneState extends State<_SceltaSostituzione> {
+  late bool _tutto = widget.estratto.recenti == 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.estratto;
+    final dal = data(widget.dal);
+    final testo = Theme.of(context).textTheme;
+    Widget scelta({required Key key, required bool tutto, required String titolo, required String spiega}) =>
+        ListTile(
+          key: key,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(_tutto == tutto ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          title: Text(titolo),
+          subtitle: Text(spiega),
+          enabled: tutto || n.recenti > 0,
+          onTap: () => setState(() => _tutto = tutto),
+        );
+    return AlertDialog(
+      title: const Text('Sostituire l\'estratto con i dati della banca?'),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'La banca fornisce i movimenti dal $dal in poi. Quelli dell\'estratto conto vengono tolti '
+                'e al loro posto arrivano quelli della banca.',
+              ),
+              const SizedBox(height: 8),
+              scelta(
+                key: const Key('sostituisci_recenti'),
+                tutto: false,
+                titolo: 'Solo dal $dal (${n.recenti})',
+                spiega:
+                    'Consigliato: i movimenti più vecchi dell\'estratto restano, '
+                    'così grafici e confronti non perdono lo storico.',
+              ),
+              scelta(
+                key: const Key('sostituisci_tutto'),
+                tutto: true,
+                titolo: 'Tutto l\'estratto (${n.tutti})',
+                spiega: 'Restano solo i movimenti della banca: quelli prima del $dal non ci saranno più.',
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Categorie, etichette e scontrini passano al movimento della banca uguale '
+                '(stesso importo, data vicina). Il saldo viene allineato a quello della banca.',
+                style: testo.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+        FilledButton(onPressed: () => Navigator.pop(context, _tutto), child: const Text('Sostituisci')),
+      ],
     );
   }
 }

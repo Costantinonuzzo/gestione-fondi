@@ -871,6 +871,109 @@ void main() {
     expect(await archivio.movimenti().first, hasLength(4));
   });
 
+  test('banca: sostituisce l\'estratto conto e passa categorie, etichette e scontrini', () async {
+    final personale = await spazioPersonale();
+    final mio = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut personale',
+      tipo: 'corrente',
+      istituto: 'Revolut',
+    );
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: mio},
+      nomeFile: 'estratto.csv',
+    );
+    final daEstratto = await archivio.movimenti().first;
+    expect(daEstratto, hasLength(12));
+
+    // ritocchi fatti a mano sui movimenti dell'estratto
+    final google = daEstratto.firstWhere((m) => m.importoCent == -799);
+    const categoriaScelta = 'cccccccc-0000-0000-0000-000000000001';
+    await db.execute('UPDATE transaction_splits SET category_id = ? WHERE transaction_id = ?', [
+      categoriaScelta,
+      google.id,
+    ]);
+    await db.execute(
+      "INSERT INTO attachments (id, space_id, transaction_id, percorso, mime) VALUES ('allegato-1', ?, ?, 'x.jpg', 'image/jpeg')",
+      [personale, google.id],
+    );
+    final pizzeria = daEstratto.firstWhere((m) => m.importoCent == -1850);
+    await archivio.etichette.aggiungi(
+      transactionId: pizzeria.id,
+      etichetta: await archivio.etichette.trovaOCrea(personale, 'cena'),
+    );
+
+    // la banca da' gli ultimi 89 giorni: dall'8 novembre
+    final adesso = DateTime(2027, 2, 5, 10);
+    final ponte = PonteFinto(orologio: () => adesso)
+      ..transazioni = [
+        transazione(ref: 'g', importo: '7.99', data: '2026-11-13', controparte: 'Google'),
+        transazione(ref: 'r', importo: '7.99', data: '2026-11-18', uscita: false, controparte: 'Google Play'),
+        transazione(ref: 'p1', importo: '18.50', data: '2026-11-23', controparte: 'Pizzeria Esempio'),
+        transazione(ref: 'p2', importo: '18.50', data: '2026-11-23', controparte: 'Pizzeria Esempio'),
+        transazione(ref: 'f', importo: '40.00', data: '2027-01-10', controparte: 'Farmacia'),
+      ]
+      ..saldi = [
+        {
+          'balance_type': 'CLBD',
+          'balance_amount': {'amount': '150.00', 'currency': 'EUR'},
+        },
+      ];
+    ponte.consenso((await ponte.collega(accountId: mio, banca: 'Revolut')).id);
+    final banca = SincronizzatoreBanca(archivio, ponte, orologio: () => adesso);
+    final c = (await banca.ricarica()).single;
+    expect(banca.inizioStorico, DateTime(2026, 11, 8));
+    expect(await archivio.movimentiDaEstratto(dal: banca.inizioStorico).first, {
+      mio: (tutti: 12, recenti: 4),
+    });
+
+    // solo il periodo che la banca copre
+    final primo = await banca.sostituisciEstratto(c, tutto: false);
+    expect((primo.tolti, primo.abbinati, primo.salvataggio.importati), (4, 4, 5));
+    expect(primo.saldoAllineato, isTrue);
+    expect(await archivio.movimenti().first, hasLength(13));
+    expect((await archivio.conti().first).single.saldoCent, 15000);
+    expect(await archivio.movimentiDaEstratto(dal: banca.inizioStorico).first, {mio: (tutti: 8, recenti: 0)});
+    final googleBanca = await db.get(
+      "SELECT t.id FROM transactions t JOIN import_batches b ON b.id = t.import_batch_id "
+      "WHERE b.formato = 'psd2' AND t.importo_cent = -799 AND t.deleted_at IS NULL",
+    );
+    final categoria = await db.get(
+      'SELECT category_id FROM transaction_splits WHERE transaction_id = ? AND deleted_at IS NULL',
+      [googleBanca['id']],
+    );
+    expect(categoria['category_id'], categoriaScelta);
+    expect(
+      (await db.get("SELECT transaction_id FROM attachments WHERE id = 'allegato-1'"))['transaction_id'],
+      googleBanca['id'],
+    );
+    final conEtichetta = await db.getAll(
+      'SELECT t.import_hash FROM transaction_tags x JOIN transactions t ON t.id = x.transaction_id '
+      'WHERE t.deleted_at IS NULL',
+    );
+    expect(conEtichetta, hasLength(1));
+    final pizzerieBanca = (await archivio.movimenti().first).where((m) => m.importoCent == -1850);
+    expect(pizzerieBanca.map((m) => m.etichette.length).toList()..sort(), [0, 1]);
+    // le righe dell'estratto tolte restano solo come cancellate
+    expect(
+      (await db.get('SELECT deleted_at FROM transactions WHERE id = ?', [google.id]))['deleted_at'],
+      isNotNull,
+    );
+
+    // poi tutto l'estratto: restano solo i movimenti della banca
+    final secondo = await banca.sostituisciEstratto((await banca.ricarica()).single, tutto: true);
+    expect((secondo.tolti, secondo.abbinati, secondo.salvataggio.importati), (8, 0, 0));
+    expect(secondo.salvataggio.giaPresenti, 5);
+    expect(await archivio.movimenti().first, hasLength(5));
+    expect((await archivio.conti().first).single.saldoCent, 15000);
+    expect(
+      (await db.get('SELECT data_saldo_iniziale FROM accounts WHERE id = ?', [mio]))['data_saldo_iniziale'],
+      '2026-11-13',
+    );
+    expect(await archivio.movimentiDaEstratto(dal: banca.inizioStorico).first, isEmpty);
+  });
+
   test('patrimonio: uguale alla somma dei conti, giorno per giorno dall\'estratto', () async {
     final personale = await spazioPersonale();
     final coppia = await archivio.creaSpazioCondiviso('Coppia');

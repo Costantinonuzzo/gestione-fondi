@@ -727,6 +727,88 @@ void main() {
   });
 
   testWidgets(
+    'banca: sostituisce l\'estratto conto con i movimenti della banca',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      final archivio = Archivio(db, utenteId: () => utente);
+      final conto = (await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES ('99999999-0000-0000-0000-000000000001', "
+          "'Personale', 'personale', ?)",
+          [utente],
+        );
+        final id = await archivio.creaConto(
+          spaceId: '99999999-0000-0000-0000-000000000001',
+          nome: 'Revolut personale',
+          tipo: 'corrente',
+          istituto: 'Revolut',
+        );
+        final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();
+        await archivio.importaRevolut(
+          esito: leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']),
+          contoPerProdotto: {ProdottoRevolut.corrente: id},
+          nomeFile: 'estratto.csv',
+        );
+        return id;
+      }))!;
+      final ponte = PonteFinto()
+        ..transazioni = [
+          transazione(ref: 'p1', importo: '18.50', data: '2026-11-23', controparte: 'Pizzeria Esempio'),
+          transazione(ref: 'f', importo: '40.00', data: '2026-12-05', controparte: 'Farmacia'),
+        ]
+        ..saldi = [
+          {
+            'balance_type': 'CLBD',
+            'balance_amount': {'amount': '300.00', 'currency': 'EUR'},
+          },
+        ];
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'chiave-di-prova',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      final banca = SincronizzatoreBanca(archivio, ponte);
+      await tester.runAsync(() async {
+        ponte.consenso((await ponte.collega(accountId: conto, banca: 'Revolut')).id);
+        await banca.ricarica();
+      });
+      await tester.pumpWidget(
+        Servizi(
+          archivio: archivio,
+          sinc: Sincronizzazione(db, client),
+          banca: banca,
+          child: const GestioneFondiApp(home: CollegamentoBancaPagina()),
+        ),
+      );
+      await aspetta(tester, find.textContaining('12 movimenti di questo conto vengono dall\'estratto'));
+      expect(find.textContaining('12 movimenti di questo conto vengono dall\'estratto'), findsOneWidget);
+
+      await tester.tap(find.text('Sostituisci l\'estratto'));
+      await attendi(tester);
+      expect(find.text('Sostituire l\'estratto con i dati della banca?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sostituisci_tutto')));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Sostituisci'));
+      for (var i = 0; i < 4 && find.byType(SnackBar).evaluate().isEmpty; i++) {
+        await attendi(tester);
+      }
+      expect(find.textContaining('12 movimenti dell\'estratto tolti'), findsOneWidget);
+      expect(find.textContaining('2 movimenti nuovi dalla banca'), findsWidgets);
+      await attendi(tester);
+      expect(find.text('Sostituisci l\'estratto'), findsNothing);
+      final dopo = await leggi(tester, () => archivio.movimenti().first);
+      expect(dopo, hasLength(2));
+      final saldo = await leggi(tester, () => archivio.conti().first);
+      expect(saldo.single.saldoCent, 30000);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
     'patrimonio: riquadro nel cruscotto e schermata con i periodi',
     timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {

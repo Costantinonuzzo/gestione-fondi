@@ -160,6 +160,24 @@ class EsitoRegola {
 }
 
 /// Risultato del salvataggio di un import.
+/// Esito della sostituzione dell'estratto conto con i movimenti della banca.
+class EsitoSostituzione {
+  const EsitoSostituzione({
+    required this.tolti,
+    required this.abbinati,
+    required this.salvataggio,
+    required this.saldoAllineato,
+  });
+
+  /// Movimenti dell'estratto tolti.
+  final int tolti;
+
+  /// Movimenti della banca che hanno preso categoria, etichette e scontrini di quelli tolti.
+  final int abbinati;
+  final EsitoSalvataggio salvataggio;
+  final bool saldoAllineato;
+}
+
 class EsitoSalvataggio {
   EsitoSalvataggio({
     required this.importati,
@@ -427,16 +445,19 @@ class Archivio {
         });
   }
 
-  Future<Set<String>> hashEsistenti(Iterable<String> accountIds) async {
+  Future<Set<String>> hashEsistenti(Iterable<String> accountIds, {Set<String> esclusi = const {}}) async {
     final ids = accountIds.toList();
     if (ids.isEmpty) return {};
     final segnaposto = List.filled(ids.length, '?').join(', ');
     final r = await db.getAll(
-      'SELECT import_hash FROM transactions WHERE import_hash IS NOT NULL '
+      'SELECT id, import_hash FROM transactions WHERE import_hash IS NOT NULL '
       'AND deleted_at IS NULL AND account_id IN ($segnaposto)',
       ids,
     );
-    return {for (final x in r) x['import_hash'] as String};
+    return {
+      for (final x in r)
+        if (!esclusi.contains(x['id'])) x['import_hash'] as String,
+    };
   }
 
   // -------------------------------------------------------------- scritture
@@ -513,12 +534,207 @@ class Archivio {
         : saldoPartenzaBanca(esito, saldoBancaCent, oggi: oggi ?? DateTime.now()),
   );
 
+  /// Movimenti arrivati da un estratto conto (non dalla banca), per conto:
+  /// tutti e quelli dal giorno [dal] in poi.
+  Stream<Map<String, ({int tutti, int recenti})>> movimentiDaEstratto({required DateTime dal}) => db
+      .watch(
+        '''
+        SELECT t.account_id, COUNT(*) AS tutti, SUM(CASE WHEN t.data >= ? THEN 1 ELSE 0 END) AS recenti
+        FROM transactions t JOIN import_batches b ON b.id = t.import_batch_id
+        WHERE t.deleted_at IS NULL AND b.formato <> 'psd2'
+        GROUP BY t.account_id
+        ''',
+        parameters: [_giorno(dal)],
+      )
+      .map(
+        (r) => {
+          for (final x in r)
+            x['account_id'] as String: (tutti: x['tutti'] as int, recenti: (x['recenti'] as int?) ?? 0),
+        },
+      );
+
+  /// Sostituisce i movimenti dell'estratto conto di un conto collegato con
+  /// quelli letti dalla banca ([esito], dal giorno [dal]). Con [tutto] toglie
+  /// l'intero estratto, altrimenti solo i movimenti dal giorno [dal], quelli che
+  /// la banca puo' fornire. Il movimento della banca uguale a uno tolto (stesso
+  /// importo, date vicine) ne prende tipo, categorie, etichette, scontrini,
+  /// scadenza e voci di coppia. Infine il saldo dell'app diventa [saldoBancaCent].
+  Future<EsitoSostituzione> sostituisciEstratto({
+    required String accountId,
+    required EsitoImportRevolut esito,
+    required String nomeBanca,
+    required DateTime dal,
+    required bool tutto,
+    int? saldoBancaCent,
+    DateTime? oggi,
+  }) async {
+    final giorno = oggi ?? DateTime.now();
+    final vecchi = await db.getAll(
+      '''
+      SELECT t.id, t.data, t.importo_cent, t.tipo, t.recurrence_id, t.pagato_da, t.note,
+             t.giroconto_id, t.rimborso_di
+      FROM transactions t JOIN import_batches b ON b.id = t.import_batch_id
+      WHERE t.account_id = ? AND t.deleted_at IS NULL AND b.formato <> 'psd2'
+        ${tutto ? '' : 'AND t.data >= ?'}
+      ORDER BY t.data
+      ''',
+      [accountId, if (!tutto) _giorno(dal)],
+    );
+    final togli = {for (final v in vecchi) v['id'] as String};
+    final splitVecchi = <String, List<Map<String, Object?>>>{};
+    for (final pezzo in _aPezzi(togli.toList())) {
+      final righe = await db.getAll(
+        'SELECT transaction_id, category_id, importo_cent, note FROM transaction_splits '
+        'WHERE deleted_at IS NULL AND transaction_id IN (${List.filled(pezzo.length, '?').join(', ')})',
+        pezzo,
+      );
+      for (final r in righe) {
+        (splitVecchi[r['transaction_id'] as String] ??= []).add(r);
+      }
+    }
+
+    final passaggi = <String, String>{}; // movimento tolto -> movimento della banca
+    PianoImport ritocca(PianoImport piano) {
+      DateTime data(Object? d) => DateTime.parse(d as String);
+      final abbinati = abbinaMovimenti(
+        [for (final v in vecchi) (data: data(v['data']), importoCent: v['importo_cent'] as int)],
+        [
+          for (final n in piano.movimenti)
+            (data: data(n.valori['data']), importoCent: n.valori['importo_cent'] as int),
+        ],
+      );
+      final righe = <RigaMovimento>[];
+      for (var i = 0; i < piano.movimenti.length; i++) {
+        final n = piano.movimenti[i];
+        final j = abbinati[i];
+        if (j == null) {
+          righe.add(n);
+          continue;
+        }
+        final v = vecchi[j];
+        final id = n.valori['id'] as String;
+        passaggi[v['id'] as String] = id;
+        final valori = {...n.valori, 'tipo': v['tipo']};
+        for (final c in ['recurrence_id', 'pagato_da', 'giroconto_id', 'rimborso_di']) {
+          if (v[c] != null) valori[c] = v[c];
+        }
+        if (valori['note'] == null && v['note'] != null) valori['note'] = v['note'];
+        righe.add(
+          RigaMovimento(valori, [
+            for (final s in splitVecchi[v['id']] ?? const <Map<String, Object?>>[])
+              {
+                'id': _uuid.v4(),
+                'space_id': n.valori['space_id'],
+                'transaction_id': id,
+                'category_id': s['category_id'],
+                'importo_cent': s['importo_cent'],
+                if (s['note'] != null) 'note': s['note'],
+              },
+          ]),
+        );
+      }
+      return PianoImport(
+        piano.batch,
+        righe,
+        piano.giaPresenti,
+        piano.senzaConto,
+        categorizzatiDaRegole: piano.categorizzatiDaRegole,
+      );
+    }
+
+    var saldoAllineato = false;
+    final salvataggio = await _importa(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: accountId},
+      nomeFile: 'Collegamento $nomeBanca',
+      formato: 'psd2',
+      togli: togli,
+      ritocca: ritocca,
+      saldoIniziale: (_) => saldoBancaCent == null
+          ? saldoPartenza(esito, ProdottoRevolut.corrente)
+          : saldoPartenzaBanca(esito, saldoBancaCent, oggi: giorno),
+      dopo: (esegui, leggi, saldoImpostato) async {
+        for (final e in passaggi.entries) {
+          await esegui(
+            'UPDATE attachments SET transaction_id = ? WHERE transaction_id = ? AND deleted_at IS NULL',
+            [e.value, e.key],
+          );
+          await esegui(
+            'UPDATE split_entries SET transaction_id = ? WHERE transaction_id = ? AND deleted_at IS NULL',
+            [e.value, e.key],
+          );
+          await esegui(
+            'UPDATE transactions SET rimborso_di = ? WHERE rimborso_di = ? AND deleted_at IS NULL',
+            [e.value, e.key],
+          );
+          final etichette = await leggi(
+            'SELECT space_id, tag_id FROM transaction_tags WHERE transaction_id = ?',
+            [e.key],
+          );
+          for (final t in etichette) {
+            await esegui(
+              'INSERT INTO transaction_tags (id, space_id, transaction_id, tag_id) VALUES (?, ?, ?, ?)',
+              [_uuid.v4(), t['space_id'], e.value, t['tag_id']],
+            );
+          }
+          await esegui('DELETE FROM transaction_tags WHERE transaction_id = ?', [e.key]);
+        }
+        if (saldoBancaCent == null || saldoImpostato) return;
+        // saldo dell'app = saldo della banca, partendo dal primo movimento rimasto se serve
+        final conto = (await leggi(
+          'SELECT saldo_iniziale_cent, data_saldo_iniziale FROM accounts WHERE id = ?',
+          [accountId],
+        )).single;
+        final primo =
+            (await leggi(
+                  'SELECT MIN(data) AS d FROM transactions WHERE account_id = ? AND deleted_at IS NULL',
+                  [accountId],
+                )).single['d']
+                as String?;
+        final attuale = conto['data_saldo_iniziale'] as String?;
+        final String data;
+        if (tutto || attuale == null) {
+          data = primo ?? _giorno(giorno);
+        } else {
+          data = primo != null && primo.compareTo(attuale) < 0 ? primo : attuale;
+        }
+        final somma =
+            (await leggi(
+                  "SELECT COALESCE(SUM(importo_cent), 0) AS s FROM transactions "
+                  "WHERE account_id = ? AND deleted_at IS NULL AND stato = 'registrato' AND data >= ?",
+                  [accountId, data],
+                )).single['s']
+                as int;
+        final saldo = saldoBancaCent - somma;
+        if (saldo != conto['saldo_iniziale_cent'] || data != attuale) {
+          await esegui('UPDATE accounts SET saldo_iniziale_cent = ?, data_saldo_iniziale = ? WHERE id = ?', [
+            saldo,
+            data,
+            accountId,
+          ]);
+          saldoAllineato = true;
+        }
+      },
+    );
+    return EsitoSostituzione(
+      tolti: togli.length,
+      abbinati: passaggi.length,
+      salvataggio: salvataggio,
+      saldoAllineato: saldoAllineato || salvataggio.saldiImpostati > 0,
+    );
+  }
+
+  /// [togli]: movimenti da cancellare nella stessa transazione (non contano come doppioni);
+  /// [ritocca]: modifica il piano prima di scriverlo; [dopo]: altre scritture, nella stessa transazione.
   Future<EsitoSalvataggio> _importa({
     required EsitoImportRevolut esito,
     required Map<ProdottoRevolut, String> contoPerProdotto,
     required String nomeFile,
     required SaldoPartenza? Function(ProdottoRevolut) saldoIniziale,
     String formato = 'revolut_csv',
+    Set<String> togli = const {},
+    PianoImport Function(PianoImport piano)? ritocca,
+    Future<void> Function(_Esegui esegui, _Leggi leggi, bool saldoImpostato)? dopo,
   }) async {
     final utente = _utente;
     final ids = contoPerProdotto.values.toSet().toList();
@@ -532,6 +748,17 @@ class Archivio {
             WHERE a.id IN (${List.filled(ids.length, '?').join(', ')})
           ''', ids);
     final info = {for (final r in righe) r['id'] as String: r};
+    final tolti = <String, int>{};
+    for (final pezzo in _aPezzi(togli.toList())) {
+      final t = await db.getAll(
+        'SELECT account_id, COUNT(*) AS n FROM transactions '
+        'WHERE deleted_at IS NULL AND id IN (${List.filled(pezzo.length, '?').join(', ')}) GROUP BY account_id',
+        pezzo,
+      );
+      for (final r in t) {
+        tolti[r['account_id'] as String] = (tolti[r['account_id']] ?? 0) + (r['n'] as int);
+      }
+    }
 
     final destinazioni = <ProdottoRevolut, DestinazioneConto>{
       for (final e in contoPerProdotto.entries)
@@ -541,7 +768,7 @@ class Archivio {
     final piano = pianificaImport(
       esito: esito,
       destinazioni: destinazioni,
-      hashEsistenti: await hashEsistenti(info.keys),
+      hashEsistenti: await hashEsistenti(info.keys, esclusi: togli),
       utenteId: utente,
       nomeFile: nomeFile,
       formato: formato,
@@ -552,23 +779,27 @@ class Archivio {
       regole: await regole(),
     );
     final collegati = await scadenze.collegaImport(piano);
+    final daScrivere = ritocca == null ? piano : ritocca(piano);
 
     final saldi = <String, SaldoPartenza>{};
     for (final e in destinazioni.entries) {
       final conto = e.value.accountId;
-      if ((info[conto]!['movimenti'] as int) > 0 || saldi.containsKey(conto)) continue;
+      final restanti = (info[conto]!['movimenti'] as int) - (tolti[conto] ?? 0);
+      if (restanti > 0 || saldi.containsKey(conto)) continue;
       final s = saldoIniziale(e.key);
       if (s != null) saldi[conto] = s;
     }
 
     await db.writeTransaction((tx) async {
+      if (togli.isNotEmpty) await _cancellaMovimenti(tx.execute, togli);
       for (final e in saldi.entries) {
         await tx.execute(
           'UPDATE accounts SET saldo_iniziale_cent = ?, data_saldo_iniziale = ? WHERE id = ?',
           [e.value.saldoCent, e.value.dataTesto, e.key],
         );
       }
-      await _scriviPiano(tx.execute, piano);
+      await _scriviPiano(tx.execute, daScrivere);
+      if (dopo != null) await dopo(tx.execute, tx.getAll, saldi.isNotEmpty);
     });
     return EsitoSalvataggio(
       importati: piano.movimenti.length,
@@ -662,6 +893,22 @@ class Archivio {
     }
   }
 
+  /// Cancella (in modo logico) dei movimenti con le loro righe di categoria.
+  Future<void> _cancellaMovimenti(_Esegui esegui, Set<String> ids) async {
+    final adesso = DateTime.now().toUtc().toIso8601String();
+    for (final pezzo in _aPezzi(ids.toList())) {
+      final segnaposto = List.filled(pezzo.length, '?').join(', ');
+      await esegui(
+        'UPDATE transactions SET deleted_at = ? WHERE deleted_at IS NULL AND id IN ($segnaposto)',
+        [adesso, ...pezzo],
+      );
+      await esegui(
+        'UPDATE transaction_splits SET deleted_at = ? WHERE deleted_at IS NULL AND transaction_id IN ($segnaposto)',
+        [adesso, ...pezzo],
+      );
+    }
+  }
+
   Future<void> _inserisci(_Esegui esegui, String tabella, Map<String, Object?> valori) {
     final colonne = valori.keys.toList();
     final segnaposto = List.filled(colonne.length, '?').join(', ');
@@ -681,4 +928,14 @@ List<String> _elenco(Object? testo, String separatore) =>
     testo is String && testo.isNotEmpty ? testo.split(separatore) : <String>[];
 
 String _data(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Elenchi lunghi divisi in pezzi, per non superare i parametri di una query.
+Iterable<List<T>> _aPezzi<T>(List<T> elenco, [int dimensione = 400]) sync* {
+  for (var i = 0; i < elenco.length; i += dimensione) {
+    yield elenco.sublist(i, i + dimensione > elenco.length ? elenco.length : i + dimensione);
+  }
+}
+
+String _giorno(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

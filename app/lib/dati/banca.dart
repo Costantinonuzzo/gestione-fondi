@@ -261,17 +261,7 @@ class SincronizzatoreBanca {
         ultimoMovimento: DateTime.tryParse('${info['ultimo'] ?? ''}'),
       );
       final lettura = await ponte.movimenti(collegamentoId: c.id, dal: dal, contoBanca: contoBanca);
-      var movimenti = leggiMovimentiBanca(lettura.transazioni);
-      if (info['tipo_spazio'] == 'personale') {
-        // da un conto personale, i trasferimenti col conto cointestato sono giroconti
-        final cointestati = {
-          for (final m in movimenti.movimenti)
-            if (m.probabileContoCointestato && m.controparte != null) m.controparte!,
-        };
-        if (cointestati.isNotEmpty) {
-          movimenti = leggiMovimentiBanca(lettura.transazioni, contiPropri: cointestati);
-        }
-      }
+      final movimenti = _movimenti(lettura, personale: info['tipo_spazio'] == 'personale');
       final salvataggio = await archivio.importaDaBanca(
         esito: movimenti,
         accountId: c.accountId,
@@ -286,6 +276,58 @@ class SincronizzatoreBanca {
       esito = AggiornamentoBanca(c, errore: ErroreBanca('$e'));
     }
     esiti.value = {...esiti.value, c.id: esito};
+    return esito;
+  }
+
+  EsitoImportRevolut _movimenti(LetturaBanca lettura, {required bool personale}) {
+    final movimenti = leggiMovimentiBanca(lettura.transazioni);
+    if (!personale) return movimenti;
+    // da un conto personale, i trasferimenti col conto cointestato sono giroconti
+    final cointestati = {
+      for (final m in movimenti.movimenti)
+        if (m.probabileContoCointestato && m.controparte != null) m.controparte!,
+    };
+    return cointestati.isEmpty
+        ? movimenti
+        : leggiMovimentiBanca(lettura.transazioni, contiPropri: cointestati);
+  }
+
+  /// Primo giorno che la banca fornisce (gli ultimi 89 giorni).
+  DateTime get inizioStorico => dataInizioLettura(oggi: _adesso());
+
+  /// Toglie i movimenti importati dall'estratto conto nel conto di [c] e li
+  /// sostituisce con quelli della banca degli ultimi 89 giorni. Con [tutto]
+  /// toglie anche i movimenti dell'estratto piu' vecchi, che la banca non da'.
+  /// Se la banca non risponde non si toglie nulla.
+  Future<EsitoSostituzione> sostituisciEstratto(CollegamentoBanca c, {required bool tutto}) async {
+    if (!c.attivo) {
+      throw const ErroreBanca('Il collegamento non è attivo: ricollega la banca', stato: 409);
+    }
+    final info = await archivio.db.getOptional(
+      'SELECT s.tipo FROM accounts a JOIN spaces s ON s.id = a.space_id WHERE a.id = ? AND a.deleted_at IS NULL',
+      [c.accountId],
+    );
+    if (info == null) {
+      throw const ErroreBanca('Il conto collegato non esiste più nell\'app: scollega la banca');
+    }
+    final oggi = _adesso();
+    final dal = dataInizioLettura(oggi: oggi);
+    final lettura = await ponte.movimenti(collegamentoId: c.id, dal: dal, contoBanca: c.contoBanca);
+    final esito = await archivio.sostituisciEstratto(
+      accountId: c.accountId,
+      esito: _movimenti(lettura, personale: info['tipo'] == 'personale'),
+      nomeBanca: c.banca,
+      dal: dal,
+      tutto: tutto,
+      saldoBancaCent: saldoBanca(lettura.saldi),
+      oggi: oggi,
+    );
+    esiti.value = {...esiti.value, c.id: AggiornamentoBanca(c, salvataggio: esito.salvataggio)};
+    try {
+      await ricarica();
+    } on ErroreBanca catch (_) {
+      // l'elenco si ricarica alla prossima apertura
+    }
     return esito;
   }
 

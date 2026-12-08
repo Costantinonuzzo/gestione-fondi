@@ -198,3 +198,42 @@ SaldoPartenza saldoPartenzaBanca(EsitoImportRevolut esito, int saldoAttualeCent,
   final primo = esito.movimenti.map((m) => m.data).reduce((a, b) => a.isBefore(b) ? a : b);
   return SaldoPartenza(DateTime(primo.year, primo.month, primo.day), saldoAttualeCent - somma);
 }
+
+/// Movimento ridotto a quello che serve per riconoscerlo tra due fonti.
+typedef MovimentoDaAbbinare = ({DateTime data, int importoCent});
+
+/// Abbina i movimenti letti dalla banca ([nuovi]) a quelli dell'estratto conto
+/// ([vecchi]) che descrivono lo stesso pagamento: stesso importo e date a non
+/// piu' di [giorni] giorni (la banca e l'estratto possono usare la data di
+/// contabilizzazione o quella dell'operazione). Ogni movimento si abbina al
+/// piu' una volta, preferendo le date piu' vicine.
+/// Restituisce, per indice di [nuovi], l'indice del movimento di [vecchi].
+Map<int, int> abbinaMovimenti(
+  List<MovimentoDaAbbinare> vecchi,
+  List<MovimentoDaAbbinare> nuovi, {
+  int giorni = 3,
+}) {
+  int giorno(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+  final coppie = <({int nuovo, int vecchio, int distanza})>[];
+  for (var n = 0; n < nuovi.length; n++) {
+    for (var v = 0; v < vecchi.length; v++) {
+      if (nuovi[n].importoCent != vecchi[v].importoCent) continue;
+      final distanza = (giorno(nuovi[n].data) - giorno(vecchi[v].data)).abs();
+      if (distanza <= giorni) coppie.add((nuovo: n, vecchio: v, distanza: distanza));
+    }
+  }
+  coppie.sort((a, b) {
+    final d = a.distanza.compareTo(b.distanza);
+    if (d != 0) return d;
+    final n = a.nuovo.compareTo(b.nuovo);
+    return n != 0 ? n : a.vecchio.compareTo(b.vecchio);
+  });
+  final abbinati = <int, int>{};
+  final usati = <int>{};
+  for (final c in coppie) {
+    if (abbinati.containsKey(c.nuovo) || usati.contains(c.vecchio)) continue;
+    abbinati[c.nuovo] = c.vecchio;
+    usati.add(c.vecchio);
+  }
+  return abbinati;
+}

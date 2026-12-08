@@ -159,4 +159,19 @@ void main() {
     ]);
     expect(saldoPartenzaBanca(conSaldo, 50000, oggi: oggi).saldoCent, 100000);
   });
+  test('abbina i movimenti della banca a quelli dell\'estratto', () {
+    MovimentoDaAbbinare m(int giorno, int cent) => (data: DateTime(2026, 11, giorno), importoCent: cent);
+    final vecchi = [m(22, -1850), m(22, -1850), m(3, 180000), m(10, -500)];
+    final nuovi = [
+      m(23, -1850), // pizzeria contabilizzata il giorno dopo
+      m(23, -1850), // il secondo pagamento uguale
+      m(3, 180000),
+      m(20, -500), // stesso importo ma troppo lontano
+      m(4, -999), // nessun corrispondente
+    ];
+    expect(abbinaMovimenti(vecchi, nuovi), {0: 0, 1: 1, 2: 2});
+    // vince la data piu' vicina
+    expect(abbinaMovimenti([m(1, -100), m(5, -100)], [m(4, -100)]), {0: 1});
+    expect(abbinaMovimenti(const [], nuovi), isEmpty);
+  });
 }
