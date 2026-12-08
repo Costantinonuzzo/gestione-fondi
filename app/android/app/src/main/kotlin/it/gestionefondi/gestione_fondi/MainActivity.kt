@@ -1,5 +1,6 @@
 package it.gestionefondi.gestione_fondi
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FragmentActivity: serve per lo sblocco con l'impronta (local_auth)
+class MainActivity : FlutterFragmentActivity()

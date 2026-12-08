@@ -7,6 +7,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/backup.dart';
 import 'package:gestione_fondi/dati/banca.dart';
+import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
@@ -75,6 +76,24 @@ class StorageFinto implements ArchivioFileRemoto {
   Future<void> elimina(String percorso) async {
     if (errore != null) throw errore!;
     file.remove(percorso);
+  }
+}
+
+/// Impronta finta.
+class BiometriaFinta implements Biometria {
+  var risposta = true;
+  var chiamate = 0;
+
+  @override
+  String get nome => 'l\'impronta';
+
+  @override
+  Future<bool> disponibile() async => true;
+
+  @override
+  Future<bool> verifica(String motivo) async {
+    chiamate++;
+    return risposta;
   }
 }
 
@@ -1372,5 +1391,90 @@ void main() {
     expect(() => backup.leggi(Uint8List.fromList(utf8.encode('ciao'))), throwsFormatException);
     final zip = creaZip({'altro.txt': utf8.encode('x')});
     expect(() => backup.leggi(zip), throwsFormatException);
+  });
+
+  test('PIN: impronta salata, mai in chiaro', () {
+    final a = codificaPin('1234', iterazioni: 1000);
+    final b = codificaPin('1234', iterazioni: 1000);
+    expect(a, isNot(b)); // sale diverso
+    expect(a, isNot(contains('1234')));
+    expect(pinGiusto('1234', a), isTrue);
+    expect(pinGiusto('1235', a), isFalse);
+    expect(pinGiusto('1234', 'rovinato'), isFalse);
+    expect(pinValido('123'), isFalse);
+    expect(pinValido('12345678'), isTrue);
+    expect(pinValido('123456789'), isFalse);
+    expect(pinValido('12a4'), isFalse);
+    // vettore di prova PBKDF2-HMAC-SHA256 (RFC 7914): "passwd" / "salt", 1 iterazione
+    expect(
+      pbkdf2('passwd'.codeUnits, 'salt'.codeUnits, 1).map((x) => x.toRadixString(16).padLeft(2, '0')).join(),
+      '55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc',
+    );
+  });
+
+  test('blocco: parte bloccata, tentativi, rientro dopo i minuti, impronta, togli', () async {
+    var adesso = DateTime(2026, 12, 8, 10);
+    final impronta = BiometriaFinta();
+    var blocco = GestoreBlocco(db, biometria: impronta, orologio: () => adesso);
+    await blocco.carica();
+    expect(blocco.caricato, isTrue);
+    expect(blocco.bloccato, isFalse); // nessun PIN
+    blocco.fuori();
+    adesso = adesso.add(const Duration(hours: 1));
+    blocco.dentro();
+    expect(blocco.bloccato, isFalse);
+
+    await expectLater(blocco.impostaPin('12'), throwsArgumentError);
+    await blocco.impostaPin('2468');
+    expect(blocco.impostazioni.attivo, isTrue);
+    final salvato = await db.get("SELECT valore FROM impostazioni WHERE id = 'blocco_pin'");
+    expect(salvato['valore'], isNot(contains('2468')));
+    // il blocco resta su questo dispositivo: niente da inviare al server
+    expect(await db.getNextCrudTransaction(), isNull);
+
+    // riaprendo l'app parte bloccata
+    blocco = GestoreBlocco(db, biometria: impronta, orologio: () => adesso);
+    await blocco.carica();
+    expect(blocco.bloccato, isTrue);
+    for (var i = 0; i < GestoreBlocco.maxTentativi; i++) {
+      expect(blocco.sbloccaConPin('0000'), isFalse);
+    }
+    expect(blocco.attesa, greaterThan(0));
+    expect(blocco.sbloccaConPin('2468'), isFalse); // deve aspettare
+    adesso = adesso.add(GestoreBlocco.pausa);
+    expect(blocco.attesa, 0);
+    expect(blocco.sbloccaConPin('2468'), isTrue);
+    expect(blocco.bloccato, isFalse);
+
+    // fuori per meno di un minuto: resta aperta; di piu': si blocca
+    blocco.fuori();
+    adesso = adesso.add(const Duration(seconds: 30));
+    blocco.dentro();
+    expect(blocco.bloccato, isFalse);
+    blocco.fuori();
+    adesso = adesso.add(const Duration(minutes: 2));
+    blocco.dentro();
+    expect(blocco.bloccato, isTrue);
+
+    // impronta: solo se attivata
+    expect(await blocco.sbloccaConBiometria(), isFalse);
+    expect(impronta.chiamate, 0);
+    await blocco.impostaBiometria(true);
+    impronta.risposta = false;
+    expect(await blocco.sbloccaConBiometria(), isFalse);
+    impronta.risposta = true;
+    expect(await blocco.sbloccaConBiometria(), isTrue);
+    expect(blocco.bloccato, isFalse);
+
+    // "subito"
+    await blocco.impostaMinuti(0);
+    blocco.fuori();
+    blocco.dentro();
+    expect(blocco.bloccato, isTrue);
+
+    await blocco.togli();
+    expect(blocco.bloccato, isFalse);
+    expect(blocco.impostazioni.attivo, isFalse);
+    expect(blocco.impostazioni.biometria, isFalse);
   });
 }

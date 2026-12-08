@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/banca.dart';
+import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
@@ -92,7 +93,11 @@ void main() {
     await attendi(tester);
   }
 
-  Widget app({GestorePromemoria Function(Archivio)? promemoria, ArchivioScontrini? scontrini}) {
+  Widget app({
+    GestorePromemoria Function(Archivio)? promemoria,
+    ArchivioScontrini? scontrini,
+    GestoreBlocco? blocco,
+  }) {
     // client che non viene mai usato per la rete in questi test
     final client = SupabaseClient(
       'http://localhost:54321',
@@ -105,6 +110,7 @@ void main() {
       sinc: Sincronizzazione(db, client),
       promemoria: promemoria?.call(archivio),
       scontrini: scontrini,
+      blocco: blocco,
       child: const GestioneFondiApp(home: Guscio()),
     );
   }
@@ -1002,6 +1008,61 @@ void main() {
       await aspetta(tester, find.text('Ripristino completato'));
       expect(find.textContaining('Non mancava nulla'), findsOneWidget);
       await tester.tap(find.text('Fatto'));
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'blocco: l\'app chiede il PIN e lo si cambia dal profilo',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final blocco = GestoreBlocco(db);
+      await tester.runAsync(() async {
+        await blocco.impostaPin('2468');
+        await blocco.carica();
+      });
+      expect(blocco.bloccato, isTrue);
+
+      await tester.pumpWidget(app(blocco: blocco));
+      await attendi(tester);
+      expect(find.text('Inserisci il PIN per continuare'), findsOneWidget);
+      expect(find.text('Cruscotto'), findsNothing); // l'app sotto non si vede
+
+      await tester.enterText(find.byKey(const Key('pin_sblocco')), '0000');
+      await tester.tap(find.text('Sblocca'));
+      await tester.pump();
+      expect(find.text('PIN sbagliato'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('pin_sblocco')), '2468');
+      await tester.tap(find.text('Sblocca'));
+      await attendi(tester);
+      expect(find.text('Inserisci il PIN per continuare'), findsNothing);
+      expect(find.text('Cruscotto'), findsWidgets);
+
+      // impostazioni nel profilo
+      await tester.tap(find.text('Profilo').first);
+      await attendi(tester);
+      expect(find.text('Chiedi il PIN all\'apertura'), findsOneWidget);
+      await tester.tap(find.text('Cambia il PIN'));
+      await attendi(tester);
+      await tester.enterText(find.byKey(const Key('pin_attuale')), '1111');
+      await tester.enterText(find.byKey(const Key('pin_nuovo')), '13579');
+      await tester.enterText(find.byKey(const Key('pin_ripeti')), '13579');
+      await tester.tap(find.text('Salva'));
+      await tester.pump();
+      expect(find.text('PIN sbagliato'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('pin_attuale')), '2468');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('PIN cambiato.'));
+      expect(find.text('PIN cambiato.'), findsOneWidget);
+      expect(blocco.verificaPin('13579'), isTrue);
+
+      // fuori dall'app per piu' di un minuto: torna il PIN
+      blocco.fuori();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(blocco.bloccato, isFalse);
       await chiudi(tester);
     },
   );

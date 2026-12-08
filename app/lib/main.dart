@@ -12,11 +12,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'configurazione.dart';
 import 'dati/archivio.dart';
 import 'dati/banca.dart';
+import 'dati/blocco.dart';
 import 'dati/notifiche.dart';
 import 'dati/schema.dart';
 import 'dati/scontrini.dart';
 import 'dati/servizi.dart';
 import 'dati/sincronizzazione.dart';
+import 'schermate/blocco.dart';
 import 'schermate/cancello.dart';
 
 Future<void> main() async {
@@ -45,6 +47,9 @@ Future<void> main() async {
           remoto: StorageSupabase(client),
         );
 
+  final blocco = GestoreBlocco(db, biometria: kIsWeb ? null : BiometriaDispositivo());
+  await blocco.carica();
+
   runApp(
     Servizi(
       archivio: archivio,
@@ -52,6 +57,7 @@ Future<void> main() async {
       promemoria: promemoria,
       banca: banca,
       scontrini: scontrini,
+      blocco: blocco,
       child: const GestioneFondiApp(),
     ),
   );
@@ -89,6 +95,8 @@ class GestioneFondiApp extends StatelessWidget {
       theme: ThemeData(colorSchemeSeed: _seme, brightness: Brightness.light),
       darkTheme: ThemeData(colorSchemeSeed: _seme, brightness: Brightness.dark),
       home: home,
+      // PIN o impronta sopra a tutte le pagine
+      builder: (context, child) => CopriBlocco(child: child ?? const SizedBox.shrink()),
     );
   }
 }

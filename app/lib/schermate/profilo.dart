@@ -11,6 +11,7 @@ import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'backup.dart';
 import 'banca.dart';
+import 'blocco.dart';
 
 /// Account, stato della sincronizzazione e inviti nello spazio di coppia.
 class Profilo extends StatefulWidget {
@@ -137,7 +138,11 @@ class _ProfiloState extends State<Profilo> {
         ],
       ),
     );
-    if (conferma == true && mounted) await Servizi.of(context).sinc.esci();
+    if (conferma != true || !mounted) return;
+    final servizi = Servizi.of(context);
+    // i dati del dispositivo vengono cancellati: anche il blocco
+    await servizi.blocco?.togli();
+    await servizi.sinc.esci();
   }
 
   @override
@@ -209,6 +214,11 @@ class _ProfiloState extends State<Profilo> {
               OutlinedButton(onPressed: _accetta, child: const Text('Entra')),
             ],
           ),
+          if (servizi.blocco case final blocco?) ...[
+            const SizedBox(height: 16),
+            Text('Blocco dell\'app', style: testo.titleMedium),
+            SezioneBlocco(blocco: blocco),
+          ],
           const SizedBox(height: 16),
           Text('Backup dei dati', style: testo.titleMedium),
           const SezioneBackup(),

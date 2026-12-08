@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Per fotografare gli scontrini e allegarli ai movimenti.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Per sbloccare l'app senza scrivere il PIN.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Per allegare ai movimenti le foto degli scontrini.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
