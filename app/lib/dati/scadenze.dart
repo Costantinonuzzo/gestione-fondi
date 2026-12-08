@@ -8,6 +8,9 @@ import 'promemoria.dart';
 
 const _uuid = Uuid();
 
+/// Scelta dell'editor per una spesa (o entrata) prevista una volta sola.
+const unaVoltaSola = 'Una volta sola';
+
 /// Frequenze proposte nell'editor.
 const frequenzeComuni = <String, Frequenza>{
   'Settimanale': Frequenza.settimanale,
@@ -31,6 +34,7 @@ class Scadenza {
     required this.inizio,
     required this.stato,
     this.fine,
+    this.creata,
     this.accountId,
     this.conto,
     this.categoryId,
@@ -51,6 +55,9 @@ class Scadenza {
   final Frequenza frequenza;
   final DateTime inizio;
   final DateTime? fine;
+
+  /// Quando e' stata inserita.
+  final DateTime? creata;
   final String? accountId;
   final String? conto;
   final String? categoryId;
@@ -72,8 +79,15 @@ class Scadenza {
   final List<int> giorniPreavviso;
 
   bool get entrata => importoCent > 0;
-  int get mensileCent => mensileEquivalenteCent(importoCent, frequenza);
-  String get descrizioneFrequenza => descriviFrequenza(frequenza, inizio);
+
+  /// Spesa (o entrata) prevista una volta sola: vacanza, regali, tagliando.
+  bool get unaTantum => eUnaTantum(inizio, fine);
+
+  /// Peso sul mese; 0 per quelle una tantum, che non sono spese fisse.
+  int get mensileCent => unaTantum ? 0 : mensileEquivalenteCent(importoCent, frequenza);
+  String get descrizioneFrequenza => unaTantum
+      ? 'Una volta sola: ${inizio.day} ${nomeMese(inizio.month)} ${inizio.year}'
+      : descriviFrequenza(frequenza, inizio);
   Settore get settore => settorePer(chiaveCategoria: chiaveCategoria, tipo: tipo, entrata: entrata);
 }
 
@@ -122,6 +136,7 @@ class ArchivioScadenze {
       frequenza: frequenza,
       inizio: inizio,
       fine: fine,
+      creata: DateTime.tryParse(x['created_at'] as String? ?? '')?.toLocal(),
       accountId: x['account_id'] as String?,
       conto: x['conto'] as String?,
       categoryId: x['category_id'] as String?,
@@ -168,6 +183,7 @@ class ArchivioScadenze {
     required bool importoStimato,
     required Frequenza frequenza,
     required DateTime inizio,
+    DateTime? fine,
     String? accountId,
     String? categoryId,
     String? testo,
@@ -185,6 +201,7 @@ class ArchivioScadenze {
       'importo_stimato': importoStimato ? 1 : 0,
       'rrule': frequenza.toRrule(),
       'data_inizio': _data(inizio),
+      'data_fine': fine == null ? null : _data(fine),
       'fornitore': testo == null || normalizzaTesto(testo).isEmpty ? null : testo.trim(),
       'note': note == null || note.trim().isEmpty ? null : note.trim(),
       if (giorniPreavviso != null)
@@ -197,6 +214,7 @@ class ArchivioScadenze {
         valori['id'] = nuovoId;
         valori['attiva'] = 1;
         valori['created_by'] = utenteId();
+        valori['created_at'] = DateTime.now().toUtc().toIso8601String();
         final colonne = valori.keys.toList();
         await tx.execute(
           'INSERT INTO recurrences (${colonne.join(', ')}) VALUES (${List.filled(colonne.length, '?').join(', ')})',

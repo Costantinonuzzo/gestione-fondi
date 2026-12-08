@@ -1,6 +1,7 @@
 /// Avvisi sui movimenti appena arrivati e sui budget del mese:
 /// spese grandi, spese sul conto cointestato, possibili addebiti doppi,
-/// budget all'80% o superati e il riepilogo dei movimenti nuovi.
+/// budget all'80% o superati, il riepilogo dei movimenti nuovi e quello
+/// della settimana.
 library;
 
 import 'coppia.dart';
@@ -17,6 +18,7 @@ enum TipoAvviso {
   budgetQuasi,
   budgetSuperato,
   resocontoCoppia,
+  riepilogoSettimana,
 }
 
 class Avviso {
@@ -93,6 +95,7 @@ class SoglieAvvisi {
     this.addebitiDoppi = true,
     this.budget = true,
     this.resocontoCoppia = true,
+    this.riepilogoSettimana = true,
   });
 
   final bool nuoviMovimenti;
@@ -107,6 +110,9 @@ class SoglieAvvisi {
 
   /// A inizio mese il resoconto di coppia del mese finito.
   final bool resocontoCoppia;
+
+  /// La domenica sera il riepilogo della settimana.
+  final bool riepilogoSettimana;
 }
 
 /// Sotto questo importo due pagamenti uguali sono normali (caffe', parcheggio...).
@@ -281,6 +287,91 @@ Avviso? avvisoResocontoCoppia(ResocontoCoppia r, {required String io}) {
     chiave: chiave,
     tipo: TipoAvviso.resocontoCoppia,
     titolo: 'Resoconto di coppia di $mese',
+    testo: righe.join(' '),
+  );
+}
+
+/// Quello che serve al riepilogo della settimana (da lunedi' a domenica).
+class RiepilogoSettimana {
+  const RiepilogoSettimana({
+    required this.lunedi,
+    required this.spesoCent,
+    required this.spesoPrimaCent,
+    this.entrateCent = 0,
+    this.categorie = const [],
+    this.prossime = const [],
+    this.budgetSuperati = 0,
+    this.budgetAttenzione = 0,
+  });
+
+  final DateTime lunedi;
+
+  /// Spese della settimana (positivo, giroconti esclusi).
+  final int spesoCent;
+
+  /// Spese della settimana prima.
+  final int spesoPrimaCent;
+  final int entrateCent;
+
+  /// Categorie con piu' spesa nella settimana (nome, centesimi), dalla piu' pesante.
+  final List<(String, int)> categorie;
+
+  /// Spese in arrivo nei 7 giorni dopo (nome, data, centesimi positivi), in ordine di data.
+  final List<(String, DateTime, int)> prossime;
+  final int budgetSuperati;
+  final int budgetAttenzione;
+
+  /// Variazione rispetto alla settimana prima (0.1 = +10%); null se prima non c'era nulla.
+  double? get variazione => spesoPrimaCent <= 0 ? null : (spesoCent - spesoPrimaCent) / spesoPrimaCent;
+}
+
+const _giorniSettimana = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+
+/// Lunedi' della settimana da riassumere a [adesso]: la domenica dalle 18 e il
+/// lunedi' fino a mezzogiorno (se la domenica il telefono non ha controllato);
+/// null negli altri momenti.
+DateTime? settimanaDaRiassumere(DateTime adesso) {
+  final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+  return switch (adesso.weekday) {
+    DateTime.sunday when adesso.hour >= 18 => DateTime(oggi.year, oggi.month, oggi.day - 6),
+    DateTime.monday when adesso.hour < 12 => DateTime(oggi.year, oggi.month, oggi.day - 7),
+    _ => null,
+  };
+}
+
+String _data(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Avviso col riepilogo della settimana; null se non c'e' nulla da dire.
+Avviso? avvisoRiepilogoSettimana(RiepilogoSettimana r) {
+  if (r.spesoCent <= 0 && r.entrateCent <= 0 && r.prossime.isEmpty) return null;
+  final v = r.variazione;
+  final righe = <String>[
+    if (r.spesoCent <= 0)
+      'Nessuna spesa questa settimana.'
+    else
+      'Hai speso ${formattaEuro(r.spesoCent)}'
+          '${v == null ? '' : ' (${v >= 0 ? '+' : ''}${(v * 100).round()}% sulla settimana prima)'}.',
+    if (r.categorie.isNotEmpty)
+      'Di più: ${r.categorie.take(2).map((c) => '${c.$1} ${formattaEuro(c.$2)}').join(', ')}.',
+    if (r.entrateCent > 0) 'Entrate: ${formattaEuro(r.entrateCent)}.',
+    if (r.budgetSuperati > 0 || r.budgetAttenzione > 0)
+      'Budget: ${[
+        if (r.budgetSuperati > 0) r.budgetSuperati == 1 ? '1 superato' : '${r.budgetSuperati} superati',
+        if (r.budgetAttenzione > 0)
+          r.budgetAttenzione == 1 ? '1 quasi al limite' : '${r.budgetAttenzione} quasi al limite',
+      ].join(', ')}.',
+    if (r.prossime.isNotEmpty)
+      'In arrivo: ${[
+        for (final p in r.prossime.take(3))
+          '${p.$1} ${formattaEuro(p.$3)} ${_giorniSettimana[p.$2.weekday - 1]}',
+        if (r.prossime.length > 3) 'e altre ${r.prossime.length - 3}',
+      ].join(', ')}.',
+  ];
+  return Avviso(
+    chiave: 'settimana:${_data(r.lunedi)}',
+    tipo: TipoAvviso.riepilogoSettimana,
+    titolo: r.spesoCent > 0 ? 'La tua settimana: ${formattaEuro(r.spesoCent)} di spese' : 'La tua settimana',
     testo: righe.join(' '),
   );
 }

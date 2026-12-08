@@ -176,6 +176,7 @@ class ArchivioConsigli {
     for (final x in await db.getAll('''
       SELECT id, nome, tipo, importo_cent, rrule, category_id FROM recurrences
       WHERE deleted_at IS NULL AND COALESCE(attiva, 1) = 1
+        AND (data_fine IS NULL OR data_fine > data_inizio)
     ''')) {
       final Frequenza f;
       try {

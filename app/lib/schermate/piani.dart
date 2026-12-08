@@ -9,21 +9,23 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/piani.dart';
 import '../dati/servizi.dart';
+import 'accantonamenti.dart';
 
 final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
 String _maiuscola(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// Budget del mese per categoria e obiettivi di risparmio.
+/// Budget del mese per categoria, obiettivi di risparmio e quanto mettere da
+/// parte per le spese annuali e quelle previste.
 class Piani extends StatelessWidget {
   const Piani({super.key});
 
   @override
   Widget build(BuildContext context) {
     return const DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: _Barra(),
-        body: TabBarView(children: [_Budget(), _Obiettivi()]),
+        body: TabBarView(children: [_Budget(), _Obiettivi(), DaMettereDaParte()]),
       ),
     );
   }
@@ -40,9 +42,12 @@ class _Barra extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       title: const Text('Piani'),
       bottom: const TabBar(
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
         tabs: [
           Tab(text: 'Budget del mese'),
           Tab(text: 'Obiettivi di risparmio'),
+          Tab(text: 'Da mettere da parte'),
         ],
       ),
     );

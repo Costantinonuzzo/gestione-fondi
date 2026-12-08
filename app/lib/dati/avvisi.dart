@@ -19,6 +19,7 @@ class ArchivioAvvisi {
   static const _doppi = 'avvisi_doppi';
   static const _budget = 'avvisi_budget';
   static const _coppia = 'avvisi_resoconto_coppia';
+  static const _settimana = 'avvisi_settimana';
   static const _inizio = 'avvisi_inizio';
   static const _sfondo = 'banca_in_sfondo';
 
@@ -46,6 +47,7 @@ class ArchivioAvvisi {
       addebitiDoppi: await _leggi(_doppi) != '0',
       budget: await _leggi(_budget) != '0',
       resocontoCoppia: await _leggi(_coppia) != '0',
+      riepilogoSettimana: await _leggi(_settimana) != '0',
     );
   }
 
@@ -56,6 +58,7 @@ class ArchivioAvvisi {
     await _scrivi(_doppi, s.addebitiDoppi ? '1' : '0');
     await _scrivi(_budget, s.budget ? '1' : '0');
     await _scrivi(_coppia, s.resocontoCoppia ? '1' : '0');
+    await _scrivi(_settimana, s.riepilogoSettimana ? '1' : '0');
   }
 
   /// Resoconto di coppia del mese finito, nei primi giorni del mese nuovo.
@@ -65,6 +68,88 @@ class ArchivioAvvisi {
     final r = await archivio.coppia.resoconto(DateTime(o.year, o.month - 1));
     final io = archivio.utenteId();
     return r == null || io == null ? null : avvisoResocontoCoppia(r, io: io);
+  }
+
+  /// Riepilogo della settimana appena finita, la domenica sera (o il lunedi' mattina).
+  Future<Avviso?> riepilogoSettimana() async {
+    final lunedi = settimanaDaRiassumere(oggi());
+    return lunedi == null ? null : avvisoRiepilogoSettimana(await datiSettimana(lunedi));
+  }
+
+  /// Spese della settimana che comincia [lunedi], confronto con quella prima,
+  /// categorie piu' pesanti, budget del mese e spese dei 7 giorni dopo.
+  Future<RiepilogoSettimana> datiSettimana(DateTime lunedi) async {
+    String g(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final inizio = DateTime(lunedi.year, lunedi.month, lunedi.day);
+    final prima = DateTime(inizio.year, inizio.month, inizio.day - 7);
+    final fine = DateTime(inizio.year, inizio.month, inizio.day + 7);
+    final dopo = DateTime(inizio.year, inizio.month, inizio.day + 14);
+    final totali = await archivio.db.get(
+      '''
+      SELECT
+        COALESCE(SUM(CASE WHEN t.data >= ?1 AND t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS speso,
+        COALESCE(SUM(CASE WHEN t.data < ?1 AND t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS prima,
+        COALESCE(SUM(CASE WHEN t.data >= ?1 AND t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate
+      FROM transactions t
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ?2 AND t.data < ?3
+      ''',
+      [g(inizio), g(prima), g(fine)],
+    );
+    final perCategoria = await archivio.db.getAll(
+      '''
+      SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
+        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+        AND COALESCE(c.conta_come_spesa, 1) = 1 AND s.category_id IS NOT NULL
+      GROUP BY s.category_id
+      ''',
+      [g(inizio), g(fine)],
+    );
+    final albero = await archivio.categorie().first;
+    final categorie = <String, int>{};
+    for (final x in perCategoria) {
+      final percorso = albero.percorso(x['category_id'] as String);
+      if (percorso.isEmpty) continue;
+      final spesa = x['spesa'] as int;
+      categorie.update(percorso.first.nome, (v) => v + spesa, ifAbsent: () => spesa);
+    }
+    final ordinate = [
+      for (final e in categorie.entries)
+        if (e.value > 0) (e.key, e.value),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+
+    final prossime = <(String, DateTime, int)>[];
+    for (final s in await archivio.scadenze.elenco()) {
+      final p = s.stato.prossima;
+      if (s.entrata || p == null || p.isBefore(fine) || !p.isBefore(dopo)) continue;
+      prossime.add((s.nome, p, -s.importoCent));
+    }
+    prossime.sort((a, b) => a.$2.compareTo(b.$2));
+
+    var superati = 0, attenzione = 0;
+    for (final b in await budget()) {
+      final a = b.andamento;
+      if (a.limiteCent <= 0) continue;
+      if (a.spesoCent > a.limiteCent) {
+        superati++;
+      } else if (a.spesoCent * 10 >= a.limiteCent * 8) {
+        attenzione++;
+      }
+    }
+    return RiepilogoSettimana(
+      lunedi: inizio,
+      spesoCent: totali['speso'] as int,
+      spesoPrimaCent: totali['prima'] as int,
+      entrateCent: totali['entrate'] as int,
+      categorie: ordinate,
+      prossime: prossime,
+      budgetSuperati: superati,
+      budgetAttenzione: attenzione,
+    );
   }
 
   /// Aggiornare la banca e controllare gli avvisi anche ad app chiusa (Android, di default sì).
@@ -163,7 +248,8 @@ class ArchivioAvvisi {
 
 /// Guarda i movimenti che arrivano (dalla banca, dagli estratti, dall'altra
 /// persona) e i budget, e avvisa: spese grandi, spese sul conto cointestato,
-/// addebiti doppi, budget all'80% o superati, riepilogo dei movimenti nuovi.
+/// addebiti doppi, budget all'80% o superati, riepilogo dei movimenti nuovi
+/// e, la domenica sera, quello della settimana.
 class GestoreAvvisi {
   GestoreAvvisi(
     this.archivio,
@@ -190,18 +276,23 @@ class GestoreAvvisi {
 
   StreamSubscription<void>? _ascolto;
   Timer? _attesa;
+  Timer? _orologio;
   Future<List<Avviso>>? _inCorso;
 
   void avvia() {
     _ascolto ??= archivio.db
         .watch('SELECT 1', triggerOnTables: const {'transactions', 'transaction_splits', 'budget_lines'})
         .listen((_) => _programma());
+    // con l'app aperta e nessun movimento nuovo il riepilogo della domenica arriva lo stesso
+    _orologio ??= Timer.periodic(const Duration(minutes: 30), (_) => _programma());
   }
 
   void ferma() {
     _ascolto?.cancel();
     _attesa?.cancel();
+    _orologio?.cancel();
     _ascolto = null;
+    _orologio = null;
   }
 
   // durante un import o una sincronizzazione arrivano molte modifiche di fila
@@ -234,6 +325,7 @@ class GestoreAvvisi {
           ),
         if (soglie.budget) ...avvisiBudget(await avvisi.budget(), mese: avvisi._mese()),
         if (soglie.resocontoCoppia) ?await avvisi.resocontoCoppia(),
+        if (soglie.riepilogoSettimana) ?await avvisi.riepilogoSettimana(),
       ];
       final p = archivio.promemoria;
       final gia = await p.giaMostrati(elenco.map((a) => 'avviso:${a.chiave}'));

@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:powersync/powersync.dart';
 import 'package:uuid/uuid.dart';
 
+import 'accantonamenti.dart';
 import 'avvisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
@@ -291,6 +292,7 @@ class Archivio {
   late final coppia = ArchivioCoppia(this);
   late final previsione = ArchivioPrevisione(this);
   late final etichette = ArchivioEtichette(db);
+  late final accantonamenti = ArchivioAccantonamenti(this);
 
   // ---------------------------------------------------------------- sezione
 

@@ -1241,6 +1241,53 @@ void main() {
     expect(find.text('Tu 250,00 €'), findsOneWidget);
     await chiudi(tester);
   });
+
+  testWidgets(
+    'piani: spesa prevista una volta sola e quanto mettere da parte',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Piani').first);
+      for (var i = 0; i < 4; i++) {
+        await attendi(tester);
+      }
+      await tester.tap(find.text('Da mettere da parte'));
+      await aspetta(tester, find.textContaining('Niente da mettere da parte'));
+
+      await tester.tap(find.text('Spesa prevista'));
+      await aspetta(tester, find.text('Nuova spesa prevista'));
+      expect(find.text('Una volta sola'), findsOneWidget);
+      expect(find.text('Quando'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Vacanza');
+      await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '1200');
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Conto'));
+      await attendi(tester);
+      await tester.tap(find.text('Cointestato · condiviso').last);
+      await attendi(tester);
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Da mettere da parte ogni mese'));
+
+      // oggi stesso: tutto in questo mese
+      expect(find.text('Da mettere da parte ogni mese'), findsOneWidget);
+      expect(find.text('1.200,00 €'), findsWidgets);
+      expect(find.textContaining('entro un mese'), findsOneWidget);
+      expect(find.textContaining('Per la spesa qui sotto'), findsOneWidget);
+      final salvata = await leggi(tester, () => archivio.scadenze.elenco());
+      expect(salvata.single.unaTantum, isTrue);
+      expect(salvata.single.mensileCent, 0);
+      await chiudi(tester);
+    },
+  );
   testWidgets(
     'consigli: punti di attenzione nel cruscotto, elenco e nascondi',
     timeout: const Timeout(Duration(seconds: 90)),

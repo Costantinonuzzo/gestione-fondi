@@ -113,4 +113,65 @@ void main() {
     expect(avvisi[1].titolo, 'Budget superato: Ristoranti (Casa)');
     expect(avvisi[1].testo, 'Spesi 125,50 € su 100,00 €, 25,50 € oltre il limite');
   });
+
+  _riepilogoSettimana();
+}
+
+void _riepilogoSettimana() {
+  group('riepilogo della settimana', () {
+    test('si manda la domenica sera e il lunedi\' mattina', () {
+      expect(settimanaDaRiassumere(DateTime(2027, 3, 7, 17, 59)), isNull); // domenica
+      expect(settimanaDaRiassumere(DateTime(2027, 3, 7, 18)), DateTime(2027, 3, 1));
+      expect(settimanaDaRiassumere(DateTime(2027, 3, 8, 11, 30)), DateTime(2027, 3, 1));
+      expect(settimanaDaRiassumere(DateTime(2027, 3, 8, 12)), isNull);
+      expect(settimanaDaRiassumere(DateTime(2027, 3, 5, 20)), isNull); // venerdi'
+    });
+
+    test('testo con spese, confronto, categorie, budget e scadenze in arrivo', () {
+      final a = avvisoRiepilogoSettimana(
+        RiepilogoSettimana(
+          lunedi: DateTime(2027, 3, 1),
+          spesoCent: 31240,
+          spesoPrimaCent: 35500,
+          categorie: const [('Alimentari', 12000), ('Trasporti', 4500), ('Casa', 1000)],
+          budgetSuperati: 1,
+          budgetAttenzione: 2,
+          prossime: [
+            ('Affitto', DateTime(2027, 3, 8), 65000),
+            ('Netflix', DateTime(2027, 3, 10), 1299),
+            ('Palestra', DateTime(2027, 3, 11), 4000),
+            ('Luce', DateTime(2027, 3, 12), 8000),
+          ],
+        ),
+      )!;
+      expect(a.tipo, TipoAvviso.riepilogoSettimana);
+      expect(a.chiave, 'settimana:2027-03-01');
+      expect(a.titolo, 'La tua settimana: ${formattaEuro(31240)} di spese');
+      expect(a.testo, contains('Hai speso ${formattaEuro(31240)} (-12% sulla settimana prima).'));
+      expect(
+          a.testo, contains('Di più: Alimentari ${formattaEuro(12000)}, Trasporti ${formattaEuro(4500)}.'));
+      expect(a.testo, isNot(contains('Casa')));
+      expect(a.testo, contains('Budget: 1 superato, 2 quasi al limite.'));
+      expect(a.testo, contains('Affitto ${formattaEuro(65000)} lunedì'));
+      expect(a.testo, contains('e altre 1.'));
+    });
+
+    test('settimana senza nulla: nessun avviso', () {
+      expect(
+        avvisoRiepilogoSettimana(
+            RiepilogoSettimana(lunedi: DateTime(2027, 3, 1), spesoCent: 0, spesoPrimaCent: 0)),
+        isNull,
+      );
+      final solo = avvisoRiepilogoSettimana(
+        RiepilogoSettimana(
+          lunedi: DateTime(2027, 3, 1),
+          spesoCent: 0,
+          spesoPrimaCent: 1000,
+          prossime: [('Bollo', DateTime(2027, 3, 9), 24000)],
+        ),
+      )!;
+      expect(solo.titolo, 'La tua settimana');
+      expect(solo.testo, startsWith('Nessuna spesa questa settimana.'));
+    });
+  });
 }

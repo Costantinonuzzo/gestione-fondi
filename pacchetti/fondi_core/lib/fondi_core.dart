@@ -3,6 +3,7 @@ library;
 
 export 'src/backup.dart';
 export 'src/abbonamenti.dart';
+export 'src/accantonamenti.dart';
 export 'src/analisi.dart';
 export 'src/avvisi.dart';
 export 'src/banca.dart';

@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
+import 'package:gestione_fondi/dati/abbonamenti.dart';
+import 'package:gestione_fondi/dati/accantonamenti.dart';
 import 'package:gestione_fondi/dati/aggiornamenti.dart';
 import 'package:gestione_fondi/dati/analisi.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
@@ -2769,6 +2771,194 @@ void main() {
 
     await auto.imposta(cartella: null);
     expect((await auto.impostazioni()).attivo, isFalse);
+  });
+
+  test('spese previste una volta sola e quanto mettere da parte per le spese annuali', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: DateTime(2026, 9, 1),
+    );
+    final risparmi = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Risparmi',
+      tipo: 'corrente',
+      saldoInizialeCent: 5000,
+      dataSaldoIniziale: DateTime(2026, 9, 1),
+    );
+    final oggi = DateTime(2026, 12, 8);
+    final scadenze = ArchivioScadenze(db, utenteId: () => utente, oggi: () => oggi);
+    final giorno = DateTime(2027, 6, 8);
+    await scadenze.salva(
+      spaceId: personale,
+      tipo: 'altro',
+      nome: 'Vacanza',
+      importoCent: -120000,
+      importoStimato: true,
+      frequenza: Frequenza(UnitaFrequenza.anno, giorno: giorno.day, mese: giorno.month),
+      inizio: giorno,
+      fine: giorno,
+      accountId: conto,
+    );
+    await scadenze.salva(
+      spaceId: personale,
+      tipo: 'tassa',
+      nome: 'Bollo',
+      importoCent: -24000,
+      importoStimato: false,
+      frequenza: Frequenza.annuale,
+      inizio: DateTime(2027, 7, 1),
+      accountId: conto,
+    );
+    await scadenze.salva(
+      spaceId: personale,
+      tipo: 'abbonamento',
+      nome: 'Streaming',
+      importoCent: -1299,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 15),
+      accountId: conto,
+    );
+    final elenco = await scadenze.elenco();
+    final vacanza = elenco.firstWhere((s) => s.nome == 'Vacanza');
+    expect(vacanza.unaTantum, isTrue);
+    expect(vacanza.fine, giorno);
+    expect(vacanza.mensileCent, 0);
+    expect(vacanza.descrizioneFrequenza, 'Una volta sola: 8 giugno 2027');
+    expect(vacanza.stato.prossima, giorno);
+    expect(vacanza.creata, isNotNull);
+    expect(elenco.firstWhere((s) => s.nome == 'Bollo').unaTantum, isFalse);
+    expect(elenco.firstWhere((s) => s.nome == 'Bollo').mensileCent, -2000);
+
+    // non e' un abbonamento ne' una spesa fissa
+    final controllo = await archivio.controlloAbbonamenti(oggi: () => oggi).first;
+    expect(controllo.fisse.map((v) => v.nome), isNot(contains('Vacanza')));
+    expect(controllo.abbonamenti.map((v) => v.nome), isNot(contains('Vacanza')));
+
+    // tornare a una scadenza ricorrente toglie la fine
+    final (_, _) = await scadenze.salva(
+      id: vacanza.id,
+      spaceId: personale,
+      tipo: 'altro',
+      nome: 'Vacanza',
+      importoCent: -120000,
+      importoStimato: true,
+      frequenza: Frequenza.annuale,
+      inizio: giorno,
+      accountId: conto,
+    );
+    expect((await scadenze.elenco()).firstWhere((s) => s.nome == 'Vacanza').unaTantum, isFalse);
+    await scadenze.salva(
+      id: vacanza.id,
+      spaceId: personale,
+      tipo: 'altro',
+      nome: 'Vacanza',
+      importoCent: -120000,
+      importoStimato: true,
+      frequenza: Frequenza.annuale,
+      inizio: giorno,
+      fine: giorno,
+      accountId: conto,
+    );
+
+    final accantonamenti = ArchivioAccantonamenti(archivio, oggi: () => oggi);
+    final a = accantonamenti.calcola(await scadenze.elenco());
+    expect(a.voci.map((v) => v.spesa.nome), ['Vacanza', 'Bollo']);
+    expect(a.voci.first.quotaMensileCent, 20000); // 6 mesi
+    expect(a.voci.first.daAvereCent, 0);
+    expect(a.voci.last.quotaMensileCent, 2000);
+    // dal 1 luglio all'8 dicembre: 160 giorni su 365
+    expect(a.voci.last.daAvereCent, (24000 * 160 / 365).round());
+    expect(a.mensileCent, 22000);
+    expect(a.mancanteCent(5000), a.daAvereCent - 5000);
+
+    expect(await accantonamenti.conto(), isNull);
+    await accantonamenti.scegliConto(risparmi);
+    expect(await accantonamenti.conto(), risparmi);
+    await accantonamenti.scegliConto(null);
+    expect(await accantonamenti.conto(), isNull);
+  });
+
+  test('riepilogo della settimana: spese, settimana prima, categorie, budget, scadenze in arrivo', () async {
+    await db.writeTransaction((tx) async {
+      for (final (id, parent, livello, nome) in [
+        ('c1', null, 1, 'Alimentari'),
+        ('c1a', 'c1', 2, 'Supermercato'),
+        ('c2', null, 1, 'Trasporti'),
+      ]) {
+        await tx.execute(
+          'INSERT INTO categories (id, parent_id, livello, tipo, nome) VALUES (?, ?, ?, ?, ?)',
+          [id, parent, livello, 'spesa', nome],
+        );
+      }
+    });
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: DateTime(2026, 11, 1),
+    );
+    Future<void> spesa(DateTime d, int cent, String categoria) => archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: cent,
+      data: d,
+      descrizione: 'Spesa',
+      categoryId: categoria,
+    );
+    // settimana dal 7 al 13 dicembre 2026; quella prima dal 30 novembre
+    await spesa(DateTime(2026, 12, 7), 6000, 'c1a');
+    await spesa(DateTime(2026, 12, 9), 4000, 'c1');
+    await spesa(DateTime(2026, 12, 12), 2500, 'c2');
+    await spesa(DateTime(2026, 12, 2), 10000, 'c2');
+    await spesa(DateTime(2026, 12, 14), 99900, 'c2'); // settimana dopo: non conta
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: true,
+      importoCent: 150000,
+      data: DateTime(2026, 12, 10),
+      descrizione: 'Stipendio',
+    );
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'affitto',
+      nome: 'Affitto',
+      importoCent: -65000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 12, 15),
+      accountId: conto,
+    );
+
+    final domenicaMattina = ArchivioAvvisi(archivio, oggi: () => DateTime(2026, 12, 13, 10));
+    expect(await domenicaMattina.riepilogoSettimana(), isNull);
+
+    final avvisi = ArchivioAvvisi(archivio, oggi: () => DateTime(2026, 12, 13, 19));
+    final dati = await avvisi.datiSettimana(DateTime(2026, 12, 7));
+    expect(dati.spesoCent, 12500);
+    expect(dati.spesoPrimaCent, 10000);
+    expect(dati.entrateCent, 150000);
+    expect(dati.categorie, [('Alimentari', 10000), ('Trasporti', 2500)]);
+    expect(dati.prossime, [('Affitto', DateTime(2026, 12, 15), 65000)]);
+
+    final a = (await avvisi.riepilogoSettimana())!;
+    expect(a.chiave, 'settimana:2026-12-07');
+    expect(a.titolo, 'La tua settimana: ${formattaEuro(12500)} di spese');
+    expect(a.testo, contains('+25% sulla settimana prima'));
+    expect(a.testo, contains('Affitto ${formattaEuro(65000)} martedì'));
+    // il lunedi' mattina e' ancora quella settimana
+    final lunedi = ArchivioAvvisi(archivio, oggi: () => DateTime(2026, 12, 14, 8));
+    expect((await lunedi.riepilogoSettimana())!.chiave, 'settimana:2026-12-07');
+
+    // si puo' spegnere
+    await avvisi.impostaSoglie(const SoglieAvvisi(riepilogoSettimana: false));
+    expect((await avvisi.soglie()).riepilogoSettimana, isFalse);
   });
 }
 

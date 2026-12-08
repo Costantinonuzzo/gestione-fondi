@@ -241,7 +241,7 @@ class _PerSettore extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final perSettore = <String, int>{};
-    for (final x in elenco.where((x) => !x.entrata)) {
+    for (final x in elenco.where((x) => !x.entrata && !x.unaTantum)) {
       perSettore.update(
         x.settore.chiave,
         (v) => v + x.mensileCent.abs(),
@@ -282,11 +282,22 @@ class _Tutte extends StatelessWidget {
     final testo = Theme.of(context).textTheme;
     final perSettore = <String, List<Scadenza>>{};
     for (final x in elenco) {
-      (perSettore[x.settore.chiave] ??= []).add(x);
+      if (!x.unaTantum) (perSettore[x.settore.chiave] ??= []).add(x);
     }
+    // quelle una volta sola, finche' non sono passate
+    final previste = [
+      for (final x in elenco)
+        if (x.unaTantum && x.stato.prossima != null) x,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (previste.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('Spese previste una volta sola', style: testo.titleMedium),
+          const SizedBox(height: 4),
+          for (final x in previste) _RigaScadenza(x, onTap: () => onTap(x), mostraQuando: true),
+        ],
         const SizedBox(height: 20),
         Text('Tutte le scadenze', style: testo.titleMedium),
         for (final s in settori)
@@ -369,13 +380,15 @@ class _RigaScadenza extends StatelessWidget {
 }
 
 /// Crea o modifica una scadenza. Restituisce true se e' stata salvata o eliminata.
+/// Con [unaTantum] parte da una spesa prevista una volta sola (vacanza, regali).
 Future<bool> apriEditorScadenza(
   BuildContext context, {
   Scadenza? esistente,
   RicorrenzaProposta? proposta,
+  bool unaTantum = false,
 }) async {
   final stretto = MediaQuery.sizeOf(context).width < 600;
-  final editor = _Editor(esistente: esistente, proposta: proposta);
+  final editor = _Editor(esistente: esistente, proposta: proposta, unaTantum: unaTantum);
   final esito = await showDialog<bool>(
     context: context,
     builder: (_) => stretto
@@ -386,9 +399,10 @@ Future<bool> apriEditorScadenza(
 }
 
 class _Editor extends StatefulWidget {
-  const _Editor({this.esistente, this.proposta});
+  const _Editor({this.esistente, this.proposta, this.unaTantum = false});
   final Scadenza? esistente;
   final RicorrenzaProposta? proposta;
+  final bool unaTantum;
 
   @override
   State<_Editor> createState() => _EditorState();
@@ -416,7 +430,8 @@ class _EditorState extends State<_Editor> {
   late bool _entrata = e?.entrata ?? p?.entrata ?? false;
   late bool _stimato = e?.importoStimato ?? ((p?.importoVariabile ?? false) || (_voce?.stimato ?? false));
   late Frequenza _frequenza = _base(e?.frequenza ?? p?.frequenza ?? Frequenza.mensile);
-  late DateTime _data = e?.stato.prossima ?? p?.prossima ?? DateTime.now();
+  late bool _unaVolta = e?.unaTantum ?? (p == null && widget.unaTantum);
+  late DateTime _data = e?.stato.prossima ?? e?.inizio ?? p?.prossima ?? DateTime.now();
   late String? _conto = e?.accountId ?? p?.accountId;
   late String? _categoria = e?.categoryId ?? p?.categoryId ?? _idCategoria(_voce?.categoria);
   late final Set<int> _preavviso = {...(e?.giorniPreavviso ?? preavvisoPredefinito)};
@@ -476,7 +491,7 @@ class _EditorState extends State<_Editor> {
       _entrata = v.entrata;
       _stimato = v.stimato || (p?.importoVariabile ?? false) || (e?.importoStimato ?? false);
       // per una scadenza nuova la frequenza tipica; per le altre resta quella vera
-      if (e == null && p == null) _frequenza = _base(v.frequenza);
+      if (e == null && p == null && !_unaVolta) _frequenza = _base(v.frequenza);
       _categoria = _idCategoria(v.categoria) ?? _categoria;
       if (_nome.text.trim().isEmpty) _nome.text = v.nome;
     });
@@ -508,12 +523,15 @@ class _EditorState extends State<_Editor> {
     if (_categoria != null && albero != null && !albero.perId.containsKey(_categoria)) {
       _categoria = _idCategoria(_voce?.categoria);
     }
+    // una volta sola: annuale che finisce il giorno stesso
+    final base = _unaVolta ? Frequenza.annuale : _frequenza;
     final frequenza = Frequenza(
-      _frequenza.unita,
-      intervallo: _frequenza.intervallo,
-      giorno: _frequenza.unita == UnitaFrequenza.settimana ? null : _data.day,
-      mese: _frequenza.unita == UnitaFrequenza.anno ? _data.month : null,
+      base.unita,
+      intervallo: base.intervallo,
+      giorno: base.unita == UnitaFrequenza.settimana ? null : _data.day,
+      mese: base.unita == UnitaFrequenza.anno ? _data.month : null,
     );
+    final inizio = DateTime(_data.year, _data.month, _data.day);
     final (_, collegati) = await archivio.scadenze.salva(
       id: e?.id,
       spaceId: conto.spaceId,
@@ -522,7 +540,8 @@ class _EditorState extends State<_Editor> {
       importoCent: _entrata ? cent : -cent,
       importoStimato: _stimato,
       frequenza: frequenza,
-      inizio: DateTime(_data.year, _data.month, _data.day),
+      inizio: inizio,
+      fine: _unaVolta ? inizio : null,
       accountId: conto.id,
       categoryId: _categoria,
       testo: _testo.text,
@@ -535,8 +554,9 @@ class _EditorState extends State<_Editor> {
       SnackBar(
         content: Text(
           collegati == 0
-              ? 'Scadenza salvata'
-              : 'Scadenza salvata, con $collegati pagamenti già presenti tra i movimenti',
+              ? (_unaVolta ? 'Spesa prevista salvata' : 'Scadenza salvata')
+              : '${_unaVolta ? 'Spesa prevista salvata' : 'Scadenza salvata'}, '
+                    'con $collegati pagamenti già presenti tra i movimenti',
         ),
       ),
     );
@@ -569,7 +589,7 @@ class _EditorState extends State<_Editor> {
       initialDate: _data,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      helpText: 'Data della prossima scadenza',
+      helpText: _unaVolta ? 'Quando arriva la spesa' : 'Data della prossima scadenza',
     );
     if (scelta != null) setState(() => _data = scelta);
   }
@@ -599,7 +619,11 @@ class _EditorState extends State<_Editor> {
         final conti = s.data ?? const <Conto>[];
         return Scaffold(
           appBar: AppBar(
-            title: Text(e == null ? 'Nuova scadenza' : 'Modifica scadenza'),
+            title: Text(
+              _unaVolta
+                  ? (e == null ? 'Nuova spesa prevista' : 'Modifica spesa prevista')
+                  : (e == null ? 'Nuova scadenza' : 'Modifica scadenza'),
+            ),
             leading: IconButton(
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.pop(context, false),
@@ -714,12 +738,16 @@ class _EditorState extends State<_Editor> {
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
-                      initialValue: frequenzaScelta,
+                      initialValue: _unaVolta ? unaVoltaSola : frequenzaScelta,
                       decoration: const InputDecoration(labelText: 'Ogni quanto'),
                       items: [
-                        for (final f in frequenzeComuni.keys) DropdownMenuItem(value: f, child: Text(f)),
+                        for (final f in [unaVoltaSola, ...frequenzeComuni.keys])
+                          DropdownMenuItem(value: f, child: Text(f)),
                       ],
-                      onChanged: (v) => setState(() => _frequenza = frequenzeComuni[v] ?? _frequenza),
+                      onChanged: (v) => setState(() {
+                        _unaVolta = v == unaVoltaSola;
+                        _frequenza = frequenzeComuni[v] ?? _frequenza;
+                      }),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -727,7 +755,7 @@ class _EditorState extends State<_Editor> {
                     child: InkWell(
                       onTap: _scegliData,
                       child: InputDecorator(
-                        decoration: const InputDecoration(labelText: 'Prossima scadenza'),
+                        decoration: InputDecoration(labelText: _unaVolta ? 'Quando' : 'Prossima scadenza'),
                         child: Text(data(_data)),
                       ),
                     ),
@@ -737,10 +765,13 @@ class _EditorState extends State<_Editor> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  descriviFrequenza(
-                    Frequenza(_frequenza.unita, intervallo: _frequenza.intervallo, giorno: _data.day),
-                    _data,
-                  ),
+                  _unaVolta
+                      ? 'Una volta sola: entra nel calendario, nella previsione del saldo e in quanto '
+                            'mettere da parte ogni mese (Piani)'
+                      : descriviFrequenza(
+                          Frequenza(_frequenza.unita, intervallo: _frequenza.intervallo, giorno: _data.day),
+                          _data,
+                        ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

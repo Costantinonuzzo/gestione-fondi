@@ -175,6 +175,9 @@ DateTime? prossimaData(Frequenza f, DateTime inizio, DateTime da, {DateTime? fin
   return e.isEmpty ? null : e.first;
 }
 
+/// Spesa (o entrata) prevista una volta sola: finisce il giorno in cui inizia.
+bool eUnaTantum(DateTime inizio, DateTime? fine) => fine != null && !_giorno(fine).isAfter(_giorno(inizio));
+
 /// Costo equivalente al mese (es. bollo annuale / 12), con segno.
 int mensileEquivalenteCent(int importoCent, Frequenza f) => (importoCent * f.voltePerAnno / 12).round();
 
@@ -226,8 +229,10 @@ StatoScadenza statoScadenza({
   if (prossima != null && coperta(prossima)) {
     prossima = prossimaData(frequenza, inizio, prossima.add(const Duration(days: 1)), fine: fine);
   }
-  final aperta =
-      ultima != null && !coperta(ultima) && oggiG.difference(ultima).inDays <= frequenza.giorniPeriodo ~/ 2;
+  // una spesa prevista una volta sola, passata da due settimane, e' chiusa anche
+  // senza un pagamento collegato (spesso non c'e' un testo per riconoscerlo)
+  final finestra = eUnaTantum(inizio, fine) ? 14 : frequenza.giorniPeriodo ~/ 2;
+  final aperta = ultima != null && !coperta(ultima) && oggiG.difference(ultima).inDays <= finestra;
   return StatoScadenza(
     prossima: aperta ? ultima : prossima,
     stato: aperta ? StatoPagamento.daVerificare : StatoPagamento.inRegola,
