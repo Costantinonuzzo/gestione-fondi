@@ -1,0 +1,40 @@
+# Tiene attivo il progetto Supabase gratuito: senza richieste al database per
+# 7 giorni viene messo in pausa (per esempio durante una vacanza senza aprire
+# l'app). Ogni giorno fa una lettura leggera con la chiave pubblica dell'app.
+# Se il progetto risulta in pausa il run fallisce e GitHub manda una email.
+name: Tieni attivo Supabase
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: app/lib/configurazione.dart
+          sparse-checkout-cone-mode: false
+      - name: Lettura dal database
+        run: |
+          set -euo pipefail
+          file=app/lib/configurazione.dart
+          url=$(grep -A2 "'SUPABASE_URL'" "$file" | grep -o "https://[a-z0-9]*\.supabase\.co" | head -1)
+          chiave=$(grep -A2 "'SUPABASE_PUBLISHABLE_KEY'" "$file" | grep -o "sb_publishable_[A-Za-z0-9_-]*" | head -1)
+          test -n "$url" && test -n "$chiave"
+          codice=$(curl -sS -o risposta.txt -w '%{http_code}' --max-time 60 \
+            -H "apikey: $chiave" "$url/rest/v1/categories?select=id&limit=1")
+          echo "Risposta del database: HTTP $codice"
+          if [ "$codice" -ge 500 ] || [ "$codice" = "000" ]; then
+            cat risposta.txt
+            echo "::error::Il progetto Supabase non risponde (forse e' in pausa): riattivalo dalla dashboard."
+            exit 1
+          fi
+          codice=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 "$url/functions/v1/versione")
+          echo "Funzione versione: HTTP $codice"
