@@ -14,6 +14,7 @@ import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'amici.dart';
+import 'garanzie.dart';
 import 'analisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
@@ -117,6 +118,7 @@ class _Contenuto extends StatelessWidget {
         if (condiviso != null)
           const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
         const RiquadroAmici(),
+        const RiquadroGaranzie(),
         const _RiepilogoMese(),
         const SizedBox(height: 16),
         _ElencoConti(spazi: spazi),

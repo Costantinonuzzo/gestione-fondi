@@ -11,6 +11,7 @@ import '../dati/servizi.dart';
 import 'amici.dart';
 import 'dividi_movimento.dart';
 import 'etichette.dart';
+import 'garanzie.dart';
 import 'nuovo_movimento.dart';
 import 'scontrini.dart';
 
@@ -148,6 +149,7 @@ class _Dettaglio extends StatelessWidget {
                 label: const Text('Qualcuno ti deve una parte'),
               ),
             ),
+          if (!m.giroconto && m.importoCent < 0) SezioneGaranzia(m: m),
           _SezioneCoppia(m: m),
           const SizedBox(height: 16),
           SezioneEtichette(m: m),

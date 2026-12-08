@@ -8,6 +8,7 @@ import '../dati/archivio.dart';
 import '../dati/ricerca.dart';
 import '../dati/servizi.dart';
 import 'amici.dart';
+import 'garanzie.dart';
 import 'banca.dart';
 import 'dettaglio_movimento.dart';
 import 'etichette.dart';
@@ -239,6 +240,11 @@ class _MovimentiState extends State<Movimenti> {
                   tooltip: 'Soldi con gli amici',
                   onPressed: () => apriAmici(context),
                   icon: const Icon(Icons.people_alt_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Garanzie',
+                  onPressed: () => apriGaranzie(context),
+                  icon: const Icon(Icons.verified_user_outlined),
                 ),
                 if (Servizi.of(context).banca != null)
                   TextButton.icon(

@@ -18,6 +18,7 @@ import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
 import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/detraibili.dart';
+import 'package:gestione_fondi/dati/garanzie.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
@@ -3201,6 +3202,109 @@ void main() {
     expect((await amici.elenco()).first.promemoria, DateTime(2027, 1, 10));
     await amici.elimina(elenco.first.id);
     expect((await amici.elenco()).map((p) => p.persona), ['Luca']);
+  });
+
+  test('garanzie: proposte dagli acquisti durevoli, scadenza e avviso', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    for (final (chiave, parent, livello) in [
+      ('spesa.casa', null, 1),
+      ('spesa.casa.arredamento', 'spesa.casa', 2),
+      ('spesa.casa.arredamento.elettrodomestici', 'spesa.casa.arredamento', 3),
+      ('spesa.alimentari', null, 1),
+      ('spesa.alimentari.spesa', 'spesa.alimentari', 2),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+        [idCategoria(chiave), parent == null ? null : idCategoria(parent), livello, 'spesa', chiave, chiave],
+      );
+    }
+    final lavatrice = await archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: 39900,
+      data: DateTime(2024, 12, 20),
+      descrizione: 'Negozio Esempio',
+      categoryId: idCategoria('spesa.casa.arredamento.elettrodomestici'),
+    );
+    final frullatore = await archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: 4900,
+      data: DateTime(2026, 11, 2),
+      descrizione: 'Casalinghi',
+      categoryId: idCategoria('spesa.casa.arredamento.elettrodomestici'),
+    );
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: 9000,
+      data: DateTime(2026, 11, 3),
+      descrizione: 'Supermercato',
+      categoryId: idCategoria('spesa.alimentari.spesa'),
+    );
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: 50000,
+      data: DateTime(2024, 1, 3),
+      descrizione: 'Troppo vecchio',
+      categoryId: idCategoria('spesa.casa.arredamento.elettrodomestici'),
+    );
+
+    final garanzie = ArchivioGaranzie(archivio, oggi: () => DateTime(2026, 12, 8));
+    Future<List<String>> proposte() async => [
+      for (final a in await garanzie.proposte().first) a.transactionId,
+    ];
+    expect(await proposte(), [frullatore, lavatrice]);
+
+    await garanzie.aggiungi(
+      spaceId: personale,
+      prodotto: 'Lavatrice',
+      negozio: 'Negozio Esempio',
+      dataAcquisto: DateTime(2024, 12, 20),
+      scadenza: scadenzaGaranzia(DateTime(2024, 12, 20)),
+      transactionId: lavatrice,
+    );
+    await garanzie.scarta(frullatore);
+    expect(await proposte(), isEmpty);
+    expect(
+      () => garanzie.aggiungi(
+        spaceId: personale,
+        prodotto: 'X',
+        dataAcquisto: DateTime(2026, 2, 1),
+        scadenza: DateTime(2026, 1, 1),
+      ),
+      throwsArgumentError,
+    );
+
+    final elenco = await garanzie.elenco();
+    expect(elenco.single.scadenza, DateTime(2026, 12, 20));
+    expect((await garanzie.diMovimento(lavatrice).first)?.prodotto, 'Lavatrice');
+    expect((await garanzie.garanzie().first).single.stato(DateTime(2026, 12, 8)), StatoGaranzia.inScadenza);
+
+    final canale = CanaleFinto(programmabile: false);
+    final gestore = GestoreAvvisi(
+      archivio,
+      canale,
+      pronto: () => true,
+      oggi: () => DateTime(2026, 12, 8, 10),
+    );
+    await gestore.controlla();
+    final avvisi = await gestore.controlla();
+    expect(avvisi.map((a) => a.titolo), contains('La garanzia di Lavatrice scade il 20/12/2026'));
+    expect(await gestore.controlla(), isEmpty);
+
+    await garanzie.modifica(
+      elenco.single.id,
+      prodotto: 'Lavatrice 8 kg',
+      dataAcquisto: DateTime(2024, 12, 20),
+      scadenza: DateTime(2027, 12, 20),
+      negozio: 'Negozio Esempio',
+    );
+    expect((await garanzie.elenco()).single.prodotto, 'Lavatrice 8 kg');
+    await garanzie.elimina(elenco.single.id);
+    expect(await garanzie.elenco(), isEmpty);
   });
 }
 

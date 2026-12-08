@@ -1327,6 +1327,37 @@ void main() {
     },
   );
   testWidgets(
+    'garanzie: aggiunge una garanzia e la mostra tra le valide',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Movimenti').first);
+      await attendi(tester);
+      await tester.tap(find.byTooltip('Garanzie'));
+      await aspetta(tester, find.textContaining('Nessuna garanzia segnata'));
+
+      await tester.tap(find.text('Aggiungi'));
+      await aspetta(tester, find.text('Nuova garanzia'));
+      await tester.enterText(find.widgetWithText(TextField, 'Prodotto'), 'Telefono');
+      await tester.enterText(find.widgetWithText(TextField, 'Negozio o venditore'), 'Negozio Esempio');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Valide'));
+      expect(find.text('Telefono'), findsOneWidget);
+      expect(find.textContaining('Valida fino al'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+  testWidgets(
     'consigli: punti di attenzione nel cruscotto, elenco e nascondi',
     timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {

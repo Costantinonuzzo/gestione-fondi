@@ -308,6 +308,7 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
     bool? coppia,
     bool? settimana,
     bool? amici,
+    bool? garanzie,
   }) async {
     final servizi = Servizi.of(context);
     final s = _soglie!;
@@ -321,6 +322,7 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
         resocontoCoppia: coppia ?? s.resocontoCoppia,
         riepilogoSettimana: settimana ?? s.riepilogoSettimana,
         amici: amici ?? s.amici,
+        garanzie: garanzie ?? s.garanzie,
       ),
     );
     await servizi.avvisi?.canale.chiediPermesso();
@@ -409,6 +411,13 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
             subtitle: const Text('Il giorno del promemoria: chi ti deve ancora qualcosa (o a chi devi tu)'),
             value: s.amici,
             onChanged: (v) => _cambia(amici: v),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.verified_user_outlined),
+            title: const Text('Garanzie in scadenza'),
+            subtitle: const Text('Un mese prima che scada la garanzia di un prodotto comprato'),
+            value: s.garanzie,
+            onChanged: (v) => _cambia(garanzie: v),
           ),
           if (LavoroInSfondo.supportato)
             SwitchListTile(

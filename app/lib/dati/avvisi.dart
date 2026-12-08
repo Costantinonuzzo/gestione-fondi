@@ -21,6 +21,7 @@ class ArchivioAvvisi {
   static const _coppia = 'avvisi_resoconto_coppia';
   static const _settimana = 'avvisi_settimana';
   static const _amici = 'avvisi_amici';
+  static const _garanzie = 'avvisi_garanzie';
   static const _inizio = 'avvisi_inizio';
   static const _sfondo = 'banca_in_sfondo';
 
@@ -50,6 +51,7 @@ class ArchivioAvvisi {
       resocontoCoppia: await _leggi(_coppia) != '0',
       riepilogoSettimana: await _leggi(_settimana) != '0',
       amici: await _leggi(_amici) != '0',
+      garanzie: await _leggi(_garanzie) != '0',
     );
   }
 
@@ -62,6 +64,7 @@ class ArchivioAvvisi {
     await _scrivi(_coppia, s.resocontoCoppia ? '1' : '0');
     await _scrivi(_settimana, s.riepilogoSettimana ? '1' : '0');
     await _scrivi(_amici, s.amici ? '1' : '0');
+    await _scrivi(_garanzie, s.garanzie ? '1' : '0');
   }
 
   /// Resoconto di coppia del mese finito, nei primi giorni del mese nuovo.
@@ -286,7 +289,13 @@ class GestoreAvvisi {
     _ascolto ??= archivio.db
         .watch(
           'SELECT 1',
-          triggerOnTables: const {'transactions', 'transaction_splits', 'budget_lines', 'friend_loans'},
+          triggerOnTables: const {
+            'transactions',
+            'transaction_splits',
+            'budget_lines',
+            'friend_loans',
+            'warranties',
+          },
         )
         .listen((_) => _programma());
     // con l'app aperta e nessun movimento nuovo il riepilogo della domenica arriva lo stesso
@@ -333,6 +342,7 @@ class GestoreAvvisi {
         if (soglie.resocontoCoppia) ?await avvisi.resocontoCoppia(),
         if (soglie.riepilogoSettimana) ?await avvisi.riepilogoSettimana(),
         if (soglie.amici) ...avvisiAmici(await archivio.amici.elenco(), oggi: avvisi.oggi()),
+        if (soglie.garanzie) ...avvisiGaranzie(await archivio.garanzie.elenco(), oggi: avvisi.oggi()),
       ];
       final p = archivio.promemoria;
       final gia = await p.giaMostrati(elenco.map((a) => 'avviso:${a.chiave}'));

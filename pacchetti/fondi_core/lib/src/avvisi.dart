@@ -20,6 +20,7 @@ enum TipoAvviso {
   resocontoCoppia,
   riepilogoSettimana,
   promemoriaAmico,
+  garanzia,
 }
 
 class Avviso {
@@ -98,6 +99,7 @@ class SoglieAvvisi {
     this.resocontoCoppia = true,
     this.riepilogoSettimana = true,
     this.amici = true,
+    this.garanzie = true,
   });
 
   final bool nuoviMovimenti;
@@ -118,6 +120,9 @@ class SoglieAvvisi {
 
   /// Promemoria dei soldi da ricevere (o da dare) agli amici.
   final bool amici;
+
+  /// Garanzie dei prodotti che stanno per scadere.
+  final bool garanzie;
 }
 
 /// Sotto questo importo due pagamenti uguali sono normali (caffe', parcheggio...).
