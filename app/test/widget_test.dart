@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
@@ -8,6 +9,7 @@ import 'package:gestione_fondi/dati/servizi.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
+import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/importa_revolut.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -318,4 +320,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Giroconto'), findsWidgets); // restano i salvadanai
   });
+
+  testWidgets(
+    'esporta in Excel: periodo, spazio e file salvato',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final spazio = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: spazio,
+          nome: 'Revolut cointestato',
+          tipo: 'corrente',
+        );
+        final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();
+        await archivio.importaRevolut(
+          esito: leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']),
+          contoPerProdotto: {ProdottoRevolut.corrente: conto},
+          nomeFile: 'estratto.csv',
+        );
+      });
+      String? nome;
+      Uint8List? file;
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'chiave-di-prova',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      await tester.pumpWidget(
+        Servizi(
+          archivio: archivio,
+          sinc: Sincronizzazione(db, client),
+          child: GestioneFondiApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => apriEsportazione(
+                    context,
+                    oggi: () => DateTime(2026, 12, 8),
+                    salva: (n, b) async {
+                      nome = n;
+                      file = b;
+                      return 'C:/Documenti/$n';
+                    },
+                  ),
+                  child: const Text('apri'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('apri'));
+      await attendi(tester);
+      expect(find.text('Dal 1 dicembre 2026 all\'8 dicembre 2026'), findsOneWidget);
+      await tester.tap(find.text('3 mesi'));
+      await tester.pump();
+      expect(find.text('Dal 1 ottobre 2026 all\'8 dicembre 2026'), findsOneWidget);
+      await tester.tap(find.text('Comprendi il mese in corso'));
+      await tester.pump();
+      expect(find.text('Dal 1 settembre 2026 al 30 novembre 2026'), findsOneWidget);
+      await tester.tap(find.text('Tutti gli spazi'));
+      await attendi(tester);
+      await tester.tap(find.text('Coppia · condiviso').last);
+      await attendi(tester);
+      await tester.tap(find.text('Crea file Excel'));
+      await attendi(tester);
+      expect(nome, 'Resoconto_Coppia_2026-09_2026-11.xlsx');
+      expect(file, isNotNull);
+      expect(file!.sublist(0, 2), [0x50, 0x4b]); // zip
+      expect(find.textContaining('Resoconto salvato: C:/Documenti/Resoconto_Coppia'), findsOneWidget);
+      await attendi(tester);
+      expect(find.text('Esporta in Excel'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await attendi(tester);
+    },
+  );
 }

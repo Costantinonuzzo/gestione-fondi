@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
@@ -399,5 +400,36 @@ void main() {
     expect(novembre.entrateCent, 180000);
     expect(novembre.usciteCent, mese.usciteCent);
     expect(andamento.where((x) => x.$1 != DateTime(2026, 11)).every((x) => x.$2.entrateCent == 0), isTrue);
+  });
+
+  test('resoconto Excel: stessi totali del cruscotto, filtro per spazio', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: conto},
+      nomeFile: 'estratto.csv',
+    );
+    final (da, a) = periodoResoconto(1, oggi: DateTime(2026, 12, 8), meseInCorso: false);
+    final spazi = await archivio.spazi().first;
+    final r = await archivio.resoconto(da: da, a: a, spazio: spazi.firstWhere((s) => s.id == personale));
+    final mese = await archivio.totaliMese(DateTime(2026, 11)).first;
+    expect(r.mesi, [DateTime(2026, 11)]);
+    expect(r.totale.entrate, mese.entrateCent);
+    expect(r.totale.uscite, mese.usciteCent);
+    expect(r.righe.map((x) => x.conto).toSet(), {'Revolut personale'});
+    expect(r.righe.where((x) => x.tipo == 'giroconto'), isNotEmpty);
+
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    final soloCoppia = await archivio.resoconto(
+      da: da,
+      a: a,
+      spazio: (await archivio.spazi().first).firstWhere((s) => s.id == coppia),
+    );
+    expect(soloCoppia.righe, isEmpty);
+    final tutti = await archivio.resoconto(da: da, a: a);
+    expect(tutti.righe, hasLength(r.righe.length));
+    expect(tutti.spazio, 'Tutti gli spazi');
+    expect(creaResocontoXlsx(tutti).length, greaterThan(1000));
   });
 }

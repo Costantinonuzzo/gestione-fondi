@@ -9,4 +9,6 @@ export 'src/revolut.dart';
 export 'src/ricorrenze.dart';
 export 'src/rilevamento.dart';
 export 'src/riepilogo.dart';
+export 'src/resoconto.dart';
 export 'src/settori.dart';
+export 'src/xlsx.dart';

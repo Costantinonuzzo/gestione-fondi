@@ -12,6 +12,7 @@ import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'dettaglio_categoria.dart';
+import 'esporta.dart';
 
 /// Saldi dei conti e totali del mese. Al primo avvio guida la creazione
 /// dello spazio di coppia e dei conti.
@@ -37,7 +38,16 @@ class _CruscottoState extends State<Cruscotto> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Cruscotto')),
+      appBar: AppBar(
+        title: const Text('Cruscotto'),
+        actions: [
+          IconButton(
+            tooltip: 'Esporta in Excel',
+            onPressed: () => apriEsportazione(context),
+            icon: const Icon(Icons.file_download_outlined),
+          ),
+        ],
+      ),
       body: StreamBuilder<List<Spazio>>(
         stream: _spazi,
         builder: (context, s) => StreamBuilder<List<Conto>>(
