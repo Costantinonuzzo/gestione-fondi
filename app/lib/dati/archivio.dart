@@ -3,6 +3,7 @@ import 'package:powersync/powersync.dart';
 import 'package:uuid/uuid.dart';
 
 import 'consigli.dart';
+import 'patrimonio.dart';
 import 'piani.dart';
 import 'promemoria.dart';
 import 'scadenze.dart';
@@ -187,6 +188,7 @@ class Archivio {
   late final piani = ArchivioPiani(this);
   late final consigli = ArchivioConsigli(this);
   late final promemoria = ArchivioPromemoria(this);
+  late final patrimonio = ArchivioPatrimonio(this);
 
   String get _utente {
     final id = utenteId();

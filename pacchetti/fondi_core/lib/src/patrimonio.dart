@@ -1,0 +1,153 @@
+/// Patrimonio netto e andamento dei saldi nel tempo.
+///
+/// Il saldo di un conto in un giorno e' il saldo di partenza piu' i movimenti
+/// registrati dalla data di partenza fino a quel giorno compreso (come nel
+/// cruscotto). Prima della data di partenza il saldo del conto non e' noto:
+/// nella serie del conto il punto manca, nel totale vale il saldo di partenza,
+/// cosi' il patrimonio non fa salti quando si aggiunge un conto.
+library;
+
+/// Tipi di conto che rappresentano debiti: il loro saldo e' di solito negativo.
+const tipiPassivita = {'carta_credito', 'prestito'};
+
+class ContoStorico {
+  const ContoStorico({
+    required this.id,
+    required this.nome,
+    required this.tipo,
+    required this.condiviso,
+    required this.saldoInizialeCent,
+    required this.dataSaldoIniziale,
+  });
+
+  final String id;
+  final String nome;
+  final String tipo;
+
+  /// Conto dello spazio di coppia.
+  final bool condiviso;
+  final int saldoInizialeCent;
+  final DateTime dataSaldoIniziale;
+}
+
+/// Somma dei movimenti registrati di un conto in un giorno.
+class MovimentoGiorno {
+  const MovimentoGiorno(this.accountId, this.giorno, this.importoCent);
+  final String accountId;
+  final DateTime giorno;
+  final int importoCent;
+}
+
+DateTime _giorno(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// I giorni da [dal] ad [al] compresi.
+List<DateTime> giorniTra(DateTime dal, DateTime al) {
+  final fine = _giorno(al);
+  return [for (var g = _giorno(dal); !g.isAfter(fine); g = DateTime(g.year, g.month, g.day + 1)) g];
+}
+
+/// Saldi giorno per giorno di ogni conto, dei due spazi e del totale.
+class AndamentoSaldi {
+  AndamentoSaldi._(this.giorni, this.conti, this.perConto, this.totale, this.condiviso, this.personale);
+
+  factory AndamentoSaldi.calcola({
+    required List<ContoStorico> conti,
+    required List<MovimentoGiorno> movimenti,
+    required DateTime dal,
+    required DateTime al,
+  }) {
+    final giorni = giorniTra(dal, al);
+    final perGiorno = <String, Map<DateTime, int>>{};
+    for (final m in movimenti) {
+      final g = _giorno(m.giorno);
+      final mappa = perGiorno.putIfAbsent(m.accountId, () => {});
+      mappa[g] = (mappa[g] ?? 0) + m.importoCent;
+    }
+
+    final perConto = <String, List<int?>>{};
+    final totale = List<int>.filled(giorni.length, 0);
+    final condiviso = List<int>.filled(giorni.length, 0);
+    final personale = List<int>.filled(giorni.length, 0);
+    for (final c in conti) {
+      final partenza = _giorno(c.dataSaldoIniziale);
+      final movimentiConto = perGiorno[c.id] ?? const <DateTime, int>{};
+      // saldo alla fine del giorno prima del primo giorno mostrato
+      var saldo = c.saldoInizialeCent;
+      final primo = giorni.isEmpty ? null : giorni.first;
+      if (primo != null) {
+        for (final e in movimentiConto.entries) {
+          if (!e.key.isBefore(partenza) && e.key.isBefore(primo)) saldo += e.value;
+        }
+      }
+      final serie = <int?>[];
+      for (var i = 0; i < giorni.length; i++) {
+        final g = giorni[i];
+        if (g.isBefore(partenza)) {
+          serie.add(null);
+        } else {
+          saldo += movimentiConto[g] ?? 0;
+          serie.add(saldo);
+        }
+        final valore = serie.last ?? c.saldoInizialeCent;
+        totale[i] += valore;
+        (c.condiviso ? condiviso : personale)[i] += valore;
+      }
+      perConto[c.id] = serie;
+    }
+    // il grafico parte dal primo giorno in cui almeno un conto e' noto
+    final inizio = giorni.indexWhere((g) => conti.any((c) => !g.isBefore(_giorno(c.dataSaldoIniziale))));
+    List<int?> daInizio(List<int> v) =>
+        [for (var i = 0; i < v.length; i++) inizio < 0 || i < inizio ? null : v[i]];
+    return AndamentoSaldi._(
+        giorni, conti, perConto, daInizio(totale), daInizio(condiviso), daInizio(personale));
+  }
+
+  final List<DateTime> giorni;
+  final List<ContoStorico> conti;
+
+  /// Saldo di ogni conto per giorno; null prima della data di partenza.
+  final Map<String, List<int?>> perConto;
+
+  /// Patrimonio netto per giorno; null prima che ci sia un conto con una data di partenza.
+  final List<int?> totale;
+
+  /// Parte del totale nei conti di coppia e in quelli personali.
+  final List<int?> condiviso;
+  final List<int?> personale;
+
+  int? get attuale => totale.lastOrNull;
+
+  /// Primo valore noto del periodo, per la variazione.
+  int? get iniziale => totale.where((v) => v != null).firstOrNull;
+
+  int? get variazione => attuale == null || iniziale == null ? null : attuale! - iniziale!;
+
+  /// Valore del totale a una data (o il primo noto dopo), per confronti come "un mese fa".
+  int? totaleAl(DateTime data) {
+    final g = _giorno(data);
+    final i = giorni.indexWhere((x) => !x.isBefore(g));
+    if (i < 0) return null;
+    return totale.skip(i).where((v) => v != null).firstOrNull;
+  }
+
+  /// Variazione di un conto nel periodo: dal primo saldo noto all'ultimo.
+  int? variazioneConto(String id) {
+    final s = perConto[id]?.whereType<int>();
+    if (s == null || s.isEmpty) return null;
+    return s.last - s.first;
+  }
+
+  /// Somma dei saldi positivi e negativi di oggi (attivita' e passivita').
+  ({int attivita, int passivita}) composizione() {
+    var attivita = 0, passivita = 0;
+    for (final c in conti) {
+      final v = perConto[c.id]?.lastOrNull ?? c.saldoInizialeCent;
+      if (v < 0 || tipiPassivita.contains(c.tipo) && v <= 0) {
+        passivita += v;
+      } else {
+        attivita += v;
+      }
+    }
+    return (attivita: attivita, passivita: passivita);
+  }
+}

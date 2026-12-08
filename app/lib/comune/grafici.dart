@@ -345,3 +345,321 @@ class ColonneMensili extends StatelessWidget {
     );
   }
 }
+
+/// Una serie del grafico a linee: un valore per giorno, null dove manca.
+class SerieLinea {
+  const SerieLinea(this.nome, this.valori, this.colore, {this.area = false});
+  final String nome;
+  final List<int?> valori;
+  final Color colore;
+
+  /// Riempie leggermente sotto la linea (solo per una serie sola).
+  final bool area;
+}
+
+/// Scala "tonda" dell'asse dei valori: inizio, passo e numero di linee.
+(int inizio, int passo, int linee) scalaValori(int minimo, int massimo) {
+  if (massimo < minimo) (minimo, massimo) = (massimo, minimo);
+  var ampiezza = massimo - minimo;
+  if (ampiezza == 0) ampiezza = math.max(10000, massimo.abs() ~/ 10);
+  final grezzo = ampiezza / 100 / 4;
+  final potenza = math.pow(10, (math.log(grezzo) / math.ln10).floor()).toDouble();
+  var passo = 10 * potenza;
+  for (final m in [1, 2, 2.5, 5]) {
+    if (m * potenza >= grezzo) {
+      passo = m * potenza;
+      break;
+    }
+  }
+  final passoCent = math.max(100, (passo * 100).round());
+  final inizio = (minimo / passoCent).floor() * passoCent;
+  final linee = math.max(1, ((massimo - inizio) / passoCent).ceil());
+  return (inizio, passoCent, linee);
+}
+
+/// Linee dei saldi giorno per giorno, su un solo asse in euro. Passando il
+/// mouse (o col dito) compaiono la data e i valori di ogni serie.
+class LineeSaldi extends StatefulWidget {
+  const LineeSaldi({super.key, required this.giorni, required this.serie, this.altezza = 240});
+  final List<DateTime> giorni;
+  final List<SerieLinea> serie;
+  final double altezza;
+
+  @override
+  State<LineeSaldi> createState() => _LineeSaldiState();
+}
+
+class _LineeSaldiState extends State<LineeSaldi> {
+  int? _indice;
+
+  static const _sinistra = 58.0;
+  static const _sotto = 24.0;
+  static const _sopra = 10.0;
+  static final _mese = DateFormat('MMM', 'it_IT');
+  static final _giornoMese = DateFormat('d MMM', 'it_IT');
+  static final _dataLunga = DateFormat('EEE d MMMM yyyy', 'it_IT');
+
+  void _punta(Offset p, double larghezza) {
+    final n = widget.giorni.length;
+    if (n == 0) return;
+    final x = (p.dx - _sinistra).clamp(0.0, larghezza - _sinistra);
+    final i = n == 1 ? 0 : (x / (larghezza - _sinistra) * (n - 1)).round().clamp(0, n - 1);
+    if (i != _indice) setState(() => _indice = i);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final schema = Theme.of(context).colorScheme;
+    final colori = ColoriGrafici.of(context);
+    final valori = [for (final s in widget.serie) ...s.valori.whereType<int>()];
+    if (valori.isEmpty || widget.giorni.isEmpty) {
+      return SizedBox(
+        height: widget.altezza,
+        child: Center(child: Text('Nessun saldo da mostrare nel periodo', style: testo.bodyMedium)),
+      );
+    }
+    final (inizio, passo, linee) = scalaValori(valori.reduce(math.min), valori.reduce(math.max));
+
+    Widget legenda(SerieLinea s) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(color: s.colore, borderRadius: BorderRadius.circular(3)),
+        ),
+        const SizedBox(width: 6),
+        Text(s.nome, style: testo.bodySmall),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.serie.length > 1) ...[
+          Wrap(spacing: 16, children: [for (final s in widget.serie) legenda(s)]),
+          const SizedBox(height: 12),
+        ],
+        SizedBox(
+          height: widget.altezza,
+          child: LayoutBuilder(
+            builder: (context, v) {
+              final area = v.maxHeight - _sotto - _sopra;
+              double y(int cent) => _sopra + area * (1 - (cent - inizio) / (passo * linee));
+              final n = widget.giorni.length;
+              double x(int i) => _sinistra + (n == 1 ? 0 : (v.maxWidth - _sinistra) * i / (n - 1));
+
+              // etichette dei giorni: inizio mese, o una a settimana nei periodi brevi
+              final etichette = <(int, String)>[];
+              final breve = n <= 45;
+              double ultima = -100;
+              for (var i = 0; i < n; i++) {
+                final g = widget.giorni[i];
+                final segna = breve ? (i % 7 == 0) : g.day == 1;
+                if (segna && x(i) - ultima >= 44) {
+                  etichette.add((i, breve ? _giornoMese.format(g) : _mese.format(g)));
+                  ultima = x(i);
+                }
+              }
+
+              final i = _indice;
+              return MouseRegion(
+                onHover: (e) => _punta(e.localPosition, v.maxWidth),
+                onExit: (_) => setState(() => _indice = null),
+                child: GestureDetector(
+                  onPanDown: (e) => _punta(e.localPosition, v.maxWidth),
+                  onPanUpdate: (e) => _punta(e.localPosition, v.maxWidth),
+                  onPanEnd: (_) => setState(() => _indice = null),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _PittoreLinee(
+                            serie: widget.serie,
+                            x: x,
+                            y: y,
+                            righe: [for (var k = 0; k <= linee; k++) y(inizio + passo * k)],
+                            sinistra: _sinistra,
+                            fondo: _sopra + area,
+                            griglia: colori.griglia,
+                            superficie: schema.surface,
+                            indice: i,
+                            croce: schema.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      for (var k = 0; k <= linee; k++)
+                        Positioned(
+                          left: 0,
+                          width: _sinistra - 6,
+                          top: y(inizio + passo * k) - 8,
+                          child: Text(
+                            euroCompatto(inizio + passo * k),
+                            textAlign: TextAlign.right,
+                            style: testo.labelSmall,
+                          ),
+                        ),
+                      for (final (k, etichetta) in etichette)
+                        Positioned(
+                          left: x(k) - 30,
+                          width: 60,
+                          bottom: 0,
+                          height: _sotto - 4,
+                          child: Text(etichetta, textAlign: TextAlign.center, style: testo.labelSmall),
+                        ),
+                      if (i != null)
+                        Positioned(
+                          left: x(i) > v.maxWidth / 2 ? null : x(i) + 12,
+                          right: x(i) > v.maxWidth / 2 ? v.maxWidth - x(i) + 12 : null,
+                          top: _sopra,
+                          child: IgnorePointer(
+                            child: Material(
+                              elevation: 2,
+                              color: schema.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(_dataLunga.format(widget.giorni[i]), style: testo.labelMedium),
+                                    for (final s in widget.serie)
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: BoxDecoration(
+                                              color: s.colore,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '${s.nome}  ${s.valori[i] == null ? '–' : euro(s.valori[i]!)}',
+                                            style: testo.bodySmall?.copyWith(
+                                              fontFeatures: const [FontFeature.tabularFigures()],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PittoreLinee extends CustomPainter {
+  _PittoreLinee({
+    required this.serie,
+    required this.x,
+    required this.y,
+    required this.righe,
+    required this.sinistra,
+    required this.fondo,
+    required this.griglia,
+    required this.superficie,
+    required this.indice,
+    required this.croce,
+  });
+
+  final List<SerieLinea> serie;
+  final double Function(int) x;
+  final double Function(int) y;
+  final List<double> righe;
+  final double sinistra;
+  final double fondo;
+  final Color griglia;
+  final Color superficie;
+  final int? indice;
+  final Color croce;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pennelloGriglia = Paint()
+      ..color = griglia
+      ..strokeWidth = 1;
+    for (final r in righe) {
+      canvas.drawLine(Offset(sinistra, r), Offset(size.width, r), pennelloGriglia);
+    }
+    for (final s in serie) {
+      final tratti = <List<Offset>>[];
+      List<Offset>? corrente;
+      for (var i = 0; i < s.valori.length; i++) {
+        final v = s.valori[i];
+        if (v == null) {
+          corrente = null;
+          continue;
+        }
+        corrente ??= (tratti..add([])).last;
+        corrente.add(Offset(x(i), y(v)));
+      }
+      for (final t in tratti) {
+        if (s.area && t.length > 1) {
+          final area = Path()..moveTo(t.first.dx, fondo);
+          for (final p in t) {
+            area.lineTo(p.dx, p.dy);
+          }
+          area
+            ..lineTo(t.last.dx, fondo)
+            ..close();
+          canvas.drawPath(area, Paint()..color = s.colore.withValues(alpha: 0.12));
+        }
+        final linea = Path()..moveTo(t.first.dx, t.first.dy);
+        for (final p in t.skip(1)) {
+          linea.lineTo(p.dx, p.dy);
+        }
+        canvas.drawPath(
+          linea,
+          Paint()
+            ..color = s.colore
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..strokeJoin = StrokeJoin.round
+            ..strokeCap = StrokeCap.round,
+        );
+        if (t.length == 1) canvas.drawCircle(t.first, 3, Paint()..color = s.colore);
+      }
+    }
+    final i = indice;
+    if (i != null) {
+      canvas.drawLine(
+        Offset(x(i), righe.last),
+        Offset(x(i), fondo),
+        Paint()
+          ..color = croce.withValues(alpha: 0.6)
+          ..strokeWidth = 1,
+      );
+      for (final s in serie) {
+        final v = i < s.valori.length ? s.valori[i] : null;
+        if (v == null) continue;
+        final c = Offset(x(i), y(v));
+        canvas.drawCircle(c, 6, Paint()..color = superficie);
+        canvas.drawCircle(c, 4, Paint()..color = s.colore);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PittoreLinee old) =>
+      old.serie != serie ||
+      old.indice != indice ||
+      old.righe.length != righe.length ||
+      old.griglia != griglia;
+}

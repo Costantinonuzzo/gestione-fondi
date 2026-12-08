@@ -5,6 +5,7 @@ export 'src/banca.dart';
 export 'src/consigli.dart';
 export 'src/csv.dart';
 export 'src/denaro.dart';
+export 'src/patrimonio.dart';
 export 'src/piani.dart';
 export 'src/piano_import.dart';
 export 'src/promemoria.dart';

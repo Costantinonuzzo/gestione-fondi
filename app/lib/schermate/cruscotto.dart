@@ -14,6 +14,7 @@ import '../dati/servizi.dart';
 import 'consigli.dart';
 import 'dettaglio_categoria.dart';
 import 'esporta.dart';
+import 'patrimonio.dart';
 
 /// Saldi dei conti e totali del mese. Al primo avvio guida la creazione
 /// dello spazio di coppia e dei conti.
@@ -83,6 +84,7 @@ class _Contenuto extends StatelessWidget {
         else if (personale != null && contiPersonali.isEmpty)
           _ContiPersonali(personale: personale),
         const PuntiDiAttenzione(),
+        if (conti.isNotEmpty) const RiquadroPatrimonio(),
         const _RiepilogoMese(),
         const SizedBox(height: 16),
         _ElencoConti(spazi: spazi, conti: conti),

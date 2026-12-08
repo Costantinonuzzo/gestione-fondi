@@ -821,4 +821,47 @@ void main() {
     expect(banca.esiti.value[c]!.errore, isNotNull);
     expect(await archivio.movimenti().first, hasLength(4));
   });
+
+  test('patrimonio: uguale alla somma dei conti, giorno per giorno dall\'estratto', () async {
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    await archivio.creaConto(
+      spaceId: coppia,
+      nome: 'Revolut cointestato',
+      tipo: 'corrente',
+      saldoInizialeCent: 30000,
+      dataSaldoIniziale: DateTime(2026, 12, 1),
+    );
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    final salvadanaio = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Salvadanaio',
+      tipo: 'salvadanaio',
+    );
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: mio, ProdottoRevolut.risparmi: salvadanaio},
+      nomeFile: 'estratto.csv',
+    );
+    final conti = await archivio.conti().first;
+    final somma = conti.fold<int>(0, (t, c) => t + c.saldoCent);
+
+    final a = await archivio.patrimonio.calcola(dal: DateTime(2026, 10, 1), al: DateTime(2026, 12, 8));
+    expect(a.attuale, somma);
+    expect(a.conti, hasLength(3));
+    expect(a.perConto[mio]!.last, conti.firstWhere((c) => c.id == mio).saldoCent);
+    // prima dell'estratto il conto personale non ha saldo; il cointestato parte il primo dicembre
+    expect(a.perConto[mio]!.first, isNull);
+    expect(a.condiviso.last, 30000);
+    expect(a.personale.last, somma - 30000);
+    // ogni giorno: coppia + personale = totale
+    for (var i = 0; i < a.giorni.length; i++) {
+      if (a.totale[i] == null) continue;
+      expect(a.condiviso[i]! + a.personale[i]!, a.totale[i]);
+    }
+
+    // si aggiorna con i movimenti nuovi
+    final aggiornato = archivio.patrimonio.andamento(dal: DateTime(2026, 12, 1), al: DateTime(2026, 12, 8));
+    expect((await aggiornato.first).attuale, somma);
+  });
 }

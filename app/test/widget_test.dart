@@ -708,4 +708,49 @@ void main() {
     expect(ponte.elenco, isEmpty);
     await chiudi(tester);
   });
+
+  testWidgets(
+    'patrimonio: riquadro nel cruscotto e schermata con i periodi',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      final archivio = Archivio(db, utenteId: () => utente);
+      final oggi = DateTime.now();
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Revolut cointestato',
+          tipo: 'corrente',
+          saldoInizialeCent: 100000,
+          dataSaldoIniziale: DateTime(oggi.year, oggi.month - 2, 1),
+        );
+        final ieri = DateTime(oggi.year, oggi.month, oggi.day - 1).toIso8601String().substring(0, 10);
+        await db.execute(
+          "INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) "
+          "VALUES ('t1', ?, ?, ?, -2500, 'uscita', 'registrato', 'Spesa')",
+          [coppia, conto, ieri],
+        );
+      });
+      await tester.pumpWidget(app());
+      for (var i = 0; i < 4 && find.text('Patrimonio netto').evaluate().isEmpty; i++) {
+        await attendi(tester);
+      }
+      expect(find.text('Patrimonio netto'), findsOneWidget);
+      expect(find.text('975,00 €'), findsWidgets);
+      await tester.tap(find.text('Patrimonio netto'));
+      for (var i = 0; i < 4 && find.text('Saldi dei conti').evaluate().isEmpty; i++) {
+        await attendi(tester);
+      }
+      expect(find.text('Saldi dei conti'), findsOneWidget);
+      expect(find.text('di coppia · -25,00 € in 6 mesi'), findsOneWidget);
+      await tester.tap(find.text('12 mesi'));
+      await attendi(tester);
+      expect(find.textContaining('in 12 mesi'), findsWidgets);
+      await chiudi(tester);
+    },
+  );
 }
