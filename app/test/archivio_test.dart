@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -25,6 +26,7 @@ import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
+import 'package:gestione_fondi/dati/widget_home.dart';
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
@@ -2605,6 +2607,91 @@ void main() {
     await filtri.elimina('Vuota');
     expect((await filtri.salvati().first).map((x) => x.nome), ['auto']);
   });
+  test(
+    'widget della Home: saldo dei conti, spesa del mese, prossima scadenza, importi nascosti col PIN',
+    () async {
+      final adesso = DateTime.now();
+      final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+      final spazio = await spazioPersonale();
+      final conto = await archivio.creaConto(
+        spaceId: spazio,
+        nome: 'Conto',
+        tipo: 'corrente',
+        saldoInizialeCent: 100000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month - 2, 1),
+      );
+      await archivio.creaConto(
+        spaceId: spazio,
+        nome: 'Casa',
+        tipo: 'investimenti',
+        saldoInizialeCent: 9000000,
+      );
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 2500,
+        data: oggi,
+        descrizione: 'Spesa',
+      );
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: true,
+        importoCent: 10000,
+        data: oggi,
+        descrizione: 'Rimborso amico',
+      );
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 1000,
+        data: DateTime(oggi.year, oggi.month - 1, 10),
+        descrizione: 'Il mese scorso',
+      );
+      final tra = oggi.add(const Duration(days: 9));
+      await archivio.scadenze.salva(
+        spaceId: spazio,
+        tipo: 'abbonamento',
+        nome: 'Streaming',
+        importoCent: -1299,
+        importoStimato: false,
+        frequenza: Frequenza.mensile,
+        inizio: tra,
+        accountId: conto,
+      );
+
+      final d = await datiWidget(archivio, adesso: adesso);
+      expect(d.nascosto, isFalse);
+      expect(d.saldo, formattaEuro(100000 - 2500 + 10000 - 1000));
+      expect(d.speso, 'Speso a ${nomeMese(oggi.month).toLowerCase()}: ${formattaEuro(2500)}');
+      expect(d.scadenza, startsWith('Prossima: Streaming 12,99 € · ${tra.day} '));
+      expect(d.aggiornato, startsWith('Aggiornato alle '));
+      expect(eNuovoMovimento(Uri.parse('gestionefondi://nuovo')), isTrue);
+      expect(eNuovoMovimento(null), isFalse);
+
+      // si aggiorna da solo dopo una modifica
+      final schermo = SchermoFinto();
+      final aggiorna = AggiornaWidget(archivio, schermo: schermo, attesa: const Duration(milliseconds: 10))
+        ..avvia();
+      await schermo.prossimo();
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 500,
+        data: oggi,
+        descrizione: 'Caffè',
+      );
+      final dopo = await schermo.prossimo(dove: (x) => x.speso.endsWith(formattaEuro(3000)));
+      expect(dopo.saldo, formattaEuro(100000 - 2500 + 10000 - 1000 - 500));
+
+      // con il PIN gli importi non compaiono sulla Home
+      await db.execute("INSERT INTO impostazioni (id, valore) VALUES ('blocco_pin', 'x')");
+      final nascosto = await schermo.prossimo(dove: (x) => x.nascosto);
+      expect(nascosto.saldo, isNot(contains('€')));
+      expect(nascosto.speso, contains('PIN'));
+      await aggiorna.ferma();
+    },
+  );
+
   test('backup automatico: ogni settimana in una cartella, tiene gli ultimi 8', () async {
     final spazio = await spazioPersonale();
     await archivio.creaConto(spaceId: spazio, nome: 'Conto', tipo: 'corrente');
@@ -2636,4 +2723,36 @@ void main() {
     await auto.imposta(cartella: null);
     expect((await auto.impostazioni()).attivo, isFalse);
   });
+}
+
+/// Raccoglie quello che l'app manderebbe al widget della Home.
+class SchermoFinto implements SchermoWidget {
+  final _arrivati = <DatiWidget>[];
+  final _attese = <(bool Function(DatiWidget), Completer<DatiWidget>)>[];
+
+  @override
+  Future<void> mostra(DatiWidget dati) async {
+    _arrivati.add(dati);
+    for (final a in [..._attese]) {
+      if (a.$1(dati)) {
+        _attese.remove(a);
+        a.$2.complete(dati);
+      }
+    }
+  }
+
+  /// Il primo dato (gia' arrivato o in arrivo) che rispetta [dove].
+  Future<DatiWidget> prossimo({bool Function(DatiWidget)? dove}) {
+    final prova = dove ?? (_) => true;
+    for (final d in _arrivati) {
+      if (prova(d)) {
+        _arrivati.clear();
+        return Future.value(d);
+      }
+    }
+    _arrivati.clear();
+    final c = Completer<DatiWidget>();
+    _attese.add((prova, c));
+    return c.future.timeout(const Duration(seconds: 10));
+  }
 }

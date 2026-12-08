@@ -1,14 +1,17 @@
 import 'dart:async';
 
+import 'package:home_widget/home_widget.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'dati/aggiornamenti.dart';
 import 'dati/backup.dart';
 import 'dati/backup_automatico.dart';
 import 'dati/servizi.dart';
+import 'dati/widget_home.dart';
 import 'schermate/aggiornamento.dart';
 import 'schermate/cruscotto.dart';
 import 'schermate/movimenti.dart';
+import 'schermate/nuovo_movimento.dart';
 import 'schermate/piani.dart';
 import 'schermate/profilo.dart';
 import 'schermate/scadenze.dart';
@@ -42,6 +45,8 @@ class _GuscioState extends State<Guscio> {
   AppLifecycleListener? _vita;
   Timer? _ogniMezzora;
   Timer? _primoBackup;
+  AggiornaWidget? _widget;
+  StreamSubscription<Uri?>? _tocchiWidget;
 
   @override
   void didChangeDependencies() {
@@ -70,6 +75,12 @@ class _GuscioState extends State<Guscio> {
 
       avvia();
       _vita = AppLifecycleListener(onResume: avvia);
+      if (SchermoWidgetAndroid.supportato) {
+        // widget sulla Home di Android: dati aggiornati e pulsante "+"
+        _widget = AggiornaWidget(servizi.archivio)..avvia();
+        unawaited(HomeWidget.initiallyLaunchedFromHomeWidget().then(_toccoWidget, onError: (_) {}));
+        _tocchiWidget = HomeWidget.widgetClicked.listen(_toccoWidget, onError: (_) {});
+      }
       // il backup automatico parte con calma, dopo la sincronizzazione dei dati
       _primoBackup = Timer(const Duration(minutes: 2), () => unawaited(faiBackup()));
       // con l'app sempre aperta (es. sul PC) la banca si rilegge da sola ogni qualche ora
@@ -78,6 +89,11 @@ class _GuscioState extends State<Guscio> {
         unawaited(faiBackup());
       });
     }
+  }
+
+  void _toccoWidget(Uri? indirizzo) {
+    if (!mounted || !eNuovoMovimento(indirizzo)) return;
+    unawaited(apriNuovoMovimento(context));
   }
 
   bool _proponendo = false;
@@ -100,6 +116,8 @@ class _GuscioState extends State<Guscio> {
     _vita?.dispose();
     _ogniMezzora?.cancel();
     _primoBackup?.cancel();
+    unawaited(_widget?.ferma());
+    unawaited(_tocchiWidget?.cancel());
     super.dispose();
   }
 

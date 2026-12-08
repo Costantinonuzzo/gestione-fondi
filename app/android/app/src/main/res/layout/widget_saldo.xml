@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_radice"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_sfondo"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/widget_titolo"
+            android:textColor="@color/widget_testo_secondario"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/widget_nuovo"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_pulsante"
+            android:contentDescription="@string/widget_nuova_spesa"
+            android:gravity="center"
+            android:text="+"
+            android:textColor="@color/widget_su_pulsante"
+            android:textSize="22sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_saldo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textColor="@color/widget_testo"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_speso"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:textColor="@color/widget_testo"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/widget_scadenza"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/widget_testo_secondario"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/widget_aggiornato"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:maxLines="1"
+        android:textColor="@color/widget_testo_secondario"
+        android:textSize="11sp" />
+</LinearLayout>

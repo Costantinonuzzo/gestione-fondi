@@ -18,6 +18,7 @@ import 'banca.dart';
 import 'notifiche.dart';
 import 'schema.dart';
 import 'sincronizzazione.dart';
+import 'widget_home.dart';
 
 /// Nome del lavoro periodico registrato in Android.
 const compitoSfondo = 'aggiorna-banca-e-avvisi';
@@ -124,6 +125,7 @@ Future<void> lavoroInSfondo() async {
 
     final avvisi = GestoreAvvisi(archivio, NotificheDiSistema(), pronto: () => true);
     await avvisi.controlla();
+    await AggiornaWidget(archivio).aggiorna();
 
     await _aspettaInvio(db);
   } finally {
