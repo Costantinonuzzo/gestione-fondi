@@ -343,21 +343,20 @@ String? estraiControparte(RigaRevolut r) {
   return null;
 }
 
-String _normalizzaNome(String nome) =>
-    nome.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+String _normalizzaNome(String nome) => nome.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// Date Revolut: `2026-11-03 12:34:56`, `2026-11-03`, `03/11/2026 12:34`, `03/11/2026`.
 DateTime leggiDataRevolut(String testo) {
   final t = testo.trim();
   final iso = RegExp(r'^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$').firstMatch(t);
   if (iso != null) {
-    return DateTime(int.parse(iso[1]!), int.parse(iso[2]!), int.parse(iso[3]!),
-        int.parse(iso[4] ?? '0'), int.parse(iso[5] ?? '0'), int.parse(iso[6] ?? '0'));
+    return DateTime(int.parse(iso[1]!), int.parse(iso[2]!), int.parse(iso[3]!), int.parse(iso[4] ?? '0'),
+        int.parse(iso[5] ?? '0'), int.parse(iso[6] ?? '0'));
   }
   final it = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})(?:[ ,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$').firstMatch(t);
   if (it != null) {
-    return DateTime(int.parse(it[3]!), int.parse(it[2]!), int.parse(it[1]!),
-        int.parse(it[4] ?? '0'), int.parse(it[5] ?? '0'), int.parse(it[6] ?? '0'));
+    return DateTime(int.parse(it[3]!), int.parse(it[2]!), int.parse(it[1]!), int.parse(it[4] ?? '0'),
+        int.parse(it[5] ?? '0'), int.parse(it[6] ?? '0'));
   }
   throw FormatException('Data non riconosciuta', testo);
 }

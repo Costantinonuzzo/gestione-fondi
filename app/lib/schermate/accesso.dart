@@ -78,13 +78,19 @@ class _AccessoState extends State<Accesso> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.account_balance_wallet_outlined,
-                      size: 56, color: Theme.of(context).colorScheme.primary),
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 56,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(height: 12),
                   Text('Gestione Fondi', textAlign: TextAlign.center, style: testo.headlineSmall),
                   const SizedBox(height: 4),
-                  Text(_registrazione ? 'Crea il tuo account' : 'Accedi per continuare',
-                      textAlign: TextAlign.center, style: testo.bodyMedium),
+                  Text(
+                    _registrazione ? 'Crea il tuo account' : 'Accedi per continuare',
+                    textAlign: TextAlign.center,
+                    style: testo.bodyMedium,
+                  ),
                   const SizedBox(height: 24),
                   if (_registrazione) ...[
                     TextFormField(
@@ -110,8 +116,7 @@ class _AccessoState extends State<Accesso> {
                     obscureText: true,
                     autofillHints: const [AutofillHints.password],
                     onFieldSubmitted: (_) => _invia(),
-                    validator: (v) =>
-                        (v ?? '').length < 8 ? 'Almeno 8 caratteri' : null,
+                    validator: (v) => (v ?? '').length < 8 ? 'Almeno 8 caratteri' : null,
                   ),
                   const SizedBox(height: 16),
                   if (_errore != null)
@@ -120,20 +125,18 @@ class _AccessoState extends State<Accesso> {
                   const SizedBox(height: 8),
                   FilledButton(
                     onPressed: _attesa ? null : _invia,
-                    child: Text(_attesa
-                        ? 'Attendi...'
-                        : (_registrazione ? 'Crea account' : 'Accedi')),
+                    child: Text(_attesa ? 'Attendi...' : (_registrazione ? 'Crea account' : 'Accedi')),
                   ),
                   TextButton(
                     onPressed: _attesa
                         ? null
                         : () => setState(() {
-                              _registrazione = !_registrazione;
-                              _errore = null;
-                            }),
-                    child: Text(_registrazione
-                        ? 'Hai gia\' un account? Accedi'
-                        : 'Non hai un account? Registrati'),
+                            _registrazione = !_registrazione;
+                            _errore = null;
+                          }),
+                    child: Text(
+                      _registrazione ? 'Hai gia\' un account? Accedi' : 'Non hai un account? Registrati',
+                    ),
                   ),
                 ],
               ),

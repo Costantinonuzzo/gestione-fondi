@@ -12,8 +12,7 @@ void main() {
   });
 
   test('con il cointestato configurato i totali tornano', () {
-    final r = RiepilogoImport.da(
-        leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']));
+    final r = RiepilogoImport.da(leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']));
     expect(r.movimenti, 14);
     expect(r.entrateCent, 180000);
     // 9,99 canone + 4,20 bar + 20 + 35 + 7,99 + 18,50 x2 + 15 dal salvadanaio - 7,99 rimborso

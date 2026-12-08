@@ -25,8 +25,15 @@ class _Sezione {
 const _sezioni = <_Sezione>[
   _Sezione('Cruscotto', Icons.dashboard_outlined, Icons.dashboard, Cruscotto()),
   _Sezione('Movimenti', Icons.receipt_long_outlined, Icons.receipt_long, Movimenti()),
-  _Sezione('Scadenze', Icons.event_outlined, Icons.event,
-      InArrivo(titolo: 'Scadenze', descrizione: 'Abbonamenti, bollette, affitto, bollo e canoni con promemoria.')),
+  _Sezione(
+    'Scadenze',
+    Icons.event_outlined,
+    Icons.event,
+    InArrivo(
+      titolo: 'Scadenze',
+      descrizione: 'Abbonamenti, bollette, affitto, bollo e canoni con promemoria.',
+    ),
+  ),
   _Sezione('Importa', Icons.upload_file_outlined, Icons.upload_file, ImportaRevolut()),
   _Sezione('Profilo', Icons.account_circle_outlined, Icons.account_circle, Profilo()),
 ];

@@ -4,6 +4,7 @@ library;
 
 import 'package:uuid/uuid.dart';
 
+import 'regole.dart';
 import 'revolut.dart';
 
 const _uuid = Uuid();
@@ -43,7 +44,8 @@ class RigaMovimento {
 }
 
 class PianoImport {
-  PianoImport(this.batch, this.movimenti, this.giaPresenti, this.senzaConto);
+  PianoImport(this.batch, this.movimenti, this.giaPresenti, this.senzaConto,
+      {this.categorizzatiDaRegole = 0});
 
   /// Riga della tabella import_batches, una per conto coinvolto.
   final List<Map<String, Object?>> batch;
@@ -54,6 +56,9 @@ class PianoImport {
 
   /// Movimenti saltati perche' il loro prodotto non ha un conto di destinazione.
   final int senzaConto;
+
+  /// Movimenti a cui una regola ha gia' dato la categoria.
+  final int categorizzatiDaRegole;
 }
 
 String _data(DateTime d) =>
@@ -77,6 +82,7 @@ String chiaveCategoriaPredefinita(MovimentoProposto m) {
 /// [hashEsistenti]: import_hash gia' presenti nei conti di destinazione.
 /// [utenteId]: chi sta importando (created_by, e pagato_da sui conti personali).
 /// [contiPersonali]: account_id dei conti personali dell'utente.
+/// [regole]: regole di categorizzazione visibili all'utente.
 PianoImport pianificaImport({
   required EsitoImportRevolut esito,
   required Map<ProdottoRevolut, DestinazioneConto> destinazioni,
@@ -84,12 +90,13 @@ PianoImport pianificaImport({
   required String utenteId,
   required String nomeFile,
   Set<String> contiPersonali = const {},
+  Iterable<Regola> regole = const [],
   String Function()? nuovoId,
 }) {
   final id = nuovoId ?? () => _uuid.v4();
   final batchPerConto = <String, Map<String, Object?>>{};
   final movimenti = <RigaMovimento>[];
-  var giaPresenti = 0, senzaConto = 0;
+  var giaPresenti = 0, senzaConto = 0, daRegole = 0;
 
   for (final m in esito.movimenti) {
     final dest = destinazioni[m.riga.prodottoNormalizzato];
@@ -101,18 +108,20 @@ PianoImport pianificaImport({
       giaPresenti++;
       continue;
     }
-    final batch = batchPerConto.putIfAbsent(dest.accountId, () => {
-          'id': id(),
-          'space_id': dest.spaceId,
-          'account_id': dest.accountId,
-          'formato': 'revolut_csv',
-          'nome_file': nomeFile,
-          'righe_lette': esito.righeLette,
-          'importati': 0,
-          'duplicati': 0,
-          'scartati': esito.scartate.length,
-          'created_by': utenteId,
-        });
+    final batch = batchPerConto.putIfAbsent(
+        dest.accountId,
+        () => {
+              'id': id(),
+              'space_id': dest.spaceId,
+              'account_id': dest.accountId,
+              'formato': 'revolut_csv',
+              'nome_file': nomeFile,
+              'righe_lette': esito.righeLette,
+              'importati': 0,
+              'duplicati': 0,
+              'scartati': esito.scartate.length,
+              'created_by': utenteId,
+            });
     batch['importati'] = (batch['importati'] as int) + 1;
 
     final txId = id();
@@ -128,14 +137,28 @@ PianoImport pianificaImport({
       // TODO(cambi): convertire con i tassi BCE quando arrivano conti in altre valute.
       'importo_eur_cent': m.importoCent,
       'descrizione': m.eCommissione ? m.descrizione : (m.controparte ?? m.descrizione),
-      'note': !m.eCommissione && m.controparte != null && m.controparte != m.descrizione
-          ? m.descrizione
-          : null,
+      'note':
+          !m.eCommissione && m.controparte != null && m.controparte != m.descrizione ? m.descrizione : null,
       'pagato_da': contiPersonali.contains(dest.accountId) ? utenteId : null,
       'import_hash': m.importHash,
       'import_batch_id': batch['id'],
       'created_by': utenteId,
     };
+    var categoria = idCategoria(chiaveCategoriaPredefinita(m));
+    if (!m.eCommissione && m.tipo != TipoMovimento.giroconto) {
+      final regola = scegliRegola(
+        regole,
+        spaceId: dest.spaceId,
+        tipoMovimento: m.tipo.name,
+        descrizione: valori['descrizione'] as String,
+        note: valori['note'] as String?,
+        accountId: dest.accountId,
+      );
+      if (regola != null) {
+        categoria = regola.categoryId;
+        daRegole++;
+      }
+    }
     final split = m.tipo == TipoMovimento.giroconto
         ? const <Map<String, Object?>>[]
         : [
@@ -143,7 +166,7 @@ PianoImport pianificaImport({
               'id': id(),
               'space_id': dest.spaceId,
               'transaction_id': txId,
-              'category_id': idCategoria(chiaveCategoriaPredefinita(m)),
+              'category_id': categoria,
               'importo_cent': m.importoCent,
             }
           ];
@@ -152,7 +175,8 @@ PianoImport pianificaImport({
   for (final b in batchPerConto.values) {
     b['duplicati'] = giaPresenti;
   }
-  return PianoImport(batchPerConto.values.toList(), movimenti, giaPresenti, senzaConto);
+  return PianoImport(batchPerConto.values.toList(), movimenti, giaPresenti, senzaConto,
+      categorizzatiDaRegole: daRegole);
 }
 
 /// Saldo del conto prima del primo movimento dell'estratto.

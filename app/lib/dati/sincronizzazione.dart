@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:powersync/powersync.dart';
@@ -33,8 +34,7 @@ class ScrittoreSupabase implements ScrittoreRemoto {
   final SupabaseClient client;
 
   @override
-  Future<void> upsert(String tabella, Map<String, dynamic> valori) =>
-      client.from(tabella).upsert(valori);
+  Future<void> upsert(String tabella, Map<String, dynamic> valori) => client.from(tabella).upsert(valori);
 
   @override
   Future<void> aggiorna(String tabella, String id, Map<String, dynamic> valori) =>
@@ -42,6 +42,23 @@ class ScrittoreSupabase implements ScrittoreRemoto {
 
   @override
   Future<void> elimina(String tabella, String id) => client.from(tabella).delete().eq('id', id);
+}
+
+/// Colonne che nel database locale sono testo JSON e sul server jsonb o array:
+/// vanno inviate come valori JSON, non come stringhe.
+const colonneJson = <String, Set<String>>{
+  'rules': {'condizioni', 'azioni'},
+  'payees': {'alias'},
+  'recurrences': {'giorni_preavviso'},
+};
+
+Map<String, dynamic> valoriPerServer(String tabella, Map<String, dynamic> valori) {
+  final json = colonneJson[tabella];
+  if (json == null) return valori;
+  return {
+    for (final e in valori.entries)
+      e.key: json.contains(e.key) && e.value is String ? jsonDecode(e.value as String) : e.value,
+  };
 }
 
 /// Svuota la coda di invio una transazione locale alla volta.
@@ -60,9 +77,9 @@ Future<void> inviaModifiche(
       try {
         switch (voce.op) {
           case UpdateType.put:
-            await scrittore.upsert(voce.table, {...?voce.opData, 'id': voce.id});
+            await scrittore.upsert(voce.table, valoriPerServer(voce.table, {...?voce.opData, 'id': voce.id}));
           case UpdateType.patch:
-            await scrittore.aggiorna(voce.table, voce.id, {...?voce.opData});
+            await scrittore.aggiorna(voce.table, voce.id, valoriPerServer(voce.table, {...?voce.opData}));
           case UpdateType.delete:
             await scrittore.elimina(voce.table, voce.id);
         }
@@ -111,10 +128,14 @@ class Sincronizzazione {
 
   Future<void> collega() async {
     final uploader = MutationUploader(
-      (db) => inviaModifiche(db, ScrittoreSupabase(client), rifiuti: (voce, errore) {
-        ultimoRifiuto.value = '${voce.table}: $errore';
-        debugPrint('Modifica rifiutata dal server (${voce.table} ${voce.id}): $errore');
-      }),
+      (db) => inviaModifiche(
+        db,
+        ScrittoreSupabase(client),
+        rifiuti: (voce, errore) {
+          ultimoRifiuto.value = '${voce.table}: $errore';
+          debugPrint('Modifica rifiutata dal server (${voce.table} ${voce.id}): $errore');
+        },
+      ),
     );
     if (Configurazione.sincronizzazioneConfigurata) {
       await db.connect(
@@ -136,11 +157,7 @@ class Sincronizzazione {
 
   /// Restituisce true se serve confermare l'email prima di accedere.
   Future<bool> registrati(String email, String password, String nome) async {
-    final r = await auth.signUp(
-      email: email.trim(),
-      password: password,
-      data: {'nome': nome.trim()},
-    );
+    final r = await auth.signUp(email: email.trim(), password: password, data: {'nome': nome.trim()});
     return r.session == null;
   }
 

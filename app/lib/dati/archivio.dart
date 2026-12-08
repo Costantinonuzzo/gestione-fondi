@@ -41,6 +41,11 @@ class VoceMovimento {
     required this.tipo,
     required this.conto,
     required this.categorie,
+    this.spaceId = '',
+    this.accountId = '',
+    this.note,
+    this.categoryId,
+    this.numeroSplit = 0,
   });
   final String id;
   final DateTime data;
@@ -49,6 +54,88 @@ class VoceMovimento {
   final String tipo;
   final String conto;
   final String categorie;
+  final String spaceId;
+  final String accountId;
+  final String? note;
+
+  /// Categoria (se il movimento ha una sola riga di categoria).
+  final String? categoryId;
+  final int numeroSplit;
+
+  bool get giroconto => tipo == 'giroconto';
+  bool get daCategorizzare => !giroconto && (categoryId == null || categorieDaSmistare.contains(categoryId));
+}
+
+/// Categorie assegnate in automatico che l'utente dovrebbe ancora rivedere.
+final categorieDaSmistare = {
+  idCategoria(CategoriePredefinite.daCategorizzare),
+  idCategoria(CategoriePredefinite.entrataVaria),
+};
+
+class Categoria {
+  Categoria({
+    required this.id,
+    required this.parentId,
+    required this.livello,
+    required this.tipo,
+    required this.nome,
+    this.chiave,
+    this.icona,
+    this.colore,
+    this.spaceId,
+  });
+  final String id;
+  final String? parentId;
+  final int livello;
+  final String tipo; // spesa | entrata
+  final String nome;
+  final String? chiave;
+  final String? icona;
+  final String? colore;
+  final String? spaceId;
+}
+
+/// Albero delle categorie, con percorso leggibile ("Casa › Utenze › Gas").
+class AlberoCategorie {
+  AlberoCategorie(List<Categoria> tutte) : perId = {for (final c in tutte) c.id: c} {
+    for (final c in tutte) {
+      (figli[c.parentId] ??= []).add(c);
+    }
+  }
+
+  final Map<String, Categoria> perId;
+  final Map<String?, List<Categoria>> figli = {};
+
+  List<Categoria> radici(String tipo) => [
+    for (final c in figli[null] ?? const <Categoria>[])
+      if (c.tipo == tipo) c,
+  ];
+  List<Categoria> figliDi(String id) => figli[id] ?? const [];
+
+  /// Categorie assegnabili: le foglie (sottocategorie, o categorie senza sottocategorie).
+  List<Categoria> foglie(String tipo) => [
+    for (final c in perId.values)
+      if (c.tipo == tipo && c.livello > 1 && figliDi(c.id).isEmpty) c,
+  ];
+
+  List<Categoria> percorso(String id) {
+    final r = <Categoria>[];
+    var c = perId[id];
+    while (c != null) {
+      r.insert(0, c);
+      c = c.parentId == null ? null : perId[c.parentId];
+    }
+    return r;
+  }
+
+  String nomeCompleto(String id) => percorso(id).map((c) => c.nome).join(' › ');
+}
+
+/// Risultato di "applica a tutti i simili".
+class EsitoRegola {
+  EsitoRegola(this.regola, this.aggiornati);
+  final Regola regola;
+  final int aggiornati;
 }
 
 /// Risultato del salvataggio di un import.
@@ -58,8 +145,12 @@ class EsitoSalvataggio {
     required this.giaPresenti,
     required this.senzaConto,
     required this.saldiImpostati,
+    this.categorizzati = 0,
   });
   final int importati;
+
+  /// Movimenti a cui una regola ha gia' dato la categoria.
+  final int categorizzati;
   final int giaPresenti;
   final int senzaConto;
 
@@ -91,8 +182,10 @@ class Archivio {
   // ---------------------------------------------------------------- letture
 
   Stream<List<Spazio>> spazi() => db
-      .watch('SELECT id, nome, tipo, owner_id FROM spaces WHERE deleted_at IS NULL '
-          "ORDER BY CASE tipo WHEN 'condiviso' THEN 0 ELSE 1 END, nome")
+      .watch(
+        'SELECT id, nome, tipo, owner_id FROM spaces WHERE deleted_at IS NULL '
+        "ORDER BY CASE tipo WHEN 'condiviso' THEN 0 ELSE 1 END, nome",
+      )
       .map((r) => [for (final x in r) Spazio(x['id'], x['nome'], x['tipo'], x['owner_id'])]);
 
   static const _sqlConti = '''
@@ -109,22 +202,30 @@ class Archivio {
     ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
   ''';
 
-  Stream<List<Conto>> conti() => db.watch(_sqlConti).map((r) => [
-        for (final x in r)
-          Conto(
-            id: x['id'],
-            spaceId: x['space_id'],
-            nome: x['nome'],
-            tipo: x['tipo'],
-            istituto: x['istituto'],
-            saldoCent: x['saldo_cent'] as int,
-            spazioCondiviso: x['tipo_spazio'] == 'condiviso',
-          )
-      ]);
+  Stream<List<Conto>> conti() => db
+      .watch(_sqlConti)
+      .map(
+        (r) => [
+          for (final x in r)
+            Conto(
+              id: x['id'],
+              spaceId: x['space_id'],
+              nome: x['nome'],
+              tipo: x['tipo'],
+              istituto: x['istituto'],
+              saldoCent: x['saldo_cent'] as int,
+              spazioCondiviso: x['tipo_spazio'] == 'condiviso',
+            ),
+        ],
+      );
 
-  Stream<List<VoceMovimento>> movimenti({int limite = 500}) => db.watch('''
+  Stream<List<VoceMovimento>> movimenti({int limite = 500}) => db
+      .watch(
+        '''
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, t.importo_cent, t.tipo,
-               a.nome AS conto, COALESCE(group_concat(c.nome, ', '), '') AS categorie
+               t.space_id, t.account_id, t.note,
+               a.nome AS conto, COALESCE(group_concat(c.nome, ', '), '') AS categorie,
+               MIN(s.category_id) AS category_id, COUNT(s.id) AS numero_split
         FROM transactions t
         JOIN accounts a ON a.id = t.account_id
         LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
@@ -133,31 +234,102 @@ class Archivio {
         GROUP BY t.id
         ORDER BY t.data DESC, t.created_at DESC
         LIMIT ?
-      ''', parameters: [limite]).map((r) => [
-            for (final x in r)
-              VoceMovimento(
-                id: x['id'],
-                data: DateTime.parse(x['data']),
-                descrizione: x['descrizione'],
-                importoCent: x['importo_cent'] as int,
-                tipo: x['tipo'],
-                conto: x['conto'],
-                categorie: x['categorie'],
-              )
-          ]);
+      ''',
+        parameters: [limite],
+      )
+      .map(
+        (r) => [
+          for (final x in r)
+            VoceMovimento(
+              id: x['id'],
+              data: DateTime.parse(x['data']),
+              descrizione: x['descrizione'],
+              importoCent: x['importo_cent'] as int,
+              tipo: x['tipo'],
+              conto: x['conto'],
+              categorie: x['categorie'],
+              spaceId: x['space_id'],
+              accountId: x['account_id'],
+              note: x['note'],
+              categoryId: x['category_id'],
+              numeroSplit: x['numero_split'] as int,
+            ),
+        ],
+      );
+
+  /// Categorie di sistema e degli spazi dell'utente, senza quelle nascoste.
+  Stream<AlberoCategorie> categorie() => db
+      .watch('''
+        SELECT id, parent_id, livello, tipo, nome, chiave, icona, colore, space_id
+        FROM categories
+        WHERE deleted_at IS NULL AND COALESCE(nascosta, 0) = 0
+        ORDER BY livello, COALESCE(ordine, 0), nome
+      ''')
+      .map(
+        (r) => AlberoCategorie([
+          for (final x in r)
+            Categoria(
+              id: x['id'],
+              parentId: x['parent_id'],
+              livello: x['livello'] as int,
+              tipo: x['tipo'],
+              nome: x['nome'],
+              chiave: x['chiave'],
+              icona: x['icona'],
+              colore: x['colore'],
+              spaceId: x['space_id'],
+            ),
+        ]),
+      );
+
+  /// Regole di categorizzazione attive di tutti gli spazi dell'utente.
+  Future<List<Regola>> regole() async {
+    final r = await db.getAll('SELECT * FROM rules WHERE deleted_at IS NULL AND COALESCE(attiva, 1) = 1');
+    return [for (final x in r) ?Regola.daRiga(x)];
+  }
+
+  /// Movimenti ancora "da categorizzare" che una regola coprirebbe.
+  Future<List<String>> simili(Regola regola) async {
+    final segnaposto = List.filled(categorieDaSmistare.length, '?').join(', ');
+    final r = await db.getAll(
+      '''
+      SELECT t.id, t.tipo, t.descrizione, t.note, t.account_id
+      FROM transactions t
+      JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      WHERE t.deleted_at IS NULL AND t.tipo <> 'giroconto'
+      GROUP BY t.id
+      HAVING COUNT(s.id) = 1 AND MIN(s.category_id) IN ($segnaposto)
+    ''',
+      [...categorieDaSmistare],
+    );
+    return [
+      for (final x in r)
+        if (regola.corrisponde(
+          tipoMovimento: x['tipo'] as String,
+          descrizione: (x['descrizione'] as String?) ?? '',
+          note: x['note'] as String?,
+          accountId: x['account_id'] as String?,
+        ))
+          x['id'] as String,
+    ];
+  }
 
   /// Entrate e uscite del mese (giroconti esclusi, rimborsi sottratti dalle uscite).
   Stream<TotaliMese> totaliMese(DateTime mese) {
     final inizio = DateTime(mese.year, mese.month);
     final fine = DateTime(mese.year, mese.month + 1);
-    return db.watch('''
+    return db
+        .watch(
+          '''
       SELECT
         COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
         COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
       FROM transactions t
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
-    ''', parameters: [_data(inizio), _data(fine)]).map(
-        (r) => TotaliMese(r.first['entrate'] as int, r.first['uscite'] as int));
+    ''',
+          parameters: [_data(inizio), _data(fine)],
+        )
+        .map((r) => TotaliMese(r.first['entrate'] as int, r.first['uscite'] as int));
   }
 
   Future<Set<String>> hashEsistenti(Iterable<String> accountIds) async {
@@ -165,9 +337,10 @@ class Archivio {
     if (ids.isEmpty) return {};
     final segnaposto = List.filled(ids.length, '?').join(', ');
     final r = await db.getAll(
-        'SELECT import_hash FROM transactions WHERE import_hash IS NOT NULL '
-        'AND deleted_at IS NULL AND account_id IN ($segnaposto)',
-        ids);
+      'SELECT import_hash FROM transactions WHERE import_hash IS NOT NULL '
+      'AND deleted_at IS NULL AND account_id IN ($segnaposto)',
+      ids,
+    );
     return {for (final x in r) x['import_hash'] as String};
   }
 
@@ -176,10 +349,11 @@ class Archivio {
   /// Crea uno spazio condiviso; sul server il creatore diventa owner.
   Future<String> creaSpazioCondiviso(String nome) async {
     final id = _uuid.v4();
-    await db.execute(
-      "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, ?, 'condiviso', ?)",
-      [id, nome, _utente],
-    );
+    await db.execute("INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, ?, 'condiviso', ?)", [
+      id,
+      nome,
+      _utente,
+    ]);
     return id;
   }
 
@@ -246,6 +420,7 @@ class Archivio {
         for (final r in righe)
           if (r['tipo_spazio'] == 'personale') r['id'] as String,
       },
+      regole: await regole(),
     );
 
     final saldi = <String, SaldoPartenza>{};
@@ -270,12 +445,79 @@ class Archivio {
       giaPresenti: piano.giaPresenti,
       senzaConto: piano.senzaConto,
       saldiImpostati: saldi.length,
+      categorizzati: piano.categorizzatiDaRegole,
     );
   }
 
+  /// Assegna una categoria a un movimento con una sola riga di categoria
+  /// (o senza: in quel caso la crea).
+  Future<void> assegnaCategoria(VoceMovimento m, String categoryId) async {
+    await db.writeTransaction(
+      (tx) => _assegna(tx.execute, tx.getAll, m.id, m.spaceId, m.importoCent, categoryId),
+    );
+  }
+
+  Future<void> _assegna(
+    _Esegui esegui,
+    _Leggi leggi,
+    String transactionId,
+    String spaceId,
+    int importoCent,
+    String categoryId,
+  ) async {
+    final split = await leggi(
+      'SELECT id FROM transaction_splits WHERE transaction_id = ? AND deleted_at IS NULL',
+      [transactionId],
+    );
+    if (split.length > 1) {
+      throw StateError('Il movimento è diviso su più categorie: modifica le singole righe.');
+    }
+    if (split.isEmpty) {
+      await esegui(
+        'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) VALUES (?, ?, ?, ?, ?)',
+        [_uuid.v4(), spaceId, transactionId, categoryId, importoCent],
+      );
+    } else {
+      await esegui('UPDATE transaction_splits SET category_id = ? WHERE id = ? AND category_id IS NOT ?', [
+        categoryId,
+        split.single['id'],
+        categoryId,
+      ]);
+    }
+  }
+
+  /// Salva una regola e la applica ai movimenti ancora da categorizzare.
+  Future<EsitoRegola> creaRegolaEApplica({
+    required String spaceId,
+    required String testo,
+    required String categoryId,
+    required String tipoCategoria,
+    String? nome,
+  }) async {
+    final regola = Regola(
+      id: _uuid.v4(),
+      spaceId: spaceId,
+      nome: nome ?? testo.trim(),
+      testi: [testo],
+      verso: VersoRegola.perTipoCategoria(tipoCategoria),
+      categoryId: categoryId,
+    );
+    if (regola.testi.isEmpty) throw ArgumentError('Testo della regola vuoto');
+    final ids = await simili(regola);
+    await db.writeTransaction((tx) async {
+      await _inserisci(tx.execute, 'rules', regola.comeRiga());
+      for (final id in ids) {
+        await tx.execute(
+          'UPDATE transaction_splits SET category_id = ? WHERE transaction_id = ? AND deleted_at IS NULL',
+          [categoryId, id],
+        );
+      }
+    });
+    return EsitoRegola(regola, ids.length);
+  }
+
   /// Scrive un import in un'unica transazione locale (batch, movimenti, split).
-  Future<void> salvaImport(PianoImport piano) =>
-      db.writeTransaction((tx) => _scriviPiano(tx.execute, piano));
+  Future<void> salvaImport(PianoImport piano) => db.writeTransaction((tx) => _scriviPiano(tx.execute, piano));
 
   Future<void> _scriviPiano(_Esegui esegui, PianoImport piano) async {
     for (final b in piano.batch) {
@@ -292,15 +534,17 @@ class Archivio {
   Future<void> _inserisci(_Esegui esegui, String tabella, Map<String, Object?> valori) {
     final colonne = valori.keys.toList();
     final segnaposto = List.filled(colonne.length, '?').join(', ');
-    return esegui(
-      'INSERT INTO $tabella (${colonne.join(', ')}) VALUES ($segnaposto)',
-      [for (final c in colonne) valori[c]],
-    );
+    return esegui('INSERT INTO $tabella (${colonne.join(', ')}) VALUES ($segnaposto)', [
+      for (final c in colonne) valori[c],
+    ]);
   }
 }
 
 /// `execute` di una transazione di scrittura.
 typedef _Esegui = Future<Object?> Function(String sql, [List<Object?> parametri]);
+
+/// `getAll` di una transazione.
+typedef _Leggi = Future<List<Map<String, Object?>>> Function(String sql, [List<Object?> parametri]);
 
 String _data(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

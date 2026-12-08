@@ -14,8 +14,7 @@ void main() {
 
     test('importa le righe COMPLETATO e scarta in sospeso e chiusura', () {
       expect(esito.righeLette, 16);
-      expect(esito.scartate.map((s) => s.motivo),
-          [MotivoScarto.nonCompletato, MotivoScarto.importoZero]);
+      expect(esito.scartate.map((s) => s.motivo), [MotivoScarto.nonCompletato, MotivoScarto.importoZero]);
       expect(esito.movimenti, hasLength(14));
     });
 

@@ -51,7 +51,6 @@ class RiepilogoImport {
     if (candidati.isNotEmpty) {
       suggerito = candidati.entries.reduce((a, b) => b.value > a.value ? b : a).key;
     }
-    return RiepilogoImport._(
-        entrate, uscite, giro, comm, rimb, esito.movimenti.length, dal, al, suggerito);
+    return RiepilogoImport._(entrate, uscite, giro, comm, rimb, esito.movimenti.length, dal, al, suggerito);
   }
 }

@@ -17,10 +17,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('it_IT');
 
-  await Supabase.initialize(
-    url: Configurazione.supabaseUrl,
-    publishableKey: Configurazione.supabaseChiave,
-  );
+  await Supabase.initialize(url: Configurazione.supabaseUrl, publishableKey: Configurazione.supabaseChiave);
   final client = Supabase.instance.client;
 
   final percorso = kIsWeb

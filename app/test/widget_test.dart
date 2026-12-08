@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/servizi.dart';
@@ -45,8 +46,11 @@ void main() {
 
   Widget app() {
     // client che non viene mai usato per la rete in questi test
-    final client = SupabaseClient('http://localhost:54321', 'chiave-di-prova',
-        authOptions: const AuthClientOptions(autoRefreshToken: false));
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'chiave-di-prova',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
     return Servizi(
       archivio: Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111'),
       sinc: Sincronizzazione(db, client),
@@ -54,7 +58,9 @@ void main() {
     );
   }
 
-  testWidgets('la struttura mostra le cinque sezioni', timeout: const Timeout(Duration(seconds: 60)), (tester) async {
+  testWidgets('la struttura mostra le cinque sezioni', timeout: const Timeout(Duration(seconds: 60)), (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -70,26 +76,104 @@ void main() {
     await chiudi(tester);
   });
 
-  testWidgets('primo avvio: crea lo spazio di coppia e il conto cointestato',
-      timeout: const Timeout(Duration(seconds: 60)), (tester) async {
-    tester.view.physicalSize = const Size(1280, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'primo avvio: crea lo spazio di coppia e il conto cointestato',
+    timeout: const Timeout(Duration(seconds: 60)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(app());
-    await attendi(tester);
-    expect(find.text('Crea spazio di coppia'), findsOneWidget);
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      expect(find.text('Crea spazio di coppia'), findsOneWidget);
 
-    await tester.tap(find.text('Crea spazio di coppia'));
-    await attendi(tester);
+      await tester.tap(find.text('Crea spazio di coppia'));
+      await attendi(tester);
 
-    expect(find.text('Crea spazio di coppia'), findsNothing);
-    expect(find.text('Revolut cointestato'), findsWidgets);
-    expect(find.text('Conti condivisi'), findsOneWidget);
-    final spazi = await tester.runAsync(() => db.getAll('SELECT nome, tipo FROM spaces'));
-    expect(spazi!.single['tipo'], 'condiviso');
-    await chiudi(tester);
-  });
+      expect(find.text('Crea spazio di coppia'), findsNothing);
+      expect(find.text('Revolut cointestato'), findsWidgets);
+      expect(find.text('Conti condivisi'), findsOneWidget);
+      final spazi = await tester.runAsync(() => db.getAll('SELECT nome, tipo FROM spaces'));
+      expect(spazi!.single['tipo'], 'condiviso');
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'categorizza un movimento e i simili dalla lista movimenti',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final musica = idCategoria('spesa.abbonamenti_digitali.streaming.musica');
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        await db.writeTransaction((tx) async {
+          for (final (id, parent, livello, nome) in [
+            ('m1', null, 1, 'Altro'),
+            ('m1c', 'm1', 2, 'Varie'),
+            (idCategoria(CategoriePredefinite.daCategorizzare), 'm1c', 3, 'Da categorizzare'),
+            ('m2', null, 1, 'Abbonamenti digitali'),
+            ('m2c', 'm2', 2, 'Streaming'),
+            (musica, 'm2c', 3, 'Musica'),
+          ]) {
+            await tx.execute(
+              'INSERT INTO categories (id, parent_id, livello, tipo, nome) VALUES (?, ?, ?, ?, ?)',
+              [id, parent, livello, 'spesa', nome],
+            );
+          }
+        });
+        final spazio = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(spaceId: spazio, nome: 'Revolut personale', tipo: 'corrente');
+        final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();
+        await archivio.importaRevolut(
+          esito: leggiEstrattoRevolut(csv, contiPropri: ['MARIO ROSSI & ANNA BIANCHI']),
+          contoPerProdotto: {ProdottoRevolut.corrente: conto},
+          nomeFile: 'estratto.csv',
+        );
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Movimenti').first);
+      await attendi(tester);
+      expect(find.textContaining('Da categorizzare ('), findsOneWidget);
+
+      await tester.tap(find.text('Google').first);
+      await attendi(tester);
+      await tester.tap(find.text('Cambia'));
+      await attendi(tester);
+      await tester.enterText(find.byType(SearchBar).last, 'musica');
+      await attendi(tester);
+      await tester.tap(find.text('Musica'));
+      await attendi(tester);
+
+      expect(find.text('Anche per i movimenti simili?'), findsOneWidget);
+      expect(
+        find.textContaining('Altri 1 movimenti'),
+        findsNothing,
+      ); // "Google" esatto: il rimborso e' "Google Play Apps"
+      await tester.enterText(find.widgetWithText(TextField, 'Contiene'), 'google');
+      await attendi(tester);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+      await tester.pump(const Duration(milliseconds: 400));
+      await attendi(tester);
+      expect(find.textContaining('Altri 1 movimenti'), findsOneWidget);
+      await tester.tap(find.text('Applica e ricorda'));
+      await attendi(tester);
+      await attendi(tester);
+
+      final righe = await tester.runAsync(
+        () => db.getAll('SELECT COUNT(*) AS n FROM transaction_splits WHERE category_id = ?', [musica]),
+      );
+      expect(righe!.single['n'], 2);
+      expect(find.textContaining('assegnata ad altri 1 movimenti'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
 
   testWidgets('anteprima import Revolut con cointestato riconosciuto', (tester) async {
     final csv = File('../pacchetti/fondi_core/test/dati/revolut_it_esempio.csv').readAsStringSync();
@@ -97,12 +181,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(MaterialApp(
-      locale: const Locale('it', 'IT'),
-      supportedLocales: const [Locale('it', 'IT')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: ImportaRevolut(caricaFile: () async => (nome: 'estratto.csv', testo: csv)),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('it', 'IT'),
+        supportedLocales: const [Locale('it', 'IT')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: ImportaRevolut(caricaFile: () async => (nome: 'estratto.csv', testo: csv)),
+      ),
+    );
     await tester.tap(find.text('Scegli file CSV'));
     await tester.pumpAndSettle();
 

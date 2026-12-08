@@ -11,8 +11,7 @@ void main() {
 
     test('legge tutte le righe e scarta in sospeso e annullate', () {
       expect(esito.righeLette, 13);
-      expect(esito.scartate.map((s) => s.motivo),
-          [MotivoScarto.nonCompletato, MotivoScarto.nonCompletato]);
+      expect(esito.scartate.map((s) => s.motivo), [MotivoScarto.nonCompletato, MotivoScarto.nonCompletato]);
       // 11 righe completate + 2 commissioni separate
       expect(esito.movimenti, hasLength(13));
     });
@@ -71,7 +70,8 @@ void main() {
   });
 
   test('accetta intestazioni italiane, punto e virgola e virgola decimale', () {
-    const testo = 'Tipo;Prodotto;Data di inizio;Data di completamento;Descrizione;Importo;Commissione;Valuta;Stato;Saldo\n'
+    const testo =
+        'Tipo;Prodotto;Data di inizio;Data di completamento;Descrizione;Importo;Commissione;Valuta;Stato;Saldo\n'
         'CARD_PAYMENT;Corrente;03/11/2026 18:22;04/11/2026 07:01;Esselunga;-85,40;0,00;EUR;COMPLETED;3.914,60\n';
     final esito = leggiEstrattoRevolut(testo);
     expect(esito.movimenti.single.importoCent, -8540);

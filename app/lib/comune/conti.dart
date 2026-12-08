@@ -19,13 +19,13 @@ const tipiConto = <String, String>{
 };
 
 IconData iconaConto(String tipo) => switch (tipo) {
-      'salvadanaio' => Icons.savings_outlined,
-      'contanti' => Icons.payments_outlined,
-      'carta_credito' || 'carta_prepagata' => Icons.credit_card,
-      'risparmio' || 'investimenti' => Icons.trending_up,
-      'prestito' => Icons.request_quote_outlined,
-      _ => Icons.account_balance_outlined,
-    };
+  'salvadanaio' => Icons.savings_outlined,
+  'contanti' => Icons.payments_outlined,
+  'carta_credito' || 'carta_prepagata' => Icons.credit_card,
+  'risparmio' || 'investimenti' => Icons.trending_up,
+  'prestito' => Icons.request_quote_outlined,
+  _ => Icons.account_balance_outlined,
+};
 
 /// Finestra per aggiungere un conto a uno degli spazi.
 Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
@@ -44,47 +44,53 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
         title: const Text('Nuovo conto'),
         content: SizedBox(
           width: 420,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: nome,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Nome', hintText: 'es. Revolut personale'),
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: spazio,
-              decoration: const InputDecoration(labelText: 'Spazio'),
-              items: [
-                for (final s in spazi)
-                  DropdownMenuItem(
-                    value: s.id,
-                    child: Text(s.condiviso ? '${s.nome} (condiviso)' : 'Personale (solo tu)'),
-                  ),
-              ],
-              onChanged: (v) => spazio = v ?? spazio,
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: tipo,
-              decoration: const InputDecoration(labelText: 'Tipo'),
-              items: [
-                for (final e in tipiConto.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
-              ],
-              onChanged: (v) => tipo = v ?? tipo,
-            ),
-            const SizedBox(height: 8),
-            TextField(controller: istituto, decoration: const InputDecoration(labelText: 'Banca o istituto')),
-            const SizedBox(height: 8),
-            TextField(
-              controller: saldo,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-              decoration: InputDecoration(
-                labelText: 'Saldo di oggi (€)',
-                helperText: 'Se importi un estratto conto, il saldo viene preso da lì.',
-                errorText: errore,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nome,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Nome', hintText: 'es. Revolut personale'),
               ),
-            ),
-          ]),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: spazio,
+                decoration: const InputDecoration(labelText: 'Spazio'),
+                items: [
+                  for (final s in spazi)
+                    DropdownMenuItem(
+                      value: s.id,
+                      child: Text(s.condiviso ? '${s.nome} (condiviso)' : 'Personale (solo tu)'),
+                    ),
+                ],
+                onChanged: (v) => spazio = v ?? spazio,
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: tipo,
+                decoration: const InputDecoration(labelText: 'Tipo'),
+                items: [
+                  for (final e in tipiConto.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) => tipo = v ?? tipo,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: istituto,
+                decoration: const InputDecoration(labelText: 'Banca o istituto'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: saldo,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: InputDecoration(
+                  labelText: 'Saldo di oggi (€)',
+                  helperText: 'Se importi un estratto conto, il saldo viene preso da lì.',
+                  errorText: errore,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),

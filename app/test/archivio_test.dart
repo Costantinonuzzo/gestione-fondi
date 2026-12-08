@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 /// Registra le scritture che andrebbero a Supabase; puo' simulare errori.
 class ScrittoreFinto implements ScrittoreRemoto {
   final chiamate = <String>[];
+  final valori = <String, List<Map<String, dynamic>>>{};
   Object? Function(String tabella, Map<String, dynamic>? valori)? errore;
 
   void _forse(String tabella, Map<String, dynamic>? valori) {
@@ -22,6 +23,7 @@ class ScrittoreFinto implements ScrittoreRemoto {
   Future<void> upsert(String tabella, Map<String, dynamic> valori) async {
     _forse(tabella, valori);
     chiamate.add('upsert $tabella');
+    (this.valori[tabella] ??= []).add(valori);
   }
 
   @override
@@ -61,8 +63,10 @@ void main() {
   /// qui lo simuliamo scrivendolo direttamente e svuotando la coda di invio.
   Future<String> spazioPersonale() async {
     const id = '99999999-0000-0000-0000-000000000001';
-    await db.execute("INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
-        [id, utente]);
+    await db.execute(
+      "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+      [id, utente],
+    );
     await inviaModifiche(db, ScrittoreFinto());
     return id;
   }
@@ -71,11 +75,23 @@ void main() {
     final personale = await spazioPersonale();
     final coppia = await archivio.creaSpazioCondiviso('Coppia');
     final cointestato = await archivio.creaConto(
-        spaceId: coppia, nome: 'Revolut cointestato', tipo: 'corrente', istituto: 'Revolut');
+      spaceId: coppia,
+      nome: 'Revolut cointestato',
+      tipo: 'corrente',
+      istituto: 'Revolut',
+    );
     final mio = await archivio.creaConto(
-        spaceId: personale, nome: 'Revolut personale', tipo: 'corrente', istituto: 'Revolut');
+      spaceId: personale,
+      nome: 'Revolut personale',
+      tipo: 'corrente',
+      istituto: 'Revolut',
+    );
     final salvadanaio = await archivio.creaConto(
-        spaceId: personale, nome: 'Salvadanaio Revolut', tipo: 'salvadanaio', istituto: 'Revolut');
+      spaceId: personale,
+      nome: 'Salvadanaio Revolut',
+      tipo: 'salvadanaio',
+      istituto: 'Revolut',
+    );
 
     final spazi = await archivio.spazi().first;
     expect(spazi.map((s) => s.nome), ['Coppia', 'Personale']);
@@ -169,5 +185,94 @@ void main() {
     for (final codice in [null, '08006', '57014', '40001', 'PGRST301']) {
       expect(erroreDefinitivo(codice), isFalse, reason: codice);
     }
+  });
+
+  test('categorizzazione: un movimento, i simili e i prossimi import', () async {
+    // categorie di sistema come arrivano dalla sincronizzazione
+    final abbonamenti = idCategoria('spesa.abbonamenti_digitali.streaming.musica');
+    final stipendio = idCategoria('entrata.lavoro.lavoro_dipendente.stipendio');
+    await db.writeTransaction((tx) async {
+      for (final (id, parent, livello, tipo, nome) in [
+        ('m1', null, 1, 'spesa', 'Altro'),
+        ('m1c', 'm1', 2, 'spesa', 'Varie'),
+        (idCategoria(CategoriePredefinite.daCategorizzare), 'm1c', 3, 'spesa', 'Da categorizzare'),
+        ('m2', null, 1, 'spesa', 'Abbonamenti digitali'),
+        ('m2c', 'm2', 2, 'spesa', 'Streaming'),
+        (abbonamenti, 'm2c', 3, 'spesa', 'Musica'),
+        ('e1', null, 1, 'entrata', 'Lavoro'),
+        ('e1c', 'e1', 2, 'entrata', 'Lavoro dipendente'),
+        (stipendio, 'e1c', 3, 'entrata', 'Stipendio'),
+        (idCategoria(CategoriePredefinite.entrataVaria), 'e1c', 3, 'entrata', 'Varie'),
+      ]) {
+        await tx.execute(
+          'INSERT INTO categories (id, parent_id, livello, tipo, nome) VALUES (?, ?, ?, ?, ?)',
+          [id, parent, livello, tipo, nome],
+        );
+      }
+    });
+    await inviaModifiche(db, ScrittoreFinto()); // sul server esistono gia'
+
+    final albero = await archivio.categorie().first;
+    expect(albero.nomeCompleto(abbonamenti), 'Abbonamenti digitali › Streaming › Musica');
+    expect(albero.foglie('spesa').map((c) => c.nome), containsAll(['Musica', 'Da categorizzare']));
+    expect(albero.foglie('spesa').map((c) => c.nome), isNot(contains('Streaming')));
+
+    final personale = await spazioPersonale();
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: mio},
+      nomeFile: 'estratto.csv',
+    );
+
+    var movimenti = await archivio.movimenti().first;
+    final daFare = movimenti.where((m) => m.daCategorizzare).length;
+    expect(daFare, greaterThan(5));
+    final google = movimenti.firstWhere((m) => m.descrizione == 'Google' && m.importoCent < 0);
+    expect(google.daCategorizzare, isTrue);
+    // le commissioni hanno gia' la loro categoria
+    expect(movimenti.firstWhere((m) => m.descrizione == 'Canone piano Metal').daCategorizzare, isFalse);
+
+    // un solo movimento
+    await archivio.assegnaCategoria(google, abbonamenti);
+    movimenti = await archivio.movimenti().first;
+    expect(movimenti.firstWhere((m) => m.id == google.id).categoryId, abbonamenti);
+    expect(movimenti.firstWhere((m) => m.id == google.id).categorie, 'Musica');
+
+    // tutti i simili: il rimborso di Google Play e' una spesa negativa della stessa categoria
+    final r = await archivio.creaRegolaEApplica(
+      spaceId: personale,
+      testo: 'google',
+      categoryId: abbonamenti,
+      tipoCategoria: 'spesa',
+    );
+    expect(r.aggiornati, 1);
+    movimenti = await archivio.movimenti().first;
+    expect(movimenti.firstWhere((m) => m.importoCent == 799).categoryId, abbonamenti);
+
+    final s = await archivio.creaRegolaEApplica(
+      spaceId: personale,
+      testo: 'azienda esempio',
+      categoryId: stipendio,
+      tipoCategoria: 'entrata',
+    );
+    expect(s.aggiornati, 1);
+    expect((await archivio.regole()).map((r) => r.testi.single), containsAll(['google', 'azienda esempio']));
+
+    // le regole partono verso il server come JSON, non come testo
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    final regoleInviate = scrittore.valori['rules']!;
+    expect(regoleInviate.first['condizioni'], isA<Map<String, dynamic>>());
+    expect(regoleInviate.first['azioni'], {'category_id': abbonamenti});
+
+    // un nuovo conto con lo stesso estratto: le regole lavorano da sole
+    final altro = await archivio.creaConto(spaceId: personale, nome: 'Prova', tipo: 'corrente');
+    final nuovo = await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: altro},
+      nomeFile: 'estratto.csv',
+    );
+    expect(nuovo.categorizzati, 3); // Google, rimborso Google Play, stipendio
   });
 }

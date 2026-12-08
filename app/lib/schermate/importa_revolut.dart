@@ -85,21 +85,22 @@ class _ImportaRevolutState extends State<ImportaRevolut> {
       body: _errore != null
           ? _Messaggio(icona: Icons.error_outline, testo: _errore!)
           : esito == null
-              ? const _Messaggio(
-                  icona: Icons.upload_file,
-                  testo: 'Dall\'app Revolut: conto > Estratto conto > Excel/CSV.\n'
-                      'Scegli il file per vedere l\'anteprima dei movimenti.',
-                )
-              : _Anteprima(
-                  nomeFile: _nomeFile!,
-                  esito: esito,
-                  cointestato: _cointestato,
-                  girocontiCointestato: _girocontiCointestato,
-                  onGirocontiCambiato: (v) => setState(() {
-                    _girocontiCointestato = v;
-                    _analizza();
-                  }),
-                ),
+          ? const _Messaggio(
+              icona: Icons.upload_file,
+              testo:
+                  'Dall\'app Revolut: conto > Estratto conto > Excel/CSV.\n'
+                  'Scegli il file per vedere l\'anteprima dei movimenti.',
+            )
+          : _Anteprima(
+              nomeFile: _nomeFile!,
+              esito: esito,
+              cointestato: _cointestato,
+              girocontiCointestato: _girocontiCointestato,
+              onGirocontiCambiato: (v) => setState(() {
+                _girocontiCointestato = v;
+                _analizza();
+              }),
+            ),
     );
   }
 }
@@ -111,15 +112,18 @@ class _Messaggio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icona, size: 48),
-            const SizedBox(height: 12),
-            Text(testo, textAlign: TextAlign.center),
-          ]),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icona, size: 48),
+          const SizedBox(height: 12),
+          Text(testo, textAlign: TextAlign.center),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Anteprima extends StatelessWidget {
@@ -152,12 +156,16 @@ class _Anteprima extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 12),
-        Wrap(spacing: 12, runSpacing: 12, children: [
-          _Totale('Entrate', r.entrateCent, schema.primary),
-          _Totale('Uscite', r.usciteCent, schema.error),
-          _Totale('Giroconti netti', r.girocontiCent, schema.secondary),
-          _Totale('Commissioni', r.commissioniCent, schema.tertiary),
-        ]),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _Totale('Entrate', r.entrateCent, schema.primary),
+            _Totale('Uscite', r.usciteCent, schema.error),
+            _Totale('Giroconti netti', r.girocontiCent, schema.secondary),
+            _Totale('Commissioni', r.commissioniCent, schema.tertiary),
+          ],
+        ),
         if (cointestato != null) ...[
           const SizedBox(height: 12),
           SwitchListTile(
@@ -165,7 +173,8 @@ class _Anteprima extends StatelessWidget {
             onChanged: onGirocontiCambiato,
             title: Text('"$cointestato" è il nostro conto cointestato'),
             subtitle: const Text(
-                'I trasferimenti con questo conto diventano giroconti: non contano come spese o entrate.'),
+              'I trasferimenti con questo conto diventano giroconti: non contano come spese o entrate.',
+            ),
           ),
         ],
         if (Servizi.maybeOf(context) != null) ...[
@@ -179,8 +188,10 @@ class _Anteprima extends StatelessWidget {
         ],
         if (esito.scartate.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text('${esito.scartate.length} righe non importate: '
-              '${esito.scartate.map((s) => 'riga ${s.numeroRiga} (${s.dettaglio})').join(', ')}'),
+          Text(
+            '${esito.scartate.length} righe non importate: '
+            '${esito.scartate.map((s) => 'riga ${s.numeroRiga} (${s.dettaglio})').join(', ')}',
+          ),
         ],
         const Divider(height: 32),
         for (final m in movimenti) _RigaMovimento(m),
@@ -224,8 +235,7 @@ class _SalvataggioState extends State<_Salvataggio> {
 
   late final List<ProdottoRevolut> _prodotti = {
     for (final m in widget.esito.movimenti) m.riga.prodottoNormalizzato,
-  }.toList()
-    ..sort((a, b) => a.index.compareTo(b.index));
+  }.toList()..sort((a, b) => a.index.compareTo(b.index));
 
   @override
   void didChangeDependencies() {
@@ -266,6 +276,7 @@ class _SalvataggioState extends State<_Salvataggio> {
         esito.importati == 1 ? 'Salvato 1 movimento' : 'Salvati ${esito.importati} movimenti',
         if (esito.giaPresenti > 0) '${esito.giaPresenti} erano già presenti',
         if (esito.senzaConto > 0) '${esito.senzaConto} non salvati perché senza conto',
+        if (esito.categorizzati > 0) '${esito.categorizzati} già categorizzati con le tue regole',
         if (esito.saldiImpostati > 0) 'saldo di partenza preso dall\'estratto',
       ].join(' · ');
     } catch (e) {
@@ -293,49 +304,56 @@ class _SalvataggioState extends State<_Salvataggio> {
           return Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Dove salvare i movimenti', style: testo.titleMedium),
-                const SizedBox(height: 4),
-                const Text('Importare di nuovo lo stesso estratto non crea doppioni.'),
-                const SizedBox(height: 12),
-                if (conti.isEmpty)
-                  const Text('Non ci sono ancora conti: creali dal Cruscotto o con "Aggiungi conto".'),
-                for (final p in _prodotti)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: DropdownButtonFormField<String?>(
-                      key: ValueKey('conto-${p.name}'),
-                      initialValue: _scelte[p],
-                      decoration: InputDecoration(labelText: _nomiProdotto[p]),
-                      items: [
-                        const DropdownMenuItem(value: null, child: Text('Non importare')),
-                        for (final c in conti)
-                          DropdownMenuItem(
-                            value: c.id,
-                            child: Text('${c.nome} · ${c.spazioCondiviso ? 'condiviso' : 'personale'}'),
-                          ),
-                      ],
-                      onChanged: (v) => setState(() => _scelte[p] = v),
-                    ),
-                  ),
-                Wrap(spacing: 12, runSpacing: 8, children: [
-                  FilledButton.icon(
-                    onPressed: pronto && !_salvando ? _salva : null,
-                    icon: const Icon(Icons.save_alt),
-                    label: const Text('Salva movimenti'),
-                  ),
-                  if (spazi.isNotEmpty)
-                    TextButton.icon(
-                      onPressed: () => aggiungiConto(context, spazi),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Aggiungi conto'),
-                    ),
-                ]),
-                if (_risultato != null) ...[
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Dove salvare i movimenti', style: testo.titleMedium),
+                  const SizedBox(height: 4),
+                  const Text('Importare di nuovo lo stesso estratto non crea doppioni.'),
                   const SizedBox(height: 12),
-                  Text(_risultato!, style: testo.bodyMedium),
+                  if (conti.isEmpty)
+                    const Text('Non ci sono ancora conti: creali dal Cruscotto o con "Aggiungi conto".'),
+                  for (final p in _prodotti)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: DropdownButtonFormField<String?>(
+                        key: ValueKey('conto-${p.name}'),
+                        initialValue: _scelte[p],
+                        decoration: InputDecoration(labelText: _nomiProdotto[p]),
+                        items: [
+                          const DropdownMenuItem(value: null, child: Text('Non importare')),
+                          for (final c in conti)
+                            DropdownMenuItem(
+                              value: c.id,
+                              child: Text('${c.nome} · ${c.spazioCondiviso ? 'condiviso' : 'personale'}'),
+                            ),
+                        ],
+                        onChanged: (v) => setState(() => _scelte[p] = v),
+                      ),
+                    ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: pronto && !_salvando ? _salva : null,
+                        icon: const Icon(Icons.save_alt),
+                        label: const Text('Salva movimenti'),
+                      ),
+                      if (spazi.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () => aggiungiConto(context, spazi),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Aggiungi conto'),
+                        ),
+                    ],
+                  ),
+                  if (_risultato != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_risultato!, style: testo.bodyMedium),
+                  ],
                 ],
-              ]),
+              ),
             ),
           );
         },
@@ -352,19 +370,21 @@ class _Totale extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 180,
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(etichetta, style: Theme.of(context).textTheme.labelMedium),
-              const SizedBox(height: 4),
-              Text(euro(centesimi),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(color: colore)),
-            ]),
-          ),
+    width: 180,
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(etichetta, style: Theme.of(context).textTheme.labelMedium),
+            const SizedBox(height: 4),
+            Text(euro(centesimi), style: Theme.of(context).textTheme.titleLarge?.copyWith(color: colore)),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _RigaMovimento extends StatelessWidget {
@@ -394,8 +414,10 @@ class _RigaMovimento extends StatelessWidget {
       dense: true,
       title: Text(m.controparte ?? m.descrizione, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(dettagli),
-      trailing: Text(euro(m.importoCent),
-          style: TextStyle(color: colore, fontFeatures: const [FontFeature.tabularFigures()])),
+      trailing: Text(
+        euro(m.importoCent),
+        style: TextStyle(color: colore, fontFeatures: const [FontFeature.tabularFigures()]),
+      ),
     );
   }
 }

@@ -16,10 +16,8 @@ class Servizi extends InheritedWidget {
     return s!;
   }
 
-  static Servizi? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<Servizi>();
+  static Servizi? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<Servizi>();
 
   @override
-  bool updateShouldNotify(Servizi oldWidget) =>
-      archivio != oldWidget.archivio || sinc != oldWidget.sinc;
+  bool updateShouldNotify(Servizi oldWidget) => archivio != oldWidget.archivio || sinc != oldWidget.sinc;
 }

@@ -81,14 +81,16 @@ class _AvvisoSincronizzazione extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        color: Theme.of(context).colorScheme.tertiaryContainer,
-        child: const ListTile(
-          leading: Icon(Icons.sync_problem),
-          title: Text('Sincronizzazione tra dispositivi non ancora attiva'),
-          subtitle: Text('I dati vengono salvati sul server, ma non arrivano ancora '
-              'sugli altri dispositivi. Si attiva quando PowerSync è configurato.'),
-        ),
-      );
+    color: Theme.of(context).colorScheme.tertiaryContainer,
+    child: const ListTile(
+      leading: Icon(Icons.sync_problem),
+      title: Text('Sincronizzazione tra dispositivi non ancora attiva'),
+      subtitle: Text(
+        'I dati vengono salvati sul server, ma non arrivano ancora '
+        'sugli altri dispositivi. Si attiva quando PowerSync è configurato.',
+      ),
+    ),
+  );
 }
 
 /// Primo avvio: crea lo spazio di coppia con il conto cointestato,
@@ -110,7 +112,9 @@ class _PrimoAvvioState extends State<_PrimoAvvio> {
   Future<void> _crea() async {
     final archivio = Servizi.of(context).archivio;
     setState(() => _occupato = true);
-    final id = await archivio.creaSpazioCondiviso(_spazio.text.trim().isEmpty ? 'Coppia' : _spazio.text.trim());
+    final id = await archivio.creaSpazioCondiviso(
+      _spazio.text.trim().isEmpty ? 'Coppia' : _spazio.text.trim(),
+    );
     await archivio.creaConto(
       spaceId: id,
       nome: _conto.text.trim().isEmpty ? 'Revolut cointestato' : _conto.text.trim(),
@@ -129,8 +133,11 @@ class _PrimoAvvioState extends State<_PrimoAvvio> {
     try {
       await sinc.accettaInvito(_codice.text);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Invito accettato: lo spazio di coppia arriva con la sincronizzazione.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Invito accettato: lo spazio di coppia arriva con la sincronizzazione.'),
+        ),
+      );
     } catch (e) {
       _errore = messaggioErrore(e);
     }
@@ -143,42 +150,56 @@ class _PrimoAvvioState extends State<_PrimoAvvio> {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Benvenuto! Configuriamo il conto cointestato', style: testo.titleMedium),
-          const SizedBox(height: 8),
-          const Text('Una sola persona crea lo spazio di coppia e poi invita l\'altra dal Profilo.'),
-          const SizedBox(height: 12),
-          Wrap(spacing: 12, runSpacing: 12, children: [
-            SizedBox(
-              width: 220,
-              child: TextField(controller: _spazio, decoration: const InputDecoration(labelText: 'Nome dello spazio')),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Benvenuto! Configuriamo il conto cointestato', style: testo.titleMedium),
+            const SizedBox(height: 8),
+            const Text('Una sola persona crea lo spazio di coppia e poi invita l\'altra dal Profilo.'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    controller: _spazio,
+                    decoration: const InputDecoration(labelText: 'Nome dello spazio'),
+                  ),
+                ),
+                SizedBox(
+                  width: 260,
+                  child: TextField(
+                    controller: _conto,
+                    decoration: const InputDecoration(labelText: 'Nome del conto cointestato'),
+                  ),
+                ),
+              ],
             ),
-            SizedBox(
-              width: 260,
-              child: TextField(
-                  controller: _conto, decoration: const InputDecoration(labelText: 'Nome del conto cointestato')),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _occupato ? null : _crea,
+              icon: const Icon(Icons.group_add_outlined),
+              label: const Text('Crea spazio di coppia'),
             ),
-          ]),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _occupato ? null : _crea,
-            icon: const Icon(Icons.group_add_outlined),
-            label: const Text('Crea spazio di coppia'),
-          ),
-          const Divider(height: 32),
-          Text('Hai ricevuto un codice di invito?', style: testo.titleSmall),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _codice,
-                decoration: InputDecoration(labelText: 'Codice di invito', errorText: _errore),
-              ),
+            const Divider(height: 32),
+            Text('Hai ricevuto un codice di invito?', style: testo.titleSmall),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _codice,
+                    decoration: InputDecoration(labelText: 'Codice di invito', errorText: _errore),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton(onPressed: _occupato ? null : _entra, child: const Text('Entra')),
+              ],
             ),
-            const SizedBox(width: 12),
-            OutlinedButton(onPressed: _occupato ? null : _entra, child: const Text('Entra')),
-          ]),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -191,22 +212,32 @@ class _ContiPersonali extends StatelessWidget {
   Future<void> _crea(BuildContext context) async {
     final archivio = Servizi.of(context).archivio;
     await archivio.creaConto(
-        spaceId: personale.id, nome: 'Revolut personale', tipo: 'corrente', istituto: 'Revolut');
+      spaceId: personale.id,
+      nome: 'Revolut personale',
+      tipo: 'corrente',
+      istituto: 'Revolut',
+    );
     await archivio.creaConto(
-        spaceId: personale.id, nome: 'Salvadanaio Revolut', tipo: 'salvadanaio', istituto: 'Revolut');
+      spaceId: personale.id,
+      nome: 'Salvadanaio Revolut',
+      tipo: 'salvadanaio',
+      istituto: 'Revolut',
+    );
   }
 
   @override
   Widget build(BuildContext context) => Card(
-        child: ListTile(
-          leading: const Icon(Icons.person_outline),
-          title: const Text('Aggiungi il tuo conto personale'),
-          subtitle: const Text('Lo stipendio entra sul personale e da lì passa al cointestato: '
-              'importando entrambi i trasferimenti diventano giroconti e non contano come spese. '
-              'I conti personali li vedi solo tu.'),
-          trailing: FilledButton.tonal(onPressed: () => _crea(context), child: const Text('Crea')),
-        ),
-      );
+    child: ListTile(
+      leading: const Icon(Icons.person_outline),
+      title: const Text('Aggiungi il tuo conto personale'),
+      subtitle: const Text(
+        'Lo stipendio entra sul personale e da lì passa al cointestato: '
+        'importando entrambi i trasferimenti diventano giroconti e non contano come spese. '
+        'I conti personali li vedi solo tu.',
+      ),
+      trailing: FilledButton.tonal(onPressed: () => _crea(context), child: const Text('Crea')),
+    ),
+  );
 }
 
 class _RiepilogoMese extends StatefulWidget {
@@ -228,32 +259,52 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> {
   }
 
   void _sposta(int mesi) => setState(() {
-        _mese = DateTime(_mese.year, _mese.month + mesi);
-        _totali = Servizi.of(context).archivio.totaliMese(_mese);
-      });
+    _mese = DateTime(_mese.year, _mese.month + mesi);
+    _totali = Servizi.of(context).archivio.totaliMese(_mese);
+  });
 
   @override
   Widget build(BuildContext context) {
     final schema = Theme.of(context).colorScheme;
     final titolo = _formatoMese.format(_mese);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        IconButton(onPressed: () => _sposta(-1), icon: const Icon(Icons.chevron_left), tooltip: 'Mese precedente'),
-        Text('${titolo[0].toUpperCase()}${titolo.substring(1)}', style: Theme.of(context).textTheme.titleMedium),
-        IconButton(onPressed: () => _sposta(1), icon: const Icon(Icons.chevron_right), tooltip: 'Mese successivo'),
-      ]),
-      StreamBuilder<TotaliMese>(
-        stream: _totali,
-        builder: (context, s) {
-          final t = s.data ?? TotaliMese(0, 0);
-          return Wrap(spacing: 12, runSpacing: 12, children: [
-            Riquadro('Entrate', t.entrateCent, schema.primary),
-            Riquadro('Uscite', t.usciteCent, schema.error),
-            Riquadro('Risparmio', t.risparmioCent, t.risparmioCent >= 0 ? schema.primary : schema.error),
-          ]);
-        },
-      ),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: () => _sposta(-1),
+              icon: const Icon(Icons.chevron_left),
+              tooltip: 'Mese precedente',
+            ),
+            Text(
+              '${titolo[0].toUpperCase()}${titolo.substring(1)}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            IconButton(
+              onPressed: () => _sposta(1),
+              icon: const Icon(Icons.chevron_right),
+              tooltip: 'Mese successivo',
+            ),
+          ],
+        ),
+        StreamBuilder<TotaliMese>(
+          stream: _totali,
+          builder: (context, s) {
+            final t = s.data ?? TotaliMese(0, 0);
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                Riquadro('Entrate', t.entrateCent, schema.primary),
+                Riquadro('Uscite', t.usciteCent, schema.error),
+                Riquadro('Risparmio', t.risparmioCent, t.risparmioCent >= 0 ? schema.primary : schema.error),
+              ],
+            );
+          },
+        ),
+      ],
+    );
   }
 }
 
@@ -266,18 +317,21 @@ class Riquadro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 180,
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(etichetta, style: Theme.of(context).textTheme.labelMedium),
-              const SizedBox(height: 4),
-              Text(euro(centesimi), style: Theme.of(context).textTheme.titleLarge?.copyWith(color: colore)),
-            ]),
-          ),
+    width: 180,
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(etichetta, style: Theme.of(context).textTheme.labelMedium),
+            const SizedBox(height: 4),
+            Text(euro(centesimi), style: Theme.of(context).textTheme.titleLarge?.copyWith(color: colore)),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _ElencoConti extends StatelessWidget {
@@ -293,35 +347,44 @@ class _ElencoConti extends StatelessWidget {
       ('Conti condivisi', conti.where((c) => c.spazioCondiviso).toList()),
       ('Conti personali', conti.where((c) => !c.spazioCondiviso).toList()),
     ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: Text('Conti', style: testo.titleMedium)),
-        Text('Totale ${euro(totale)}', style: testo.titleSmall),
-      ]),
-      for (final (titolo, elenco) in gruppi)
-        if (elenco.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 4),
-            child: Text(titolo, style: testo.labelLarge),
-          ),
-          for (final c in elenco)
-            Card(
-              child: ListTile(
-                leading: Icon(iconaConto(c.tipo)),
-                title: Text(c.nome),
-                subtitle: Text([tipiConto[c.tipo] ?? c.tipo, if (c.istituto != null) c.istituto!].join(' · ')),
-                trailing: Text(euro(c.saldoCent),
-                    style: testo.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-              ),
-            ),
-        ],
-      const SizedBox(height: 8),
-      if (spazi.isNotEmpty)
-        TextButton.icon(
-          onPressed: () => unawaited(aggiungiConto(context, spazi)),
-          icon: const Icon(Icons.add),
-          label: const Text('Aggiungi conto'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Conti', style: testo.titleMedium)),
+            Text('Totale ${euro(totale)}', style: testo.titleSmall),
+          ],
         ),
-    ]);
+        for (final (titolo, elenco) in gruppi)
+          if (elenco.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(titolo, style: testo.labelLarge),
+            ),
+            for (final c in elenco)
+              Card(
+                child: ListTile(
+                  leading: Icon(iconaConto(c.tipo)),
+                  title: Text(c.nome),
+                  subtitle: Text(
+                    [tipiConto[c.tipo] ?? c.tipo, if (c.istituto != null) c.istituto!].join(' · '),
+                  ),
+                  trailing: Text(
+                    euro(c.saldoCent),
+                    style: testo.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ),
+              ),
+          ],
+        const SizedBox(height: 8),
+        if (spazi.isNotEmpty)
+          TextButton.icon(
+            onPressed: () => unawaited(aggiungiConto(context, spazi)),
+            icon: const Icon(Icons.add),
+            label: const Text('Aggiungi conto'),
+          ),
+      ],
+    );
   }
 }
