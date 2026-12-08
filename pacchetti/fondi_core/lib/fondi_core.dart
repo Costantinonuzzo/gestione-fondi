@@ -32,4 +32,5 @@ export 'src/pdf.dart';
 export 'src/resoconto.dart';
 export 'src/resoconto_pdf.dart';
 export 'src/settori.dart';
+export 'src/viaggi.dart';
 export 'src/xlsx.dart';

@@ -38,6 +38,12 @@ do $$ declare bloccato boolean; begin
       values ('aaaaaaaa-0000-0000-0000-000000000001', 'Gratis', '2027-03-10', '2027-03-11', 0);
   exception when check_violation then bloccato := true; end;
   assert bloccato, 'budget zero accettato';
+  bloccato := false;
+  begin
+    insert into public.trips (space_id, nome, dal, al, valuta, cambio)
+      values ('aaaaaaaa-0000-0000-0000-000000000001', 'Cambio zero', '2027-03-10', '2027-03-11', 'USD', 0);
+  exception when check_violation then bloccato := true; end;
+  assert bloccato, 'cambio zero accettato';
 end $$;
 reset role;
 

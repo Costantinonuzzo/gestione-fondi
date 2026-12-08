@@ -5,6 +5,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'archivio.dart';
 import 'notifiche.dart';
 import 'registro.dart';
+import 'viaggi.dart';
 
 /// Impostazioni degli avvisi su questo dispositivo e movimenti da valutare.
 class ArchivioAvvisi {
@@ -65,6 +66,17 @@ class ArchivioAvvisi {
     await _scrivi(_settimana, s.riepilogoSettimana ? '1' : '0');
     await _scrivi(_amici, s.amici ? '1' : '0');
     await _scrivi(_garanzie, s.garanzie ? '1' : '0');
+  }
+
+  /// Riepiloghi dei viaggi in corso o finiti da al massimo una settimana (per gli avvisi del budget).
+  Future<List<RiepilogoViaggio>> viaggiDaControllare() async {
+    final o = oggi();
+    final limite = DateTime(o.year, o.month, o.day - 7);
+    final v = ArchivioViaggi(archivio, oggi: oggi);
+    return [
+      for (final x in await v.elenco())
+        if (x.budgetCent != null && !x.dal.isAfter(o) && !x.al.isBefore(limite)) await v.riepilogo(x),
+    ];
   }
 
   /// Resoconto di coppia del mese finito, nei primi giorni del mese nuovo.
@@ -343,6 +355,7 @@ class GestoreAvvisi {
         if (soglie.riepilogoSettimana) ?await avvisi.riepilogoSettimana(),
         if (soglie.amici) ...avvisiAmici(await archivio.amici.elenco(), oggi: avvisi.oggi()),
         if (soglie.garanzie) ...avvisiGaranzie(await archivio.garanzie.elenco(), oggi: avvisi.oggi()),
+        if (soglie.budget) ...avvisiViaggi(await avvisi.viaggiDaControllare()),
       ];
       final p = archivio.promemoria;
       final gia = await p.giaMostrati(elenco.map((a) => 'avviso:${a.chiave}'));

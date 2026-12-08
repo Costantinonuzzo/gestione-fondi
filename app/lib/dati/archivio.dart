@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import 'accantonamenti.dart';
 import 'amici.dart';
 import 'garanzie.dart';
+import 'viaggi.dart';
 import 'avvisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
@@ -297,6 +298,7 @@ class Archivio {
   late final accantonamenti = ArchivioAccantonamenti(this);
   late final amici = ArchivioAmici(this);
   late final garanzie = ArchivioGaranzie(this);
+  late final viaggi = ArchivioViaggi(this);
 
   // ---------------------------------------------------------------- sezione
 

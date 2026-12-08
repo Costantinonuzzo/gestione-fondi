@@ -1262,6 +1262,55 @@ void main() {
   });
 
   testWidgets(
+    'piani: viaggio con budget, valuta e spesa in contanti',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Piani').first);
+      for (var i = 0; i < 4; i++) {
+        await attendi(tester);
+      }
+      await tester.tap(find.text('Viaggi ed eventi'));
+      await aspetta(tester, find.textContaining('Nessun viaggio o evento'));
+
+      await tester.tap(find.text('Nuovo viaggio o evento'));
+      await aspetta(tester, find.widgetWithText(TextField, 'Nome'));
+      await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Londra');
+      await tester.enterText(find.widgetWithText(TextField, 'Budget (€)'), '1000');
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Valuta del posto'));
+      await attendi(tester);
+      await tester.tap(find.text('Sterlina britannica (GBP)').last);
+      await attendi(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Cambio: 1 € = ? GBP'), '0,85');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Cambio: 1 € = 0,85 GBP'));
+      expect(find.text('Londra'), findsWidgets);
+
+      await tester.tap(find.text('Spesa'));
+      await aspetta(tester, find.text('Spesa del viaggio'));
+      await tester.enterText(find.widgetWithText(TextField, 'Importo (GBP)'), '42,50');
+      await tester.pump();
+      expect(find.text('Circa 50,00 €'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Per cosa'), 'Taxi');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Spese (1)'));
+      expect(find.text('Spese (1)'), findsOneWidget);
+      expect(find.text('Taxi'), findsOneWidget);
+      expect(find.textContaining('restano 950,00 €'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+  testWidgets(
     'piani: spesa prevista una volta sola e quanto mettere da parte',
     timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {

@@ -30,6 +30,7 @@ create table if not exists public.trips (
   al          date not null,
   budget_cent bigint check (budget_cent is null or budget_cent > 0),
   valuta      char(3),                                                   -- es. USD, GBP
+  cambio      numeric(18,6) check (cambio is null or cambio > 0),       -- unita' di valuta per 1 euro
   tag_id      uuid references public.tags (id) on delete set null,       -- etichetta dei movimenti
   note        text,
   created_by  uuid references auth.users (id),

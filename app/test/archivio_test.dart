@@ -32,6 +32,7 @@ import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
+import 'package:gestione_fondi/dati/viaggi.dart';
 import 'package:gestione_fondi/dati/widget_home.dart';
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
@@ -3203,6 +3204,102 @@ void main() {
     expect((await amici.elenco()).first.promemoria, DateTime(2027, 1, 10));
     await amici.elimina(elenco.first.id);
     expect((await amici.elenco()).map((p) => p.persona), ['Luca']);
+  });
+
+  test('viaggi: etichetta, spese di piu\' spazi, valuta, riepilogo e avvisi del budget', () async {
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    final comune = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    final viaggi = ArchivioViaggi(archivio, oggi: () => DateTime(2027, 3, 12));
+    final id = await viaggi.crea(
+      spaceId: coppia,
+      nome: 'Londra',
+      dal: DateTime(2027, 3, 10),
+      al: DateTime(2027, 3, 14),
+      budgetCent: 100000,
+      valuta: 'GBP',
+      cambio: 0.85,
+    );
+    expect(
+      () => viaggi.crea(spaceId: coppia, nome: 'X', dal: DateTime(2027, 3, 10), al: DateTime(2027, 3, 1)),
+      throwsArgumentError,
+    );
+    var v = (await viaggi.elenco()).single;
+    expect(v.id, id);
+    expect(v.cambio, 0.85);
+    expect((await archivio.etichette.elenco(spaceId: coppia).first).map((e) => e.nome), ['Londra']);
+
+    final volo = await archivio.creaMovimento(
+      accountId: comune,
+      entrata: false,
+      importoCent: 30000,
+      data: DateTime(2027, 3, 10),
+      descrizione: 'Volo',
+    );
+    final pub = await archivio.creaMovimento(
+      accountId: mio,
+      entrata: false,
+      importoCent: 4000,
+      data: DateTime(2027, 3, 11),
+      descrizione: 'Pub',
+    );
+    await archivio.creaMovimento(
+      accountId: mio,
+      entrata: false,
+      importoCent: 999,
+      data: DateTime(2027, 4, 1),
+      descrizione: 'Fuori periodo',
+    );
+    expect([for (final m in await viaggi.daAggiungere(v).first) m.descrizione], ['Volo', 'Pub']);
+    await viaggi.aggiungiMovimento(v, transactionId: volo, spaceId: coppia);
+    await viaggi.aggiungiMovimento(v, transactionId: pub, spaceId: personale);
+    expect(await viaggi.daAggiungere(v).first, isEmpty);
+
+    // 42,50 sterline in contanti = 50 euro
+    final taxi = await viaggi.nuovaSpesa(
+      v,
+      accountId: mio,
+      importoCent: 4250,
+      inValuta: true,
+      data: DateTime(2027, 3, 12),
+      descrizione: 'Taxi',
+    );
+    final riga = await db.get('SELECT importo_cent, note FROM transactions WHERE id = ?', [taxi]);
+    expect(riga['importo_cent'], -5000);
+    expect(riga['note'], 'Pagato 42,50 GBP (1 € = 0,85 GBP)');
+
+    var r = await viaggi.riepilogo(v);
+    expect(r.totaleCent, 39000);
+    expect(r.spese.map((s) => s.descrizione), ['Taxi', 'Pub', 'Volo']);
+    expect(r.restanteCent, 61000);
+    expect(avvisiViaggi([r]), isEmpty);
+
+    await viaggi.togliMovimento(v, pub);
+    r = await viaggi.riepilogo(v);
+    expect(r.totaleCent, 35000);
+
+    // rinominando il viaggio cambia anche l'etichetta e le spese restano
+    await viaggi.modifica(
+      v,
+      nome: 'Londra 2027',
+      dal: v.dal,
+      al: v.al,
+      budgetCent: 40000,
+      valuta: 'GBP',
+      cambio: 0.85,
+    );
+    v = (await viaggi.elenco()).single;
+    expect(v.nome, 'Londra 2027');
+    r = await viaggi.riepilogo(v);
+    expect(r.totaleCent, 35000);
+    expect(avvisiViaggi([r]).single.chiave, 'viaggio:$id:80');
+
+    final avvisi = ArchivioAvvisi(archivio, oggi: () => DateTime(2027, 3, 12, 9));
+    expect((await avvisi.viaggiDaControllare()).single.viaggio.id, id);
+
+    await viaggi.elimina(id);
+    expect(await viaggi.elenco(), isEmpty);
   });
 
   test('flusso dei soldi e calendario delle spese', () async {

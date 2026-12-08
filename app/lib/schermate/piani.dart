@@ -10,6 +10,7 @@ import '../dati/archivio.dart';
 import '../dati/piani.dart';
 import '../dati/servizi.dart';
 import 'accantonamenti.dart';
+import 'viaggi.dart';
 
 final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
 String _maiuscola(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
@@ -22,10 +23,10 @@ class Piani extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: _Barra(),
-        body: TabBarView(children: [_Budget(), _Obiettivi(), DaMettereDaParte()]),
+        body: TabBarView(children: [_Budget(), _Obiettivi(), DaMettereDaParte(), PaginaViaggi()]),
       ),
     );
   }
@@ -48,6 +49,7 @@ class _Barra extends StatelessWidget implements PreferredSizeWidget {
           Tab(text: 'Budget del mese'),
           Tab(text: 'Obiettivi di risparmio'),
           Tab(text: 'Da mettere da parte'),
+          Tab(text: 'Viaggi ed eventi'),
         ],
       ),
     );

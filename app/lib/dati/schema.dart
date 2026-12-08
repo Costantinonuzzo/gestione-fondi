@@ -297,6 +297,7 @@ const schema = Schema([
     Column.text('al'),
     Column.integer('budget_cent'),
     Column.text('valuta'),
+    Column.real('cambio'),
     Column.text('tag_id'),
     Column.text('note'),
     Column.text('created_by'),
