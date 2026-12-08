@@ -43,7 +43,7 @@ begin
       'category_overrides', 'payees', 'recurrences', 'bill_readings', 'transactions',
       'transaction_splits', 'tags', 'transaction_tags', 'attachments', 'import_batches', 'rules',
       'budgets', 'budget_lines', 'goals', 'goal_contributions', 'insights', 'audit_log',
-      'bank_connections', 'split_entries', 'friend_loans'] loop
+      'bank_connections', 'split_entries', 'friend_loans', 'warranties', 'trips'] loop
     execute format('select count(*) from public.%I', t) into n;
     assert n = 0, format('restano righe in %s', t);
   end loop;

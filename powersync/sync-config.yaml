@@ -43,3 +43,5 @@ streams:
       - SELECT * FROM insights WHERE space_id IN miei_spazi
       - SELECT * FROM split_entries WHERE space_id IN miei_spazi
       - SELECT * FROM friend_loans WHERE space_id IN miei_spazi
+      - SELECT * FROM warranties WHERE space_id IN miei_spazi
+      - SELECT * FROM trips WHERE space_id IN miei_spazi

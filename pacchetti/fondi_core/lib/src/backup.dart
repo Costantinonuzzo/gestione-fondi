@@ -30,6 +30,8 @@ const ordineRipristino = [
   'insights',
   'split_entries',
   'friend_loans',
+  'warranties',
+  'trips',
 ];
 
 /// Colonne che contengono l'id di una persona.

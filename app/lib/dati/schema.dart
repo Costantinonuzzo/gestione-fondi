@@ -269,6 +269,41 @@ const schema = Schema([
     Column.text('created_at'),
     Column.text('updated_at'),
   ]),
+  // garanzie dei prodotti comprati, collegate al movimento (e ai suoi scontrini)
+  Table(
+    'warranties',
+    [
+      Column.text('space_id'),
+      Column.text('transaction_id'),
+      Column.text('prodotto'),
+      Column.text('negozio'),
+      Column.text('data_acquisto'),
+      Column.text('scadenza'),
+      Column.text('note'),
+      Column.text('created_by'),
+      Column.text('created_at'),
+      Column.text('updated_at'),
+      Column.text('deleted_at'),
+    ],
+    indexes: [
+      Index('garanzie_spazio', [IndexedColumn('space_id')]),
+    ],
+  ),
+  // viaggi ed eventi: i movimenti sono quelli con l'etichetta tag_id
+  Table('trips', [
+    Column.text('space_id'),
+    Column.text('nome'),
+    Column.text('dal'),
+    Column.text('al'),
+    Column.integer('budget_cent'),
+    Column.text('valuta'),
+    Column.text('tag_id'),
+    Column.text('note'),
+    Column.text('created_by'),
+    Column.text('created_at'),
+    Column.text('updated_at'),
+    Column.text('deleted_at'),
+  ]),
   // soldi con gli amici: importo > 0 ti devono, < 0 devi tu
   Table(
     'friend_loans',
