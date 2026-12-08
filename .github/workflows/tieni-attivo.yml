@@ -1,6 +1,7 @@
 # Tiene attivo il progetto Supabase gratuito: senza richieste al database per
 # 7 giorni viene messo in pausa (per esempio durante una vacanza senza aprire
-# l'app). Ogni giorno fa una lettura leggera con la chiave pubblica dell'app.
+# l'app). Ogni giorno fa due letture leggere: con la chiave pubblica dell'app
+# e, tramite la funzione "versione", con la chiave segreta.
 # Se il progetto risulta in pausa il run fallisce e GitHub manda una email.
 name: Tieni attivo Supabase
 
@@ -36,5 +37,7 @@ jobs:
             echo "::error::Il progetto Supabase non risponde (forse e' in pausa): riattivalo dalla dashboard."
             exit 1
           fi
-          codice=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 "$url/functions/v1/versione")
-          echo "Funzione versione: HTTP $codice"
+          # lettura con la chiave segreta, fatta dalla funzione "versione" (401 qui sopra e' normale:
+          # la chiave pubblica non legge nulla senza un utente collegato)
+          risposta=$(curl -sS --max-time 60 "$url/functions/v1/versione?attivo=1")
+          echo "Funzione versione: $risposta"
