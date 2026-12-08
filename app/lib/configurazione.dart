@@ -14,7 +14,10 @@ abstract final class Configurazione {
   );
 
   /// Indirizzo dell'istanza PowerSync. Vuoto finche' non e' configurata.
-  static const powersyncUrl = String.fromEnvironment('POWERSYNC_URL', defaultValue: '');
+  static const powersyncUrl = String.fromEnvironment(
+    'POWERSYNC_URL',
+    defaultValue: 'https://6b174d74d1877570e4eb36d7.powersync.journeyapps.com',
+  );
 
   static bool get sincronizzazioneConfigurata => powersyncUrl.isNotEmpty;
 }
