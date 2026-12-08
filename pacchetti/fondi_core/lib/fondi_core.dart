@@ -4,6 +4,7 @@ library;
 export 'src/backup.dart';
 export 'src/abbonamenti.dart';
 export 'src/amici.dart';
+export 'src/flusso.dart';
 export 'src/garanzie.dart';
 export 'src/accantonamenti.dart';
 export 'src/analisi.dart';

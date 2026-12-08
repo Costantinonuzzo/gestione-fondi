@@ -30,6 +30,7 @@ import 'package:gestione_fondi/schermate/accesso.dart';
 import 'package:gestione_fondi/schermate/aggiornamento.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
+import 'package:gestione_fondi/schermate/flusso.dart';
 import 'package:gestione_fondi/schermate/importa_estratto.dart';
 import 'package:gestione_fondi/schermate/letture.dart';
 import 'package:gestione_fondi/schermate/registro.dart';
@@ -117,6 +118,13 @@ void main() {
   /// Aspetta che compaia [f] (il database lavora fuori dal tempo finto).
   Future<void> aspetta(WidgetTester tester, Finder f) async {
     for (var i = 0; i < 6 && f.evaluate().isEmpty; i++) {
+      await attendi(tester);
+    }
+  }
+
+  /// Come [aspetta], ma finche' [f] non sparisce.
+  Future<void> aspettaCheSparisca(WidgetTester tester, Finder f) async {
+    for (var i = 0; i < 6 && f.evaluate().isNotEmpty; i++) {
       await attendi(tester);
     }
   }
@@ -779,7 +787,7 @@ void main() {
 
       await aspetta(tester, segmento('Personale'));
       await tester.tap(segmento('Personale'));
-      await attendi(tester);
+      await aspettaCheSparisca(tester, find.text('Spesa comune'));
       expect(find.text('Spesa comune'), findsNothing);
       expect(find.text('Regalo personale'), findsOneWidget);
 
@@ -790,7 +798,7 @@ void main() {
       expect(find.text('Conti personali'), findsOneWidget);
 
       await tester.tap(segmento('Coppia'));
-      await attendi(tester);
+      await aspetta(tester, find.text('Conti condivisi'));
       expect(find.text('Conti condivisi'), findsOneWidget);
       expect(find.text('Conti personali'), findsNothing);
       await tester.tap(find.text('Movimenti').first);
@@ -1334,6 +1342,50 @@ void main() {
       await tester.tap(find.text('Me li ha dati tutti'));
       await aspetta(tester, find.text('Sistemati (1)'));
       expect(find.textContaining('Nessun conto in sospeso'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+  testWidgets(
+    'analisi: flusso dei soldi e calendario delle spese',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final oggi = DateTime.now();
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          importoCent: 150000,
+          data: DateTime(oggi.year, oggi.month, 1),
+          descrizione: 'Stipendio',
+        );
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 4250,
+          data: DateTime(oggi.year, oggi.month, 1),
+          descrizione: 'Pizzeria Esempio',
+        );
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.byTooltip('Analisi: confronti, anno, flusso dei soldi e calendario'));
+      await attendi(tester);
+      await tester.tap(find.text('Flusso dei soldi'));
+      await aspetta(tester, find.textContaining('Sono entrati 1.500,00 €'));
+      expect(find.textContaining('Ne sono rimasti 1.457,50 €'), findsOneWidget);
+      expect(find.byType(GraficoFlusso), findsOneWidget);
+
+      await tester.tap(find.text('Calendario'));
+      await aspetta(tester, find.textContaining('Speso 42,50 € in 1 giorni'));
+      await tester.tap(find.byTooltip('1: 42,50 € (1 movimenti)'));
+      await aspetta(tester, find.text('Pizzeria Esempio'));
       await chiudi(tester);
     },
   );

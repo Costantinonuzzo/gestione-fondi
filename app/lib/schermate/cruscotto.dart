@@ -60,7 +60,7 @@ class _CruscottoState extends State<Cruscotto> {
         title: const Text('Cruscotto'),
         actions: [
           IconButton(
-            tooltip: 'Confronti e resoconto dell\'anno',
+            tooltip: 'Analisi: confronti, anno, flusso dei soldi e calendario',
             onPressed: () => apriAnalisi(context),
             icon: const Icon(Icons.insights_outlined),
           ),

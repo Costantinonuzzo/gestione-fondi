@@ -18,6 +18,7 @@ import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
 import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/detraibili.dart';
+import 'package:gestione_fondi/dati/flusso.dart';
 import 'package:gestione_fondi/dati/garanzie.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
@@ -3202,6 +3203,88 @@ void main() {
     expect((await amici.elenco()).first.promemoria, DateTime(2027, 1, 10));
     await amici.elimina(elenco.first.id);
     expect((await amici.elenco()).map((p) => p.persona), ['Luca']);
+  });
+
+  test('flusso dei soldi e calendario delle spese', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    final risparmi = await archivio.creaConto(spaceId: personale, nome: 'Risparmi', tipo: 'risparmio');
+    for (final (chiave, parent, livello, tipo, conta) in [
+      ('spesa.casa', null, 1, 'spesa', 1),
+      ('spesa.casa.abitazione', 'spesa.casa', 2, 'spesa', 1),
+      ('spesa.casa.abitazione.affitto', 'spesa.casa.abitazione', 3, 'spesa', 1),
+      ('spesa.alimentari', null, 1, 'spesa', 1),
+      ('spesa.alimentari.spesa', 'spesa.alimentari', 2, 'spesa', 1),
+      ('spesa.risparmio', null, 1, 'spesa', 0),
+      ('spesa.risparmio.accantonamenti', 'spesa.risparmio', 2, 'spesa', 0),
+      ('entrata.lavoro', null, 1, 'entrata', 1),
+      ('entrata.lavoro.stipendio', 'entrata.lavoro', 2, 'entrata', 1),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, conta_come_spesa) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          tipo,
+          chiave.split('.').last,
+          chiave,
+          conta,
+        ],
+      );
+    }
+    Future<String> mov(int cent, int giorno, String desc, String? cat, {bool entrata = false}) =>
+        archivio.creaMovimento(
+          accountId: conto,
+          entrata: entrata,
+          importoCent: cent,
+          data: DateTime(2026, 11, giorno),
+          descrizione: desc,
+          categoryId: cat == null ? null : idCategoria(cat),
+        );
+    await mov(200000, 27, 'Stipendio', 'entrata.lavoro.stipendio', entrata: true);
+    final affitto = await mov(70000, 2, 'Affitto', 'spesa.casa.abitazione.affitto');
+    await db.execute("UPDATE transactions SET recurrence_id = 'r1' WHERE id = ?", [affitto]);
+    await mov(4000, 2, 'Supermercato', 'spesa.alimentari.spesa');
+    await mov(6000, 10, 'Supermercato', 'spesa.alimentari.spesa');
+    await mov(30000, 20, 'Versamento risparmi', 'spesa.risparmio.accantonamenti');
+    await archivio.creaTrasferimento(
+      daContoId: conto,
+      aContoId: risparmi,
+      importoCent: 10000,
+      data: DateTime(2026, 11, 21),
+    );
+    await mov(1000, 5, 'Fuori periodo', 'spesa.alimentari.spesa');
+    await db.execute("UPDATE transactions SET data = '2026-10-31' WHERE descrizione = 'Fuori periodo'");
+
+    final f = await archivio.flusso(da: DateTime(2026, 11), a: DateTime(2026, 12)).first;
+    expect([for (final n in f.ingressi) (n.nome, n.cent)], [('stipendio', 200000)]);
+    expect(
+      [for (final n in f.uscite) (n.nome, n.cent, n.tipo)],
+      [
+        ('casa', 70000, TipoNodo.spesa),
+        ('alimentari', 10000, TipoNodo.spesa),
+        ('Messo da parte', 30000, TipoNodo.accantonato),
+        ('Rimasto', 90000, TipoNodo.rimasto),
+      ],
+    );
+
+    var c = await archivio.calendario(DateTime(2026, 11)).first;
+    expect(c.giorni, hasLength(30));
+    expect(c.giorni[1].spesoCent, 74000);
+    expect(c.giorni[1].movimenti, 2);
+    expect(c.giorni[9].spesoCent, 6000);
+    expect(c.giorni[19].spesoCent, 0); // i versamenti nei risparmi non sono spese
+    expect(c.totaleCent, 80000);
+    c = await archivio.calendario(DateTime(2026, 11), senzaFisse: true).first;
+    expect(c.giorni[1].spesoCent, 4000);
+
+    final giorno = await archivio.speseDelGiorno(DateTime(2026, 11, 2));
+    expect(
+      [for (final x in giorno) (x.descrizione, x.importoCent, x.fissa)],
+      [('Affitto', 70000, true), ('Supermercato', 4000, false)],
+    );
   });
 
   test('garanzie: proposte dagli acquisti durevoli, scadenza e avviso', () async {

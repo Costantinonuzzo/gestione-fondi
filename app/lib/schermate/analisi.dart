@@ -9,26 +9,32 @@ import '../comune/sezione.dart';
 import '../dati/analisi.dart';
 import '../dati/servizi.dart';
 import 'esporta.dart';
+import 'flusso.dart';
 
 Future<void> apriAnalisi(BuildContext context, {DateTime? oggi}) =>
     Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => Analisi(oggi: oggi ?? DateTime.now())));
 
-/// Confronti del mese (anno scorso, media) e resoconto di un anno intero.
+/// Confronti del mese (anno scorso, media), resoconto di un anno intero,
+/// flusso dei soldi e calendario delle spese.
 class Analisi extends StatelessWidget {
   const Analisi({super.key, required this.oggi});
   final DateTime oggi;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 2,
+    length: 4,
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Confronti'),
+        title: const Text('Analisi'),
         bottom: const TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           tabs: [
             Tab(text: 'Mese'),
             Tab(text: 'Anno'),
+            Tab(text: 'Flusso dei soldi'),
+            Tab(text: 'Calendario'),
           ],
         ),
       ),
@@ -36,6 +42,8 @@ class Analisi extends StatelessWidget {
         children: [
           _Mese(oggi: oggi),
           _Anno(oggi: oggi),
+          TabFlusso(oggi: oggi),
+          TabCalendario(oggi: oggi),
         ],
       ),
     ),
