@@ -282,12 +282,17 @@ void main() {
     final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
     final scadenze = ArchivioScadenze(db, utenteId: () => utente, oggi: () => DateTime(2026, 12, 8));
     var n = 0;
-    Future<void> movimento(String data, int cent, String descrizione, {String tipo = 'uscita', String? note}) =>
-        db.execute(
-          'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, importo_eur_cent, '
-          "descrizione, note) VALUES (?, ?, ?, ?, 'registrato', ?, ?, ?, ?, ?)",
-          ['t${n++}', personale, conto, tipo, data, cent, cent, descrizione, note],
-        );
+    Future<void> movimento(
+      String data,
+      int cent,
+      String descrizione, {
+      String tipo = 'uscita',
+      String? note,
+    }) => db.execute(
+      'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, importo_eur_cent, '
+      "descrizione, note) VALUES (?, ?, ?, ?, 'registrato', ?, ?, ?, ?, ?)",
+      ['t${n++}', personale, conto, tipo, data, cent, cent, descrizione, note],
+    );
     for (final m in ['08', '09', '10', '11']) {
       await movimento('2026-$m-12', -799, 'Google');
       await movimento('2026-$m-01', -65000, 'Mario Bianchi', note: 'Affitto $m');
@@ -345,9 +350,14 @@ void main() {
 
     // l'import riconosce i pagamenti di Google
     final altro = await archivio.importaRevolut(
-        esito: esito, contoPerProdotto: {ProdottoRevolut.corrente: conto}, nomeFile: 'estratto.csv');
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: conto},
+      nomeFile: 'estratto.csv',
+    );
     expect(altro.collegatiScadenze, 1); // la spesa Google, non il rimborso
-    final pagamenti = await db.getAll('SELECT COUNT(*) AS n FROM transactions WHERE recurrence_id = ?', [idGoogle]);
+    final pagamenti = await db.getAll('SELECT COUNT(*) AS n FROM transactions WHERE recurrence_id = ?', [
+      idGoogle,
+    ]);
     expect(pagamenti.single['n'], 5);
 
     // verso il server la regola di ricorrenza parte come testo RRULE
@@ -358,7 +368,36 @@ void main() {
     await scadenze.elimina(idGoogle);
     elenco = await scadenze.scadenze().first;
     expect(elenco.map((x) => x.nome), ['Affitto']);
-    final scollegati = await db.getAll('SELECT COUNT(*) AS n FROM transactions WHERE recurrence_id = ?', [idGoogle]);
+    final scollegati = await db.getAll('SELECT COUNT(*) AS n FROM transactions WHERE recurrence_id = ?', [
+      idGoogle,
+    ]);
     expect(scollegati.single['n'], 0);
+  });
+
+  test('grafici: spese per categoria del mese e andamento di 12 mesi', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
+    final r = await archivio.importaRevolut(
+      esito: esito,
+      contoPerProdotto: {ProdottoRevolut.corrente: conto},
+      nomeFile: 'estratto.csv',
+    );
+    expect(r.importati, 12);
+
+    final spese = await archivio.spesePerCategoria(DateTime(2026, 11)).first;
+    final totale = spese.values.fold<int>(0, (t, v) => t + v);
+    final mese = await archivio.totaliMese(DateTime(2026, 11)).first;
+    expect(totale, mese.usciteCent); // le barre sommano alle uscite del mese
+    expect(spese[idCategoria(CategoriePredefinite.canoneConto)], 999);
+    expect(await archivio.spesePerCategoria(DateTime(2026, 10)).first, isEmpty);
+
+    final andamento = await archivio.andamento(oggi: DateTime(2026, 12, 8)).first;
+    expect(andamento, hasLength(12));
+    expect(andamento.first.$1, DateTime(2026, 1));
+    expect(andamento.last.$1, DateTime(2026, 12));
+    final novembre = andamento.firstWhere((x) => x.$1 == DateTime(2026, 11)).$2;
+    expect(novembre.entrateCent, 180000);
+    expect(novembre.usciteCent, mese.usciteCent);
+    expect(andamento.where((x) => x.$1 != DateTime(2026, 11)).every((x) => x.$2.entrateCent == 0), isTrue);
   });
 }

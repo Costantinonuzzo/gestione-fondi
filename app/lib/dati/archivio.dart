@@ -341,6 +341,56 @@ class Archivio {
         .map((r) => TotaliMese(r.first['entrate'] as int, r.first['uscite'] as int));
   }
 
+  /// Spesa netta del mese per categoria (uscite meno rimborsi), in valore assoluto.
+  /// Esclude le categorie che non contano come spesa (es. versamenti sul salvadanaio).
+  Stream<Map<String?, int>> spesePerCategoria(DateTime mese) {
+    final inizio = DateTime(mese.year, mese.month);
+    final fine = DateTime(mese.year, mese.month + 1);
+    return db
+        .watch(
+          '''
+      SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
+        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+        AND COALESCE(c.conta_come_spesa, 1) = 1
+      GROUP BY s.category_id
+    ''',
+          parameters: [_data(inizio), _data(fine)],
+        )
+        .map((r) => {for (final x in r) x['category_id'] as String?: x['spesa'] as int});
+  }
+
+  /// Entrate e uscite degli ultimi [mesi] mesi (mese corrente compreso), dal piu' vecchio.
+  Stream<List<(DateTime, TotaliMese)>> andamento({int mesi = 12, DateTime? oggi}) {
+    final adesso = oggi ?? DateTime.now();
+    final primo = DateTime(adesso.year, adesso.month - mesi + 1);
+    return db
+        .watch(
+          '''
+      SELECT substr(t.data, 1, 7) AS mese,
+        COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
+        COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
+      FROM transactions t
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ?
+      GROUP BY mese
+    ''',
+          parameters: [_data(primo)],
+        )
+        .map((r) {
+          final perMese = {
+            for (final x in r) x['mese'] as String: TotaliMese(x['entrate'] as int, x['uscite'] as int),
+          };
+          return [
+            for (var i = 0; i < mesi; i++)
+              if (DateTime(primo.year, primo.month + i) case final m)
+                (m, perMese[_data(m).substring(0, 7)] ?? TotaliMese(0, 0)),
+          ];
+        });
+  }
+
   Future<Set<String>> hashEsistenti(Iterable<String> accountIds) async {
     final ids = accountIds.toList();
     if (ids.isEmpty) return {};

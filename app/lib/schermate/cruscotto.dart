@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/categorie.dart';
 import '../comune/conti.dart';
 import '../comune/errori.dart';
 import '../comune/formati.dart';
+import '../comune/grafici.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'dettaglio_categoria.dart';
 
 /// Saldi dei conti e totali del mese. Al primo avvio guida la creazione
 /// dello spazio di coppia e dei conti.
@@ -250,58 +253,145 @@ class _RiepilogoMese extends StatefulWidget {
 class _RiepilogoMeseState extends State<_RiepilogoMese> {
   static final _formatoMese = DateFormat('MMMM yyyy', 'it_IT');
   DateTime _mese = DateTime(DateTime.now().year, DateTime.now().month);
-  Stream<TotaliMese>? _totali;
+
+  // ascoltati qui (non con StreamBuilder): questo riquadro sta in una ListView
+  final _ascolti = <StreamSubscription<Object?>>[];
+  StreamSubscription<Object?>? _ascoltoTotali, _ascoltoSpese;
+  TotaliMese _totali = TotaliMese(0, 0);
+  Map<String?, int> _spese = const {};
+  List<(DateTime, TotaliMese)> _andamento = const [];
+  AlberoCategorie? _albero;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _totali ??= Servizi.of(context).archivio.totaliMese(_mese);
+    if (_ascolti.isNotEmpty) return;
+    final archivio = Servizi.of(context).archivio;
+    _ascolti
+      ..add(archivio.categorie().listen((a) => setState(() => _albero = a)))
+      ..add(archivio.andamento().listen((a) => setState(() => _andamento = a)));
+    _ascoltaMese();
   }
 
-  void _sposta(int mesi) => setState(() {
-    _mese = DateTime(_mese.year, _mese.month + mesi);
-    _totali = Servizi.of(context).archivio.totaliMese(_mese);
-  });
+  void _ascoltaMese() {
+    final archivio = Servizi.of(context).archivio;
+    _ascoltoTotali?.cancel();
+    _ascoltoSpese?.cancel();
+    _ascoltoTotali = archivio.totaliMese(_mese).listen((t) => setState(() => _totali = t));
+    _ascoltoSpese = archivio.spesePerCategoria(_mese).listen((s) => setState(() => _spese = s));
+  }
+
+  @override
+  void dispose() {
+    for (final a in [..._ascolti, _ascoltoTotali, _ascoltoSpese]) {
+      a?.cancel();
+    }
+    super.dispose();
+  }
+
+  void _vaiA(DateTime mese) {
+    setState(() {
+      _mese = DateTime(mese.year, mese.month);
+      _totali = TotaliMese(0, 0);
+      _spese = const {};
+    });
+    _ascoltaMese();
+  }
+
+  /// Spese del mese raggruppate per macro-categoria.
+  List<VoceBarra> _perMacro(BuildContext context) {
+    final albero = _albero;
+    final somme = <String?, int>{};
+    for (final e in _spese.entries) {
+      final p = e.key == null || albero == null ? const <Categoria>[] : albero.percorso(e.key!);
+      final macro = p.isEmpty ? null : p.first.id;
+      somme[macro] = (somme[macro] ?? 0) + e.value;
+    }
+    return [
+      for (final e in somme.entries)
+        VoceBarra(
+          etichetta: e.key == null ? 'Senza categoria' : albero!.perId[e.key]!.nome,
+          valoreCent: e.value,
+          icona: albero == null ? null : iconaCategoria(albero, e.key),
+          coloreIcona: albero == null ? null : coloreCategoria(albero, e.key),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => DettaglioCategoria(
+                macroId: e.key,
+                nome: e.key == null ? 'Senza categoria' : albero!.perId[e.key]!.nome,
+                mese: _mese,
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     final schema = Theme.of(context).colorScheme;
+    final testo = Theme.of(context).textTheme;
     final titolo = _formatoMese.format(_mese);
+    final t = _totali;
+    final voci = _perMacro(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             IconButton(
-              onPressed: () => _sposta(-1),
+              onPressed: () => _vaiA(DateTime(_mese.year, _mese.month - 1)),
               icon: const Icon(Icons.chevron_left),
               tooltip: 'Mese precedente',
             ),
-            Text(
-              '${titolo[0].toUpperCase()}${titolo.substring(1)}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text('${titolo[0].toUpperCase()}${titolo.substring(1)}', style: testo.titleMedium),
             IconButton(
-              onPressed: () => _sposta(1),
+              onPressed: () => _vaiA(DateTime(_mese.year, _mese.month + 1)),
               icon: const Icon(Icons.chevron_right),
               tooltip: 'Mese successivo',
             ),
           ],
         ),
-        StreamBuilder<TotaliMese>(
-          stream: _totali,
-          builder: (context, s) {
-            final t = s.data ?? TotaliMese(0, 0);
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            Riquadro('Entrate', t.entrateCent, schema.primary),
+            Riquadro('Uscite', t.usciteCent, schema.error),
+            Riquadro('Risparmio', t.risparmioCent, t.risparmioCent >= 0 ? schema.primary : schema.error),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Riquadro('Entrate', t.entrateCent, schema.primary),
-                Riquadro('Uscite', t.usciteCent, schema.error),
-                Riquadro('Risparmio', t.risparmioCent, t.risparmioCent >= 0 ? schema.primary : schema.error),
+                Text('Spese per categoria', style: testo.titleMedium),
+                const SizedBox(height: 8),
+                if (voci.isEmpty) const Text('Nessuna spesa in questo mese.') else BarreOrdinate(voci: voci),
               ],
-            );
-          },
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Entrate e uscite negli ultimi 12 mesi', style: testo.titleMedium),
+                Text('Tocca un mese per vederne il dettaglio.', style: testo.bodySmall),
+                const SizedBox(height: 12),
+                ColonneMensili(
+                  punti: [for (final (m, x) in _andamento) PuntoMese(m, x.entrateCent, x.usciteCent)],
+                  onTapMese: _vaiA,
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
