@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'archivio.dart';
+import 'banca.dart';
 import 'notifiche.dart';
 import 'sincronizzazione.dart';
 
@@ -11,6 +12,7 @@ class Servizi extends InheritedWidget {
     required this.archivio,
     required this.sinc,
     this.promemoria,
+    this.banca,
     required super.child,
   });
 
@@ -19,6 +21,9 @@ class Servizi extends InheritedWidget {
 
   /// Avvisi delle scadenze; assente dove le notifiche non ci sono (es. nei test).
   final GestorePromemoria? promemoria;
+
+  /// Movimenti dalla banca (PSD2); assente nei test che non lo usano.
+  final SincronizzatoreBanca? banca;
 
   static Servizi of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<Servizi>();
@@ -30,5 +35,8 @@ class Servizi extends InheritedWidget {
 
   @override
   bool updateShouldNotify(Servizi oldWidget) =>
-      archivio != oldWidget.archivio || sinc != oldWidget.sinc || promemoria != oldWidget.promemoria;
+      archivio != oldWidget.archivio ||
+      sinc != oldWidget.sinc ||
+      promemoria != oldWidget.promemoria ||
+      banca != oldWidget.banca;
 }

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import 'dati/servizi.dart';
 import 'schermate/cruscotto.dart';
 import 'schermate/movimenti.dart';
 import 'schermate/piani.dart';
@@ -32,6 +35,25 @@ const _sezioni = <_Sezione>[
 
 class _GuscioState extends State<Guscio> {
   int _indice = 0;
+  AppLifecycleListener? _vita;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // movimenti dalla banca: all'apertura e quando l'app torna in primo piano
+    // (al massimo ogni qualche ora, lo decide il sincronizzatore)
+    final banca = Servizi.maybeOf(context)?.banca;
+    if (banca != null && _vita == null) {
+      unawaited(banca.avvia());
+      _vita = AppLifecycleListener(onResume: () => unawaited(banca.avvia()));
+    }
+  }
+
+  @override
+  void dispose() {
+    _vita?.dispose();
+    super.dispose();
+  }
 
   /// Sezioni già aperte: le altre si costruiscono solo alla prima visita,
   /// così all'avvio non partono le letture di tutte le schermate insieme.

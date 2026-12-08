@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
@@ -13,6 +14,8 @@ import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
+import 'aiuti/ponte_finto.dart';
 
 /// Registra le scritture che andrebbero a Supabase; puo' simulare errori.
 class ScrittoreFinto implements ScrittoreRemoto {
@@ -736,4 +739,86 @@ void main() {
       expect(android.programmate.first.quando, DateTime(2027, 1, 3, 20));
     },
   );
+
+  test('banca: movimenti nuovi, saldo allineato, giroconti col cointestato, niente doppioni', () async {
+    final personale = await spazioPersonale();
+    final mio = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut personale',
+      tipo: 'corrente',
+      istituto: 'Revolut',
+    );
+    var adesso = DateTime(2026, 12, 8, 10);
+    final ponte = PonteFinto(orologio: () => adesso)
+      ..transazioni = [
+        transazione(
+          ref: 't1',
+          importo: '12.50',
+          data: '2026-12-05',
+          controparte: 'Esselunga',
+          info: 'Esselunga',
+        ),
+        transazione(
+          ref: 't2',
+          importo: '1500.00',
+          data: '2026-12-01',
+          uscita: false,
+          controparte: 'AZIENDA ESEMPIO SPA',
+        ),
+        transazione(
+          ref: 't3',
+          importo: '500.00',
+          data: '2026-12-02',
+          controparte: 'MARIO ROSSI & ANNA BIANCHI',
+        ),
+        transazione(ref: 't4', importo: '3.00', data: '2026-12-08', stato: 'PDNG', controparte: 'Bar'),
+      ]
+      ..saldi = [
+        {
+          'balance_type': 'CLBD',
+          'balance_amount': {'amount': '2000.00', 'currency': 'EUR'},
+        },
+      ];
+    final c = (await ponte.collega(accountId: mio, banca: 'Revolut')).id;
+    ponte.consenso(c);
+    final banca = SincronizzatoreBanca(archivio, ponte, orologio: () => adesso);
+
+    final primo = await banca.aggiornaTutti();
+    expect(primo, hasLength(1));
+    expect(primo.single.errore, isNull);
+    final salvati = primo.single.salvataggio!;
+    expect((salvati.importati, salvati.saldiImpostati), (3, 1));
+    // conto vuoto: si leggono gli ultimi 89 giorni
+    expect(ponte.richiesteDal.single, DateTime(2026, 9, 10));
+    // saldo dell'app = saldo della banca
+    expect((await archivio.conti().first).single.saldoCent, 200000);
+    final movimenti = await archivio.movimenti().first;
+    expect(movimenti.firstWhere((m) => m.importoCent == -50000).tipo, 'giroconto');
+    expect(movimenti.firstWhere((m) => m.importoCent == 150000).tipo, 'entrata');
+    final lotto = await db.get('SELECT formato, nome_file FROM import_batches');
+    expect((lotto['formato'], lotto['nome_file']), ('psd2', 'Collegamento Revolut'));
+    expect(banca.collegamenti.value!.single.ultimoAggiornamento, adesso);
+
+    // riaprendo l'app subito dopo non si richiama la banca
+    expect(await banca.aggiornaTutti(), isEmpty);
+    expect(ponte.richiesteDal, hasLength(1));
+
+    // piu' tardi: si rilegge da 10 giorni prima dell'ultimo aggiornamento, senza doppioni
+    adesso = DateTime(2026, 12, 8, 16);
+    ponte.transazioni = [
+      ...ponte.transazioni,
+      transazione(ref: 't5', importo: '40.00', data: '2026-12-08', controparte: 'Farmacia'),
+    ];
+    final secondo = await banca.aggiornaTutti();
+    expect(ponte.richiesteDal.last, DateTime(2026, 11, 28));
+    expect((secondo.single.salvataggio!.importati, secondo.single.salvataggio!.saldiImpostati), (1, 0));
+    expect((await archivio.conti().first).single.saldoCent, 196000);
+
+    // consenso scaduto: l'errore arriva all'utente, i dati restano
+    ponte.errore = const ErroreBanca('Il consenso della banca è scaduto', stato: 409);
+    final scaduto = await banca.aggiornaTutti(forza: true);
+    expect(scaduto.single.errore!.daRicollegare, isTrue);
+    expect(banca.esiti.value[c]!.errore, isNotNull);
+    expect(await archivio.movimenti().first, hasLength(4));
+  });
 }

@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'configurazione.dart';
 import 'dati/archivio.dart';
+import 'dati/banca.dart';
 import 'dati/notifiche.dart';
 import 'dati/schema.dart';
 import 'dati/servizi.dart';
@@ -34,7 +35,17 @@ Future<void> main() async {
 
   final promemoria = NotificheDiSistema.supportato ? GestorePromemoria(archivio, NotificheDiSistema()) : null;
 
-  runApp(Servizi(archivio: archivio, sinc: sinc, promemoria: promemoria, child: const GestioneFondiApp()));
+  final banca = SincronizzatoreBanca(archivio, PonteBancaSupabase(client));
+
+  runApp(
+    Servizi(
+      archivio: archivio,
+      sinc: sinc,
+      promemoria: promemoria,
+      banca: banca,
+      child: const GestioneFondiApp(),
+    ),
+  );
 
   if (promemoria != null) {
     promemoria.avvia();

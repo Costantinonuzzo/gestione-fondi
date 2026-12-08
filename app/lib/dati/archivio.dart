@@ -456,6 +456,39 @@ class Archivio {
     required EsitoImportRevolut esito,
     required Map<ProdottoRevolut, String> contoPerProdotto,
     required String nomeFile,
+  }) => _importa(
+    esito: esito,
+    contoPerProdotto: contoPerProdotto,
+    nomeFile: nomeFile,
+    saldoIniziale: (prodotto) => saldoPartenza(esito, prodotto),
+  );
+
+  /// Salva nel conto collegato i movimenti letti dalla banca (PSD2), con le
+  /// stesse regole, scadenze e controlli dei doppioni dell'estratto conto.
+  /// Se il conto e' ancora vuoto, il saldo di partenza fa coincidere il saldo
+  /// nell'app con [saldoBancaCent].
+  Future<EsitoSalvataggio> importaDaBanca({
+    required EsitoImportRevolut esito,
+    required String accountId,
+    required String nomeBanca,
+    int? saldoBancaCent,
+    DateTime? oggi,
+  }) => _importa(
+    esito: esito,
+    contoPerProdotto: {ProdottoRevolut.corrente: accountId},
+    nomeFile: 'Collegamento $nomeBanca',
+    formato: 'psd2',
+    saldoIniziale: (_) => saldoBancaCent == null
+        ? saldoPartenza(esito, ProdottoRevolut.corrente)
+        : saldoPartenzaBanca(esito, saldoBancaCent, oggi: oggi ?? DateTime.now()),
+  );
+
+  Future<EsitoSalvataggio> _importa({
+    required EsitoImportRevolut esito,
+    required Map<ProdottoRevolut, String> contoPerProdotto,
+    required String nomeFile,
+    required SaldoPartenza? Function(ProdottoRevolut) saldoIniziale,
+    String formato = 'revolut_csv',
   }) async {
     final utente = _utente;
     final ids = contoPerProdotto.values.toSet().toList();
@@ -481,6 +514,7 @@ class Archivio {
       hashEsistenti: await hashEsistenti(info.keys),
       utenteId: utente,
       nomeFile: nomeFile,
+      formato: formato,
       contiPersonali: {
         for (final r in righe)
           if (r['tipo_spazio'] == 'personale') r['id'] as String,
@@ -493,7 +527,7 @@ class Archivio {
     for (final e in destinazioni.entries) {
       final conto = e.value.accountId;
       if ((info[conto]!['movimenti'] as int) > 0 || saldi.containsKey(conto)) continue;
-      final s = saldoPartenza(esito, e.key);
+      final s = saldoIniziale(e.key);
       if (s != null) saldi[conto] = s;
     }
 

@@ -46,6 +46,7 @@ dependencies:
   uuid: ^4.6.0
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.2
+  url_launcher: ^6.3.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

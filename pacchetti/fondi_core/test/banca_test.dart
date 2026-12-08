@@ -1,0 +1,162 @@
+import 'package:fondi_core/fondi_core.dart';
+import 'package:test/test.dart';
+
+Map<String, dynamic> tx({
+  String? ref,
+  String amount = '12.50',
+  String indicatore = 'DBIT',
+  String status = 'BOOK',
+  String? creditor,
+  String? debtor,
+  List<String>? info,
+  String data = '2026-12-05',
+  String? codice,
+  String? mcc,
+}) =>
+    {
+      'entry_reference': ref,
+      'transaction_amount': {'currency': 'EUR', 'amount': amount},
+      'credit_debit_indicator': indicatore,
+      'status': status,
+      'booking_date': data,
+      'value_date': data,
+      'creditor': creditor == null ? null : {'name': creditor},
+      'debtor': debtor == null ? null : {'name': debtor},
+      'remittance_information': info,
+      'bank_transaction_code': codice == null ? null : {'description': codice},
+      'merchant_category_code': mcc,
+    };
+
+void main() {
+  test('uscite, entrate, giroconti, salvadanaio, rimborsi e righe scartate', () {
+    final esito = leggiMovimentiBanca([
+      tx(ref: 'A1', creditor: 'Esselunga', info: ['ESSELUNGA MILANO'], mcc: '5411'),
+      tx(
+          ref: 'A2',
+          amount: '1800.00',
+          indicatore: 'CRDT',
+          debtor: 'AZIENDA ESEMPIO SPA',
+          info: ['Stipendio']),
+      tx(ref: 'A3', amount: '500.00', creditor: 'MARIO ROSSI & ANNA BIANCHI', info: ['Spese casa']),
+      tx(ref: 'A4', amount: '50.00', info: ['To pocket Vacanze']),
+      tx(ref: 'A5', amount: '9.99', indicatore: 'CRDT', debtor: 'Amazon', info: ['Refund']),
+      tx(ref: 'A6', status: 'PDNG', creditor: 'Bar'),
+      tx(ref: 'A7', amount: '0.00', creditor: 'Prova'),
+      tx(amount: '3.20', creditor: 'Bar Sport', data: '2026-12-06'),
+      tx(amount: '3.20', creditor: 'Bar Sport', data: '2026-12-06'),
+    ], contiPropri: [
+      'Mario Rossi & Anna Bianchi'
+    ]);
+
+    expect(esito.righeLette, 9);
+    expect(esito.scartate.map((s) => s.motivo), [MotivoScarto.nonCompletato, MotivoScarto.importoZero]);
+    final m = esito.movimenti;
+    expect(m, hasLength(7));
+    expect(m[0].tipo, TipoMovimento.uscita);
+    expect(m[0].importoCent, -1250);
+    expect(m[0].controparte, 'Esselunga');
+    expect(m[0].descrizione, 'ESSELUNGA MILANO');
+    expect(m[0].importHash, 'eb:A1');
+    expect(m[0].riga.tipoRevolut, 'CARD_PAYMENT');
+    expect(m[0].riga.prodottoNormalizzato, ProdottoRevolut.corrente);
+    expect(m[1].tipo, TipoMovimento.entrata);
+    expect(m[1].importoCent, 180000);
+    expect(m[1].controparte, 'AZIENDA ESEMPIO SPA');
+    expect(m[2].tipo, TipoMovimento.giroconto);
+    expect(m[2].contoProprioCollegato, 'Mario Rossi & Anna Bianchi');
+    expect(m[3].tipo, TipoMovimento.giroconto);
+    expect(m[3].versoSalvadanaio, isTrue);
+    expect(m[4].tipo, TipoMovimento.rimborso);
+    // senza riferimento: impronta stabile, e due movimenti uguali restano distinti
+    expect(m[5].importHash, startsWith('eb:'));
+    expect(m[5].importHash, isNot(m[6].importHash));
+    final ancora = leggiMovimentiBanca([
+      tx(amount: '3.20', creditor: 'Bar Sport', data: '2026-12-06'),
+      tx(amount: '3.20', creditor: 'Bar Sport', data: '2026-12-06'),
+    ]);
+    expect(ancora.movimenti.map((x) => x.importHash), [m[5].importHash, m[6].importHash]);
+  });
+
+  test('importo con segno senza indicatore', () {
+    final m = leggiMovimentiBanca([
+      {
+        'transaction_amount': {'currency': 'EUR', 'amount': '-7.00'},
+        'booking_date': '2026-12-01',
+        'remittance_information': ['Parcheggio'],
+      },
+    ]).movimenti.single;
+    expect(m.importoCent, -700);
+    expect(m.tipo, TipoMovimento.uscita);
+  });
+
+  test('il piano di import segna il formato psd2', () {
+    final esito = leggiMovimentiBanca([
+      tx(ref: 'B1', creditor: 'Netflix', info: ['Netflix'])
+    ]);
+    final piano = pianificaImport(
+      esito: esito,
+      destinazioni: {ProdottoRevolut.corrente: const DestinazioneConto(accountId: 'c', spaceId: 's')},
+      hashEsistenti: {},
+      utenteId: 'u',
+      nomeFile: 'Revolut (collegamento)',
+      formato: 'psd2',
+    );
+    expect(piano.batch.single['formato'], 'psd2');
+    expect(piano.movimenti.single.valori['import_hash'], 'eb:B1');
+    expect(piano.movimenti.single.valori['descrizione'], 'Netflix');
+    final ripetuto = pianificaImport(
+      esito: esito,
+      destinazioni: {ProdottoRevolut.corrente: const DestinazioneConto(accountId: 'c', spaceId: 's')},
+      hashEsistenti: {'eb:B1'},
+      utenteId: 'u',
+      nomeFile: 'x',
+    );
+    expect(ripetuto.movimenti, isEmpty);
+    expect(ripetuto.giaPresenti, 1);
+  });
+
+  test('saldo e data di inizio della lettura', () {
+    expect(
+      saldoBanca([
+        {
+          'balance_type': 'CLAV',
+          'balance_amount': {'amount': '100.00', 'currency': 'EUR'}
+        },
+        {
+          'balance_type': 'CLBD',
+          'balance_amount': {'amount': '1234.56', 'currency': 'EUR'}
+        },
+      ]),
+      123456,
+    );
+    expect(saldoBanca([]), isNull);
+    final oggi = DateTime(2026, 12, 8, 15);
+    expect(dataInizioLettura(oggi: oggi), DateTime(2026, 9, 10));
+    expect(dataInizioLettura(oggi: oggi, ultimoMovimento: DateTime(2026, 12, 5)), DateTime(2026, 12, 6));
+    expect(dataInizioLettura(oggi: oggi, ultimoMovimento: DateTime(2026, 1, 5)), DateTime(2026, 9, 10));
+    expect(dataInizioLettura(oggi: oggi, ultimoAggiornamento: DateTime(2026, 12, 7, 20)),
+        DateTime(2026, 11, 27));
+  });
+
+  test('saldo di partenza di un conto vuoto collegato alla banca', () {
+    final oggi = DateTime(2026, 12, 8, 15);
+    final esito = leggiMovimentiBanca([
+      tx(ref: 'a', amount: '20.00', data: '2026-12-03'),
+      tx(ref: 'b', amount: '100.00', indicatore: 'CRDT', data: '2026-12-01'),
+    ]);
+    // 500 oggi, +100 e -20 letti: si partiva da 420 il primo dicembre
+    final s = saldoPartenzaBanca(esito, 50000, oggi: oggi);
+    expect(s.saldoCent, 42000);
+    expect(s.data, DateTime(2026, 12, 1));
+    final vuoto = saldoPartenzaBanca(leggiMovimentiBanca([]), 50000, oggi: oggi);
+    expect((vuoto.saldoCent, vuoto.data), (50000, DateTime(2026, 12, 8)));
+    // se la banca indica il saldo dopo ogni movimento, vale quello
+    final conSaldo = leggiMovimentiBanca([
+      {
+        ...tx(ref: 'c', amount: '10.00', data: '2026-12-02'),
+        'balance_after_transaction': {'amount': '990.00', 'currency': 'EUR'},
+      },
+    ]);
+    expect(saldoPartenzaBanca(conSaldo, 50000, oggi: oggi).saldoCent, 100000);
+  });
+}

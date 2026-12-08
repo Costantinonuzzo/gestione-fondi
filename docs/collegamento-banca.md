@@ -1,0 +1,87 @@
+# Collegare i conti Revolut alla banca (PSD2)
+
+Con il collegamento l'app legge da sola, in sola lettura, saldo e movimenti dei
+conti Revolut: non serve più scaricare l'estratto conto. Passa per
+[Enable Banking](https://enablebanking.com), gratuito per l'uso personale
+("restricted production": solo i conti collegati da te nel loro pannello).
+
+> La chiave privata di Enable Banking (il file `.pem`) non va mai mandata a
+> nessuno, nemmeno in chat. La incolli solo nei secret di Supabase.
+
+## Come funziona
+
+- L'app chiama la funzione `banca` su Supabase (cartella
+  [`supabase/functions/banca`](../supabase/functions/banca)), l'unica che conosce
+  la chiave di Enable Banking.
+- Collegando un conto, la funzione apre la pagina della banca; dato il consenso,
+  la banca rimanda alla funzione e il collegamento diventa attivo.
+- All'apertura dell'app (al massimo ogni 4 ore, o subito con "Aggiorna ora") i
+  movimenti contabilizzati passano dalle stesse regole dell'estratto CSV:
+  categorie automatiche, scadenze riconosciute, nessun doppione. Su un conto
+  ancora vuoto il saldo di partenza viene allineato a quello della banca.
+- Il consenso PSD2 dura al massimo 180 giorni (o meno, se la banca lo limita):
+  14 giorni prima l'app propone "Rinnova consenso".
+
+## 1. Enable Banking
+
+Nel [Control Panel](https://enablebanking.com/cp/applications) registra
+un'applicazione **Production** con:
+
+- Redirect URL: `https://nvnaxqrtyxozflxwqddr.supabase.co/functions/v1/banca/ritorno`
+- Privacy: `https://nvnaxqrtyxozflxwqddr.supabase.co/functions/v1/banca/privacy`
+- Termini: `https://nvnaxqrtyxozflxwqddr.supabase.co/functions/v1/banca/termini`
+
+Fai generare la chiave al browser e conserva il file `.pem` (il suo nome è
+l'ID dell'applicazione). Poi **Activate by linking accounts** e collega i conti
+Revolut (cointestato e personali): in modalità gratuita l'app può leggere solo
+quelli.
+
+## 2. Database
+
+Supabase → SQL Editor → New query: incolla
+[`supabase/aggiornamenti/2026-12-08_banca.sql`](../supabase/aggiornamenti/2026-12-08_banca.sql)
+e premi **Run**. (Chi installa da zero con `installazione_completa.sql` lo ha già.)
+
+## 3. Secret della funzione
+
+Supabase → **Edge Functions → Secrets** → aggiungi:
+
+| Nome | Valore |
+| --- | --- |
+| `ENABLE_BANKING_APP_ID` | l'ID dell'applicazione (come il nome del file `.pem`, senza `.pem`) |
+| `ENABLE_BANKING_PRIVATE_KEY` | tutto il contenuto del file `.pem`, aperto con il Blocco note, comprese le righe `-----BEGIN` e `-----END` |
+
+## 4. Pubblicare la funzione
+
+1. Crea un token su [supabase.com → Account → Access Tokens](https://supabase.com/dashboard/account/tokens).
+2. Aggiungilo al repository come secret `SUPABASE_ACCESS_TOKEN`:
+   [Settings → Secrets and variables → Actions → New repository secret](https://github.com/Costantinonuzzo/gestione-fondi/settings/secrets/actions/new).
+3. [Actions → Pubblica la funzione banca → Run workflow](https://github.com/Costantinonuzzo/gestione-fondi/actions/workflows/funzione-banca.yml).
+
+Prova: aprendo
+<https://nvnaxqrtyxozflxwqddr.supabase.co/functions/v1/banca/privacy> deve
+comparire la pagina "Gestione Fondi: privacy". Va ripubblicata solo quando cambia
+il codice in `supabase/functions/banca`.
+
+## 5. Nell'app
+
+**Movimenti → Banca** (oppure **Profilo → Collegamento con la banca**):
+
+1. **Collega** sul conto dell'app (es. "Revolut cointestato").
+2. Scegli **Revolut** (paese Italia; se non compare, prova "Lituania" per i
+   conti con IBAN LT) e dai il consenso nella pagina che si apre.
+3. Torna all'app: i movimenti degli ultimi 90 giorni arrivano da soli. Se Revolut
+   autorizza più conti insieme, scegli quale leggere in "Conto della banca da leggere".
+
+Se sul conto c'erano già movimenti importati dal CSV, la prima lettura parte dal
+giorno dopo l'ultimo, così non si creano doppioni.
+
+## Problemi comuni
+
+- **"Il server non è ancora pronto"**: la funzione non è pubblicata (passo 4) o
+  mancano i secret (passo 3).
+- **"La chiave ENABLE_BANKING_PRIVATE_KEY non è leggibile"**: incolla di nuovo
+  tutto il file `.pem`.
+- **Errore della banca durante il consenso**: in modalità gratuita il conto deve
+  essere collegato prima nel Control Panel di Enable Banking (passo 1).
+- **"Consenso scaduto"**: premi **Ricollega**.

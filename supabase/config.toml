@@ -1,0 +1,9 @@
+# Configurazione per la CLI di Supabase (pubblicazione delle funzioni).
+# Il progetto vero si sceglie con --project-ref nel workflow di GitHub.
+project_id = "gestione-fondi"
+
+[functions.banca]
+# La pagina di ritorno dalla banca arriva senza login; gli altri percorsi
+# controllano il token dell'utente nel codice (le chiavi nuove sb_ non
+# passano dal controllo automatico dei JWT).
+verify_jwt = false

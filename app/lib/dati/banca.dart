@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:fondi_core/fondi_core.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'archivio.dart';
+
+/// Un conto autorizzato dalla banca dentro un collegamento.
+class ContoBanca {
+  const ContoBanca({required this.uid, this.iban, this.nome, this.valuta});
+
+  factory ContoBanca.daJson(Map<String, dynamic> j) => ContoBanca(
+    uid: j['uid'] as String,
+    iban: j['iban'] as String?,
+    nome: j['nome'] as String?,
+    valuta: j['valuta'] as String?,
+  );
+
+  final String uid;
+  final String? iban;
+  final String? nome;
+  final String? valuta;
+
+  String get etichetta {
+    final fine = iban != null && iban!.length > 4 ? '··${iban!.substring(iban!.length - 4)}' : null;
+    return [nome ?? 'Conto', ?valuta, ?fine].join(' · ');
+  }
+}
+
+/// Collegamento PSD2 tra un conto dell'app e la banca.
+class CollegamentoBanca {
+  const CollegamentoBanca({
+    required this.id,
+    required this.spaceId,
+    required this.accountId,
+    required this.banca,
+    required this.stato,
+    this.paese = 'IT',
+    this.conti = const [],
+    this.contoBanca,
+    this.validoFino,
+    this.ultimoAggiornamento,
+    this.errore,
+  });
+
+  factory CollegamentoBanca.daJson(Map<String, dynamic> j) => CollegamentoBanca(
+    id: j['id'] as String,
+    spaceId: j['space_id'] as String,
+    accountId: j['account_id'] as String,
+    banca: j['banca'] as String,
+    paese: (j['paese'] as String?) ?? 'IT',
+    stato: j['stato'] as String,
+    conti: [
+      for (final c in (j['conti'] as List?) ?? const [])
+        ContoBanca.daJson(Map<String, dynamic>.from(c as Map)),
+    ],
+    contoBanca: j['conto_banca'] as String?,
+    validoFino: DateTime.tryParse('${j['valido_fino'] ?? ''}')?.toLocal(),
+    ultimoAggiornamento: DateTime.tryParse('${j['ultimo_aggiornamento'] ?? ''}')?.toLocal(),
+    errore: j['errore'] as String?,
+  );
+
+  final String id;
+  final String spaceId;
+  final String accountId;
+  final String banca;
+  final String paese;
+
+  /// in_attesa | attivo | scaduto | errore
+  final String stato;
+  final List<ContoBanca> conti;
+  final String? contoBanca;
+  final DateTime? validoFino;
+  final DateTime? ultimoAggiornamento;
+  final String? errore;
+
+  bool get attivo => stato == 'attivo';
+}
+
+/// Banca disponibile per il collegamento.
+class BancaDisponibile {
+  const BancaDisponibile(this.nome, this.paese, {this.logo});
+  final String nome;
+  final String paese;
+  final String? logo;
+}
+
+/// Risposta della lettura dei movimenti.
+class LetturaBanca {
+  const LetturaBanca({required this.contoBanca, required this.transazioni, required this.saldi});
+  final String contoBanca;
+  final List<Map<String, dynamic>> transazioni;
+  final List<Map<String, dynamic>> saldi;
+}
+
+/// Errore restituito dalla funzione "banca", gia' in italiano.
+class ErroreBanca implements Exception {
+  const ErroreBanca(this.messaggio, {this.stato = 0});
+  final String messaggio;
+  final int stato;
+
+  /// La funzione non e' pubblicata o non ha ancora la chiave di Enable Banking.
+  bool get nonConfigurato => stato == 503;
+
+  /// Il consenso e' scaduto o revocato: serve ricollegare.
+  bool get daRicollegare => stato == 409;
+
+  @override
+  String toString() => messaggio;
+}
+
+/// Le chiamate alla funzione "banca" su Supabase.
+abstract interface class PonteBanca {
+  Future<List<BancaDisponibile>> banche(String paese);
+  Future<List<CollegamentoBanca>> collegamenti();
+
+  /// Restituisce l'indirizzo della banca dove dare il consenso.
+  Future<({String id, String url})> collega({required String accountId, required String banca, String paese});
+  Future<LetturaBanca> movimenti({required String collegamentoId, required DateTime dal, String? contoBanca});
+  Future<void> scollega(String collegamentoId);
+}
+
+class PonteBancaSupabase implements PonteBanca {
+  PonteBancaSupabase(this.client);
+  final SupabaseClient client;
+
+  Future<dynamic> _chiama(String via, {Map<String, dynamic>? corpo, Map<String, String>? parametri}) async {
+    try {
+      final r = await client.functions.invoke(
+        'banca/$via',
+        body: corpo,
+        queryParameters: parametri,
+        method: corpo == null ? HttpMethod.get : HttpMethod.post,
+      );
+      return r.data;
+    } on FunctionsFetchException catch (e) {
+      throw ErroreBanca('Server non raggiungibile: ${e.details}');
+    } on FunctionException catch (e) {
+      final d = e.details;
+      if (d is Map && d['errore'] != null) throw ErroreBanca('${d['errore']}', stato: e.status);
+      if (e.status == 404) {
+        throw const ErroreBanca('La funzione "banca" non è ancora pubblicata su Supabase.', stato: 503);
+      }
+      throw ErroreBanca('Errore del server (${e.status})', stato: e.status);
+    }
+  }
+
+  @override
+  Future<List<BancaDisponibile>> banche(String paese) async {
+    final d = await _chiama('banche', parametri: {'paese': paese}) as Map;
+    return [
+      for (final b in (d['banche'] as List? ?? const []))
+        BancaDisponibile('${b['nome']}', '${b['paese']}', logo: b['logo'] as String?),
+    ];
+  }
+
+  @override
+  Future<List<CollegamentoBanca>> collegamenti() async {
+    final d = await _chiama('collegamenti') as Map;
+    return [
+      for (final c in (d['collegamenti'] as List? ?? const []))
+        CollegamentoBanca.daJson(Map<String, dynamic>.from(c as Map)),
+    ];
+  }
+
+  @override
+  Future<({String id, String url})> collega({
+    required String accountId,
+    required String banca,
+    String paese = 'IT',
+  }) async {
+    final d =
+        await _chiama('collega', corpo: {'account_id': accountId, 'banca': banca, 'paese': paese}) as Map;
+    return (id: '${d['collegamento_id']}', url: '${d['url']}');
+  }
+
+  @override
+  Future<LetturaBanca> movimenti({
+    required String collegamentoId,
+    required DateTime dal,
+    String? contoBanca,
+  }) async {
+    final d = await _chiama(
+      'movimenti',
+      corpo: {'collegamento_id': collegamentoId, 'dal': _giorno(dal), 'conto_banca': ?contoBanca},
+    ) as Map;
+    List<Map<String, dynamic>> elenco(Object? x) => [
+      for (final t in (x as List? ?? const [])) Map<String, dynamic>.from(t as Map),
+    ];
+    return LetturaBanca(
+      contoBanca: '${d['conto_banca']}',
+      transazioni: elenco(d['transazioni']),
+      saldi: elenco(d['saldi']),
+    );
+  }
+
+  @override
+  Future<void> scollega(String collegamentoId) =>
+      _chiama('scollega', corpo: {'collegamento_id': collegamentoId});
+}
+
+String _giorno(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Esito dell'aggiornamento di un collegamento.
+class AggiornamentoBanca {
+  const AggiornamentoBanca(this.collegamento, {this.salvataggio, this.errore});
+  final CollegamentoBanca collegamento;
+  final EsitoSalvataggio? salvataggio;
+  final ErroreBanca? errore;
+}
+
+/// Porta nell'app i movimenti dei conti collegati alla banca.
+class SincronizzatoreBanca {
+  SincronizzatoreBanca(this.archivio, this.ponte, {DateTime Function()? orologio})
+    : _adesso = orologio ?? DateTime.now;
+
+  final Archivio archivio;
+  final PonteBanca ponte;
+  final DateTime Function() _adesso;
+
+  /// Ogni quanto aggiornare da soli all'apertura dell'app.
+  static const intervallo = Duration(hours: 4);
+
+  /// Collegamenti noti dall'ultima lettura (null finche' non si e' letto).
+  final collegamenti = ValueNotifier<List<CollegamentoBanca>?>(null);
+
+  /// Esiti dell'ultimo aggiornamento, per collegamento.
+  final esiti = ValueNotifier<Map<String, AggiornamentoBanca>>(const {});
+
+  Future<List<CollegamentoBanca>> ricarica() async {
+    final elenco = await ponte.collegamenti();
+    collegamenti.value = elenco;
+    return elenco;
+  }
+
+  /// Legge i movimenti nuovi di un collegamento attivo e li salva.
+  Future<AggiornamentoBanca> aggiorna(CollegamentoBanca c, {String? contoBanca}) async {
+    AggiornamentoBanca esito;
+    try {
+      final info = await archivio.db.getOptional(
+        '''
+        SELECT s.tipo AS tipo_spazio,
+               (SELECT MAX(t.data) FROM transactions t
+                 WHERE t.account_id = a.id AND t.deleted_at IS NULL) AS ultimo
+        FROM accounts a JOIN spaces s ON s.id = a.space_id
+        WHERE a.id = ? AND a.deleted_at IS NULL
+        ''',
+        [c.accountId],
+      );
+      if (info == null) {
+        throw const ErroreBanca('Il conto collegato non esiste più nell\'app: scollega la banca');
+      }
+      final oggi = _adesso();
+      // cambiando conto della banca si riparte dallo storico, senza doppioni
+      final cambioConto = contoBanca != null && contoBanca != c.contoBanca;
+      final dal = dataInizioLettura(
+        oggi: oggi,
+        ultimoAggiornamento: cambioConto ? null : c.ultimoAggiornamento,
+        ultimoMovimento: DateTime.tryParse('${info['ultimo'] ?? ''}'),
+      );
+      final lettura = await ponte.movimenti(collegamentoId: c.id, dal: dal, contoBanca: contoBanca);
+      var movimenti = leggiMovimentiBanca(lettura.transazioni);
+      if (info['tipo_spazio'] == 'personale') {
+        // da un conto personale, i trasferimenti col conto cointestato sono giroconti
+        final cointestati = {
+          for (final m in movimenti.movimenti)
+            if (m.probabileContoCointestato && m.controparte != null) m.controparte!,
+        };
+        if (cointestati.isNotEmpty) {
+          movimenti = leggiMovimentiBanca(lettura.transazioni, contiPropri: cointestati);
+        }
+      }
+      final salvataggio = await archivio.importaDaBanca(
+        esito: movimenti,
+        accountId: c.accountId,
+        nomeBanca: c.banca,
+        saldoBancaCent: saldoBanca(lettura.saldi),
+        oggi: oggi,
+      );
+      esito = AggiornamentoBanca(c, salvataggio: salvataggio);
+    } on ErroreBanca catch (e) {
+      esito = AggiornamentoBanca(c, errore: e);
+    } catch (e) {
+      esito = AggiornamentoBanca(c, errore: ErroreBanca('$e'));
+    }
+    esiti.value = {...esiti.value, c.id: esito};
+    return esito;
+  }
+
+  /// Aggiorna i collegamenti attivi; con [forza] anche quelli letti da poco.
+  Future<List<AggiornamentoBanca>> aggiornaTutti({bool forza = false}) async {
+    final elenco = await ricarica();
+    final risultati = <AggiornamentoBanca>[];
+    final adesso = _adesso();
+    for (final c in elenco.where((c) => c.attivo)) {
+      final ultimo = c.ultimoAggiornamento;
+      if (!forza && ultimo != null && adesso.difference(ultimo) < intervallo) continue;
+      risultati.add(await aggiorna(c));
+    }
+    if (risultati.isNotEmpty) await ricarica();
+    return risultati;
+  }
+
+  /// All'apertura dell'app: aggiorna in silenzio, senza bloccare nulla.
+  Future<void> avvia() async {
+    try {
+      await aggiornaTutti();
+    } catch (e) {
+      debugPrint('Aggiornamento dalla banca non riuscito: $e');
+    }
+  }
+}

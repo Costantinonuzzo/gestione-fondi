@@ -9,6 +9,7 @@ import '../comune/formati.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'banca.dart';
 
 /// Account, stato della sincronizzazione e inviti nello spazio di coppia.
 class Profilo extends StatefulWidget {
@@ -207,6 +208,19 @@ class _ProfiloState extends State<Profilo> {
               OutlinedButton(onPressed: _accetta, child: const Text('Entra')),
             ],
           ),
+          if (servizi.banca != null) ...[
+            const SizedBox(height: 16),
+            Text('Banca', style: testo.titleMedium),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.account_balance_outlined),
+                title: const Text('Collegamento con la banca'),
+                subtitle: const Text('Movimenti automatici dai conti Revolut, in sola lettura'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => apriBanca(context),
+              ),
+            ),
+          ],
           if (servizi.promemoria != null) ...[
             const SizedBox(height: 16),
             Text('Promemoria', style: testo.titleMedium),

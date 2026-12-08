@@ -4,18 +4,22 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/servizi.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
+import 'package:gestione_fondi/schermate/banca.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/importa_revolut.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' hide Column;
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, SupabaseClient;
+
+import 'aiuti/ponte_finto.dart';
 
 class CanaleFinto implements CanaleNotifiche {
   final mostrate = <String>[];
@@ -600,4 +604,108 @@ void main() {
       await chiudi(tester);
     },
   );
+
+  testWidgets('banca: collega, consenso, movimenti salvati', timeout: const Timeout(Duration(seconds: 90)), (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const utente = '11111111-1111-1111-1111-111111111111';
+    final archivio = Archivio(db, utenteId: () => utente);
+    final conto = (await tester.runAsync(() async {
+      await db.execute(
+        "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES ('99999999-0000-0000-0000-000000000001', "
+        "'Personale', 'personale', ?)",
+        [utente],
+      );
+      return archivio.creaConto(
+        spaceId: '99999999-0000-0000-0000-000000000001',
+        nome: 'Revolut personale',
+        tipo: 'corrente',
+        istituto: 'Revolut',
+      );
+    }))!;
+    final ponte = PonteFinto()
+      ..erroreElenco = const ErroreBanca(
+        'La funzione "banca" non è ancora pubblicata su Supabase.',
+        stato: 503,
+      )
+      ..transazioni = [
+        transazione(ref: 't1', importo: '12.50', data: '2026-12-05', controparte: 'Esselunga'),
+        transazione(ref: 't2', importo: '100.00', data: '2026-12-01', uscita: false, controparte: 'Anna'),
+      ]
+      ..saldi = [
+        {
+          'balance_type': 'CLBD',
+          'balance_amount': {'amount': '500.00', 'currency': 'EUR'},
+        },
+      ];
+    final aperti = <Uri>[];
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'chiave-di-prova',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    await tester.pumpWidget(
+      Servizi(
+        archivio: archivio,
+        sinc: Sincronizzazione(db, client),
+        banca: SincronizzatoreBanca(archivio, ponte),
+        child: GestioneFondiApp(
+          home: CollegamentoBancaPagina(
+            apriIndirizzo: (u) async {
+              aperti.add(u);
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await attendi(tester);
+
+    // server non ancora pronto: lo dice, e non si può collegare
+    expect(find.text('Il server non è ancora pronto'), findsOneWidget);
+    expect(find.textContaining('non è ancora pubblicata'), findsOneWidget);
+    ponte.erroreElenco = null;
+    await tester.tap(find.byTooltip('Ricarica'));
+    await attendi(tester);
+    expect(find.text('Il server non è ancora pronto'), findsNothing);
+    expect(find.text('Non collegato'), findsOneWidget);
+
+    await tester.tap(find.text('Collega'));
+    await attendi(tester);
+    expect(find.text('Scegli la banca'), findsOneWidget);
+    // Revolut in cima all'elenco
+    final banche = tester.widgetList<ListTile>(
+      find.descendant(of: find.byType(AlertDialog), matching: find.byType(ListTile)),
+    );
+    expect((banche.first.title! as Text).data, 'Revolut');
+    await tester.tap(find.text('Revolut'));
+    await attendi(tester);
+    expect(aperti.single.toString(), 'https://banca.example/consenso/c1');
+    expect(find.textContaining('In attesa del consenso'), findsOneWidget);
+    expect(ponte.elenco.single.accountId, conto);
+
+    // la banca dà il consenso; tornando all'app i movimenti arrivano da soli
+    ponte.consenso('c1');
+    await tester.tap(find.byTooltip('Ricarica'));
+    for (var i = 0; i < 4 && find.byType(SnackBar).evaluate().isEmpty; i++) {
+      await attendi(tester);
+    }
+    expect(find.textContaining('2 movimenti nuovi'), findsWidgets);
+    expect(find.textContaining('Collegato a Revolut'), findsOneWidget);
+    expect(find.text('Aggiorna ora'), findsOneWidget);
+    final saldo = await leggi(tester, () => archivio.conti().first);
+    expect(saldo.single.saldoCent, 50000);
+
+    // scollega
+    await tester.tap(find.text('Scollega'));
+    await attendi(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Scollega'));
+    await attendi(tester);
+    expect(find.text('Non collegato'), findsOneWidget);
+    expect(ponte.elenco, isEmpty);
+    await chiudi(tester);
+  });
 }

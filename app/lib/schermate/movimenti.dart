@@ -5,6 +5,7 @@ import '../comune/categorie.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'banca.dart';
 import 'dettaglio_movimento.dart';
 import 'importa_revolut.dart';
 
@@ -47,6 +48,12 @@ class _MovimentiState extends State<Movimenti> {
       appBar: AppBar(
         title: const Text('Movimenti'),
         actions: [
+          if (Servizi.of(context).banca != null)
+            TextButton.icon(
+              onPressed: () => apriBanca(context),
+              icon: const Icon(Icons.account_balance_outlined),
+              label: const Text('Banca'),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: TextButton.icon(

@@ -92,6 +92,7 @@ PianoImport pianificaImport({
   Set<String> contiPersonali = const {},
   Iterable<Regola> regole = const [],
   String Function()? nuovoId,
+  String formato = 'revolut_csv',
 }) {
   final id = nuovoId ?? () => _uuid.v4();
   final batchPerConto = <String, Map<String, Object?>>{};
@@ -114,7 +115,7 @@ PianoImport pianificaImport({
               'id': id(),
               'space_id': dest.spaceId,
               'account_id': dest.accountId,
-              'formato': 'revolut_csv',
+              'formato': formato,
               'nome_file': nomeFile,
               'righe_lette': esito.righeLette,
               'importati': 0,

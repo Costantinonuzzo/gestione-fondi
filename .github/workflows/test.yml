@@ -17,6 +17,21 @@ jobs:
       - name: Migrazioni e scenari di test
         run: bash strumenti/test_db.sh
 
+  funzioni:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove della funzione banca
+        run: node --experimental-strip-types --no-warnings --test supabase/functions/tests/banca.test.ts
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Controllo dei tipi con Deno
+        run: deno check supabase/functions/banca/index.ts
+
   core:
     runs-on: ubuntu-24.04
     defaults:
