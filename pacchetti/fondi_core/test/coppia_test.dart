@@ -108,4 +108,66 @@ void main() {
     const vuota = PersonaCoppia(id: 'y', nome: 'Y', quota: 0.5);
     expect(vuota.nominataIn('qualsiasi'), isFalse);
   });
+  test('quote in proporzione ai redditi', () {
+    expect(quotaDaRedditi(210000, 140000), 60);
+    expect(quotaDaRedditi(180000, 120000), 60);
+    expect(quotaDaRedditi(100000, 200000), 33.3);
+    expect(quotaDaRedditi(0, 0), 50);
+    expect(quotaDaRedditi(150000, -1), 100);
+  });
+
+  test('resoconto del mese: spese comuni, categorie, chi ha messo cosa, pareggio ad oggi', () {
+    final delMese = BilancioCoppia.calcola(
+      persone: [io, lei],
+      movimenti: movimenti,
+      voci: voci,
+      dal: DateTime(2026, 12, 1),
+      al: DateTime(2026, 12, 31),
+    );
+    final daSempre = BilancioCoppia.calcola(persone: [io, lei], movimenti: movimenti, voci: voci);
+    final r = resocontoCoppia(
+      mese: DateTime(2026, 12, 15),
+      spese: [
+        SpesaComune(DateTime(2026, 12, 3), 8000, 'Alimentari'),
+        SpesaComune(DateTime(2026, 12, 2), 4000, 'Pagate da uno di voi'),
+        SpesaComune(DateTime(2026, 12, 5), -500, 'Alimentari'),
+        SpesaComune(DateTime(2026, 12, 8), 1000, 'Casa'),
+        SpesaComune(DateTime(2026, 11, 10), 10000, 'Alimentari'),
+        SpesaComune(DateTime(2026, 10, 10), 99999, 'Alimentari'),
+      ],
+      delMese: delMese,
+      daSempre: daSempre,
+    );
+    expect(r.mese, DateTime(2026, 12));
+    expect(r.speseCent, 12500);
+    expect(r.speseMesePrimaCent, 10000);
+    expect(r.variazione, closeTo(0.25, 1e-9));
+    expect(r.perCategoria.map((c) => '${c.$1} ${c.$2}'), [
+      'Alimentari 7500',
+      'Pagate da uno di voi 4000',
+      'Casa 1000',
+    ]);
+    expect(r.messo, {'u1': 76500, 'u2': 71000});
+    // da sempre io ho messo anche i 300 di novembre
+    expect(r.pareggio!.da.id, 'u2');
+    expect(r.pareggio!.importoCent, 17750);
+
+    final a = avvisoResocontoCoppia(r, io: 'u1')!;
+    expect(a.chiave, 'coppia:2026-12');
+    expect(a.tipo, TipoAvviso.resocontoCoppia);
+    expect(a.titolo, 'Resoconto di coppia di dicembre');
+    expect(a.testo, contains('Avete speso 125,00'));
+    expect(a.testo, contains('+25% su novembre'));
+    expect(a.testo, contains('Anna ti deve 177,50'));
+    expect(avvisoResocontoCoppia(r, io: 'u2')!.testo, contains('devi 177,50'));
+
+    final vuoto = resocontoCoppia(
+      mese: DateTime(2027, 3),
+      spese: const [],
+      delMese: BilancioCoppia.calcola(persone: [io, lei], movimenti: const [], voci: const []),
+      daSempre: daSempre,
+    );
+    expect(vuoto.vuoto, isTrue);
+    expect(avvisoResocontoCoppia(vuoto, io: 'u1'), isNull);
+  });
 }

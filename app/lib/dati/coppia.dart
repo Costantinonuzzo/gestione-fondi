@@ -173,6 +173,98 @@ class ArchivioCoppia {
     );
   }
 
+  /// Reddito medio al mese di chi usa l'app, dai suoi conti personali negli
+  /// ultimi 3 mesi interi: stipendi e pensioni, o tutte le entrate se non ci
+  /// sono categorie di lavoro. Null se non ci sono entrate. Resta su questo
+  /// dispositivo: all'altra persona arriva solo la quota.
+  Future<int?> redditoMedioMensile({DateTime? oggi}) async {
+    final o = oggi ?? DateTime.now();
+    final dal = _data(DateTime(o.year, o.month - 3));
+    final al = _data(DateTime(o.year, o.month));
+    Future<int> somma(bool soloLavoro) async {
+      final r = await archivio.db.get(
+        """
+        SELECT COALESCE(SUM(COALESCE(s.importo_cent, t.importo_cent)), 0) AS totale
+        FROM transactions t
+        JOIN spaces sp ON sp.id = t.space_id AND sp.tipo = 'personale' AND sp.deleted_at IS NULL
+        LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+        LEFT JOIN categories c ON c.id = s.category_id
+        LEFT JOIN categories p ON p.id = c.parent_id
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'entrata'
+          AND t.data >= ? AND t.data < ?
+          AND (? = 0 OR COALESCE(c.chiave, p.chiave, '') LIKE 'entrata.lavoro%'
+                     OR COALESCE(c.chiave, p.chiave, '') LIKE 'entrata.pension%')
+        """,
+        [dal, al, soloLavoro ? 1 : 0],
+      );
+      return r['totale'] as int;
+    }
+
+    var totale = await somma(true);
+    if (totale <= 0) totale = await somma(false);
+    return totale <= 0 ? null : (totale / 3).round();
+  }
+
+  /// Resoconto del mese di [mese] per lo spazio di coppia (null senza coppia completa).
+  Stream<ResocontoCoppia?> osservaResoconto(DateTime mese) => archivio.db
+      .watch(
+        'SELECT 1',
+        triggerOnTables: const {
+          'spaces',
+          'space_members',
+          'transactions',
+          'transaction_splits',
+          'split_entries',
+        },
+      )
+      .asyncMap((_) => resoconto(mese));
+
+  Future<ResocontoCoppia?> resoconto(DateTime mese) async {
+    final inizio = DateTime(mese.year, mese.month);
+    final fine = DateTime(mese.year, mese.month + 1, 0);
+    final delMese = await calcola(dal: inizio, al: fine);
+    if (delMese == null || !delMese.completa) return null;
+    final daSempre = await calcola();
+    final prima = DateTime(mese.year, mese.month - 1);
+    final albero = await archivio.categorie().first;
+    final righe = await archivio.db.getAll(
+      """
+      SELECT t.data, -COALESCE(s.importo_cent, t.importo_cent) AS spesa, s.category_id
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.space_id = ? AND t.deleted_at IS NULL AND t.stato = 'registrato'
+        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+        AND COALESCE(c.conta_come_spesa, 1) = 1
+        AND t.account_id NOT IN (SELECT id FROM accounts WHERE tipo IN ('investimenti', 'prestito'))
+      """,
+      [delMese.spaceId, _data(prima), _data(DateTime(mese.year, mese.month + 1))],
+    );
+    final voci = await archivio.db.getAll(
+      "SELECT data, tipo, importo_cent FROM split_entries WHERE space_id = ? AND deleted_at IS NULL "
+      "AND tipo IN ('spesa_condivisa', 'spesa_personale') AND data >= ? AND data < ?",
+      [delMese.spaceId, _data(prima), _data(DateTime(mese.year, mese.month + 1))],
+    );
+    return resocontoCoppia(
+      mese: inizio,
+      spese: [
+        for (final r in righe)
+          if (DateTime.tryParse('${r['data']}') case final d?)
+            SpesaComune(d, r['spesa'] as int, switch (r['category_id']) {
+              final String id when albero.percorso(id).isNotEmpty => albero.percorso(id).first.nome,
+              _ => 'Senza categoria',
+            }),
+        for (final v in voci)
+          if (DateTime.tryParse('${v['data']}') case final d?)
+            v['tipo'] == 'spesa_condivisa'
+                ? SpesaComune(d, v['importo_cent'] as int, 'Pagate da uno di voi')
+                : SpesaComune(d, -(v['importo_cent'] as int), 'Spese personali dal conto comune'),
+      ],
+      delMese: delMese.bilancio,
+      daSempre: daSempre!.bilancio,
+    );
+  }
+
   /// Nome nei bonifici e quota (percentuale) di un membro; la quota dell'altro diventa il resto.
   Future<void> impostaMembro(DatiCoppia dati, MembroCoppia membro, {String? nomeBanca, double? quota}) async {
     await archivio.db.writeTransaction((tx) async {

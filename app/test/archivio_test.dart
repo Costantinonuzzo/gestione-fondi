@@ -2439,4 +2439,135 @@ void main() {
     final giugno = analisi.totali[chiaveMese(DateTime(2026, 6))];
     expect((giugno?.entrateCent ?? 0, giugno?.usciteCent ?? 0), (0, 0));
   });
+  test('coppia: reddito medio per le quote, resoconto del mese e avviso a inizio mese', () async {
+    const lei = '22222222-2222-2222-2222-222222222222';
+    final personale = await spazioPersonale();
+    final coppia = await archivio.creaSpazioCondiviso('Coppia');
+    await db.execute(
+      "INSERT INTO space_members (id, space_id, user_id, ruolo, created_at) VALUES "
+      "('m1', ?, ?, 'owner', '2026-12-01'), ('m2', ?, ?, 'owner', '2026-12-02')",
+      [coppia, utente, coppia, lei],
+    );
+    for (final (chiave, parent, livello, tipo) in [
+      ('entrata.lavoro', null, 1, 'entrata'),
+      ('entrata.lavoro.stipendio', 'entrata.lavoro', 2, 'entrata'),
+      ('spesa.alimentari', null, 1, 'spesa'),
+      ('spesa.alimentari.supermercato', 'spesa.alimentari', 2, 'spesa'),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          tipo,
+          chiave == 'spesa.alimentari' ? 'Alimentari' : chiave.split('.').last,
+          chiave,
+        ],
+      );
+    }
+    final comune = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+    final casa = await archivio.creaConto(spaceId: coppia, nome: 'Casa', tipo: 'investimenti');
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Personale', tipo: 'corrente');
+    var n = 0;
+    Future<void> mov(
+      String conto,
+      String spazio,
+      String data,
+      int cent,
+      String tipo,
+      String descrizione, {
+      String? categoria,
+    }) async {
+      final id = 'r${n++}';
+      await db.execute(
+        "INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione) "
+        "VALUES (?, ?, ?, ?, ?, ?, 'registrato', ?)",
+        [id, spazio, conto, data, cent, tipo, descrizione],
+      );
+      if (categoria != null) {
+        await db.execute(
+          'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id) VALUES (?, ?, ?, ?)',
+          ['s$id', spazio, id, idCategoria(categoria)],
+        );
+      }
+    }
+
+    for (final (data, cent) in [('2026-09-27', 180000), ('2026-10-27', 180000), ('2026-11-27', 210000)]) {
+      await mov(
+        mio,
+        personale,
+        data,
+        cent,
+        'entrata',
+        'AZIENDA ESEMPIO SPA',
+        categoria: 'entrata.lavoro.stipendio',
+      );
+    }
+    await mov(mio, personale, '2026-11-05', 5000, 'entrata', 'Regalo');
+    await mov(
+      mio,
+      personale,
+      '2026-08-27',
+      999999,
+      'entrata',
+      'Troppo vecchio',
+      categoria: 'entrata.lavoro.stipendio',
+    );
+    expect(await archivio.coppia.redditoMedioMensile(oggi: DateTime(2026, 12, 3)), 190000);
+    expect(await archivio.coppia.redditoMedioMensile(oggi: DateTime(2026, 6, 3)), isNull);
+
+    await mov(comune, coppia, '2026-11-01', 100000, 'entrata', 'MARIO ROSSI');
+    await mov(comune, coppia, '2026-11-01', 60000, 'entrata', 'ANNA BIANCHI');
+    await mov(
+      comune,
+      coppia,
+      '2026-11-03',
+      -8000,
+      'uscita',
+      'Esselunga',
+      categoria: 'spesa.alimentari.supermercato',
+    );
+    await mov(comune, coppia, '2026-11-10', -2000, 'uscita', 'Edicola');
+    await mov(
+      comune,
+      coppia,
+      '2026-10-15',
+      -5000,
+      'uscita',
+      'Coop',
+      categoria: 'spesa.alimentari.supermercato',
+    );
+    await mov(casa, coppia, '2026-11-20', -300000, 'giroconto', 'Aggiornamento del valore');
+    var dati = (await archivio.coppia.calcola())!;
+    await archivio.coppia.impostaMembro(dati, dati.io!, nomeBanca: 'Mario Rossi');
+    await archivio.coppia.impostaMembro(dati, dati.altro!, nomeBanca: 'ANNA BIANCHI');
+    dati = (await archivio.coppia.calcola())!;
+    await archivio.coppia.impostaMembro(dati, dati.io!, quota: quotaDaRedditi(190000, 126667));
+    await archivio.coppia.aggiungiVoce(
+      spaceId: coppia,
+      tipo: 'spesa_condivisa',
+      userId: utente,
+      importoCent: 4000,
+      data: DateTime(2026, 11, 4),
+      descrizione: 'Cena',
+    );
+
+    final r = (await archivio.coppia.resoconto(DateTime(2026, 11, 20)))!;
+    expect(r.speseCent, 14000);
+    expect(r.speseMesePrimaCent, 5000);
+    expect(r.perCategoria.map((c) => '${c.$1} ${c.$2}'), [
+      'Alimentari 8000',
+      'Pagate da uno di voi 4000',
+      'Senza categoria 2000',
+    ]);
+    expect(r.messo, {utente: 104000, lei: 60000});
+    expect(r.persone.first.quota, closeTo(0.6, 0.001));
+
+    final avvisi = ArchivioAvvisi(archivio, oggi: () => DateTime(2026, 12, 3));
+    final a = (await avvisi.resocontoCoppia())!;
+    expect(a.titolo, 'Resoconto di coppia di novembre');
+    expect(a.testo, contains('Avete speso 140,00'));
+    expect(await ArchivioAvvisi(archivio, oggi: () => DateTime(2026, 12, 6)).resocontoCoppia(), isNull);
+  });
 }

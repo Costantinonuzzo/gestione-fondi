@@ -1,12 +1,13 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/aggiornamenti.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
+import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
@@ -20,6 +21,7 @@ import 'package:gestione_fondi/schermate/backup.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
 import 'package:gestione_fondi/schermate/calendario.dart';
 import 'package:gestione_fondi/schermate/coppia.dart';
+import 'package:gestione_fondi/schermate/resoconto_coppia.dart';
 import 'package:gestione_fondi/schermate/detraibili.dart';
 import 'package:gestione_fondi/schermate/abbonamenti.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
@@ -445,6 +447,110 @@ void main() {
       expect(find.text('10,0 kWh al giorno'), findsOneWidget);
       expect(find.textContaining('+300,5 in 30 giorni'), findsOneWidget);
       expect(find.text('Consumo al mese (kWh)'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'coppia: quote dagli stipendi e resoconto del mese da copiare',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const lei = '22222222-2222-2222-2222-222222222222';
+      const personale = '99999999-0000-0000-0000-000000000001';
+      final archivio = Archivio(db, utenteId: () => utente);
+      late DatiCoppia dati;
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await db.execute(
+          "INSERT INTO space_members (id, space_id, user_id, ruolo, nome_banca, created_at) VALUES "
+          "('m1', ?, ?, 'owner', 'MARIO ROSSI', '2026-12-01'), ('m2', ?, ?, 'owner', 'ANNA BIANCHI', '2026-12-02')",
+          [coppia, utente, coppia, lei],
+        );
+        final mio = await archivio.creaConto(spaceId: personale, nome: 'Personale', tipo: 'corrente');
+        final comune = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+        for (final m in [9, 10, 11]) {
+          await archivio.creaMovimento(
+            accountId: mio,
+            entrata: true,
+            importoCent: 210000,
+            data: DateTime(2026, m, 27),
+            descrizione: 'Stipendio',
+          );
+        }
+        await archivio.creaMovimento(
+          accountId: comune,
+          entrata: false,
+          importoCent: 12000,
+          data: DateTime(2026, 11, 8),
+          descrizione: 'Spesa',
+        );
+        await archivio.creaMovimento(
+          accountId: comune,
+          entrata: true,
+          importoCent: 50000,
+          data: DateTime(2026, 11, 2),
+          descrizione: 'Bonifico da MARIO ROSSI',
+        );
+        dati = (await archivio.coppia.calcola())!;
+      });
+
+      await tester.pumpWidget(
+        app(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => quoteDaStipendi(context, dati, oggi: DateTime(2026, 12, 3)),
+                child: const Text('Quote'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await attendi(tester);
+      await tester.tap(find.text('Quote'));
+      await aspetta(tester, find.text('Quote in base agli stipendi'));
+      // proposto dalle entrate degli ultimi 3 mesi (nessuna categoria di lavoro: tutte le entrate)
+      expect(find.text('2100,00'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Reddito netto al mese di Anna Bianchi (€)'),
+        '1400',
+      );
+      await tester.pump();
+      expect(find.text('Tu 60% · Anna Bianchi 40%'), findsOneWidget);
+      await tester.tap(find.text('Usa queste quote'));
+      await attendi(tester);
+      final quote = await leggi(
+        tester,
+        () => db.getAll('SELECT quota_default FROM space_members ORDER BY id'),
+      );
+      expect(quote.map((r) => r['quota_default']), [60, 40]);
+
+      String? copiato;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copiato = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.pumpWidget(app(home: ResocontoCoppiaPagina(oggi: DateTime(2026, 12, 3))));
+      await aspetta(tester, find.text('Avete speso insieme'));
+      expect(find.text('Novembre 2026'), findsOneWidget);
+      expect(find.text(formattaEuro(12000)), findsWidgets);
+      expect(find.textContaining('Tu: hai messo ${formattaEuro(50000)}'), findsOneWidget);
+      await tester.tap(find.byTooltip('Copia il testo da mandare'));
+      await attendi(tester);
+      expect(copiato, contains('Resoconto di coppia · Novembre 2026'));
+      expect(copiato, contains('Mario ha messo'));
+      expect(copiato, isNot(contains('Tu ')));
       await chiudi(tester);
     },
   );

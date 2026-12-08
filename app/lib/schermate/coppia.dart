@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/conti.dart' show formattaImportoSemplice;
 import '../comune/formati.dart';
 import '../dati/coppia.dart';
 import '../dati/servizi.dart';
+import 'resoconto_coppia.dart';
 
 Future<void> apriCoppia(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConteggioCoppia()));
@@ -117,7 +119,16 @@ class _ConteggioCoppiaState extends State<ConteggioCoppia> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Spese di coppia')),
+      appBar: AppBar(
+        title: const Text('Spese di coppia'),
+        actions: [
+          IconButton(
+            tooltip: 'Resoconto del mese',
+            onPressed: () => apriResocontoCoppia(context),
+            icon: const Icon(Icons.summarize_outlined),
+          ),
+        ],
+      ),
       body: StreamBuilder<DatiCoppia?>(
         stream: _dati,
         builder: (context, s) {
@@ -469,6 +480,14 @@ class _ImpostazioniState extends State<_Impostazioni> {
             'La quota è la parte delle spese comuni che spetta a ciascuno: 50% a testa, '
             'oppure in proporzione agli stipendi.',
           ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => quoteDaStipendi(context, dati),
+              icon: const Icon(Icons.balance_outlined),
+              label: const Text('Calcola in base agli stipendi'),
+            ),
+          ),
           const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -587,3 +606,89 @@ Future<void> _nuovaVoce(BuildContext context, DatiCoppia dati) async {
     descrizione: descrizione.text.trim().isEmpty ? null : descrizione.text.trim(),
   );
 }
+
+/// Quote in proporzione ai redditi netti: il proprio e' proposto dalle entrate
+/// degli ultimi mesi, quello dell'altra persona lo si scrive. I redditi non
+/// vengono salvati: resta solo la percentuale.
+Future<void> quoteDaStipendi(BuildContext context, DatiCoppia dati, {DateTime? oggi}) async {
+  final archivio = Servizi.of(context).archivio;
+  final proposto = await archivio.coppia.redditoMedioMensile(oggi: oggi);
+  if (!context.mounted) return;
+  final mio = TextEditingController(text: proposto == null ? '' : formattaImportoSemplice(proposto));
+  final suo = TextEditingController();
+  final altro = dati.altro!;
+  int? leggi(TextEditingController c) {
+    try {
+      return c.text.trim().isEmpty ? null : centesimiDaTesto(c.text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  final quota = await showDialog<double>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, aggiorna) {
+        final a = leggi(mio), b = leggi(suo);
+        final q = a == null || b == null ? null : quotaDaRedditi(a, b);
+        return AlertDialog(
+          title: const Text('Quote in base agli stipendi'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: mio,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => aggiorna(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Il tuo reddito netto al mese (€)',
+                    helperText: proposto == null
+                        ? null
+                        : 'Proposto dalle tue entrate degli ultimi 3 mesi: correggilo se serve.',
+                    helperMaxLines: 2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: suo,
+                  autofocus: proposto != null,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => aggiorna(() {}),
+                  decoration: InputDecoration(labelText: 'Reddito netto al mese di ${altro.nome} (€)'),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  q == null
+                      ? 'Scrivi i due redditi per vedere le quote.'
+                      : 'Tu ${percentualeQuota(q)} · ${altro.nome} ${percentualeQuota(100 - q)}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'I redditi non vengono salvati né mandati all\'altra persona: resta solo la percentuale.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+            FilledButton(
+              onPressed: q == null ? null : () => Navigator.pop(context, q),
+              child: const Text('Usa queste quote'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (quota == null || dati.io == null) return;
+  await archivio.coppia.impostaMembro(dati, dati.io!, quota: quota);
+}
+
+/// "58%" o "58,3%".
+String percentualeQuota(double q) =>
+    '${q == q.roundToDouble() ? q.round() : q.toStringAsFixed(1).replaceAll('.', ',')}%';

@@ -290,7 +290,14 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
     }
   }
 
-  Future<void> _cambia({bool? nuovi, int? grande, int? cointestato, bool? doppi, bool? budget}) async {
+  Future<void> _cambia({
+    bool? nuovi,
+    int? grande,
+    int? cointestato,
+    bool? doppi,
+    bool? budget,
+    bool? coppia,
+  }) async {
     final servizi = Servizi.of(context);
     final s = _soglie!;
     await servizi.archivio.avvisi.impostaSoglie(
@@ -300,6 +307,7 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
         cointestatoCent: cointestato ?? s.cointestatoCent,
         addebitiDoppi: doppi ?? s.addebitiDoppi,
         budget: budget ?? s.budget,
+        resocontoCoppia: coppia ?? s.resocontoCoppia,
       ),
     );
     await servizi.avvisi?.canale.chiediPermesso();
@@ -365,6 +373,13 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
             ),
             value: s.budget,
             onChanged: (v) => _cambia(budget: v),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.favorite_outline),
+            title: const Text('Resoconto di coppia'),
+            subtitle: const Text('A inizio mese: quanto avete speso insieme il mese prima e chi deve a chi'),
+            value: s.resocontoCoppia,
+            onChanged: (v) => _cambia(coppia: v),
           ),
           if (LavoroInSfondo.supportato)
             SwitchListTile(

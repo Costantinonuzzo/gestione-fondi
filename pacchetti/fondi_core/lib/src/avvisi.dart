@@ -3,11 +3,21 @@
 /// budget all'80% o superati e il riepilogo dei movimenti nuovi.
 library;
 
+import 'coppia.dart';
 import 'denaro.dart';
 import 'piani.dart';
 import 'promemoria.dart' show idNotifica;
+import 'ricorrenze.dart' show nomeMese;
 
-enum TipoAvviso { nuoviMovimenti, spesaGrande, spesaCointestato, addebitoDoppio, budgetQuasi, budgetSuperato }
+enum TipoAvviso {
+  nuoviMovimenti,
+  spesaGrande,
+  spesaCointestato,
+  addebitoDoppio,
+  budgetQuasi,
+  budgetSuperato,
+  resocontoCoppia,
+}
 
 class Avviso {
   const Avviso({required this.chiave, required this.tipo, required this.titolo, required this.testo});
@@ -82,6 +92,7 @@ class SoglieAvvisi {
     this.cointestatoCent = 5000,
     this.addebitiDoppi = true,
     this.budget = true,
+    this.resocontoCoppia = true,
   });
 
   final bool nuoviMovimenti;
@@ -93,6 +104,9 @@ class SoglieAvvisi {
   final int cointestatoCent;
   final bool addebitiDoppi;
   final bool budget;
+
+  /// A inizio mese il resoconto di coppia del mese finito.
+  final bool resocontoCoppia;
 }
 
 /// Sotto questo importo due pagamenti uguali sono normali (caffe', parcheggio...).
@@ -243,4 +257,30 @@ List<Avviso> avvisiBudget(List<BudgetAvviso> budget, {required DateTime mese}) {
     }
   }
   return out;
+}
+
+/// Avviso di inizio mese col resoconto di coppia del mese finito; null se
+/// quel mese non c'e' nulla da raccontare. [io] e' l'id di chi lo riceve.
+Avviso? avvisoResocontoCoppia(ResocontoCoppia r, {required String io}) {
+  if (r.vuoto) return null;
+  final mese = nomeMese(r.mese.month);
+  final v = r.variazione;
+  final p = r.pareggio;
+  final righe = [
+    'Avete speso ${formattaEuro(r.speseCent)} insieme'
+        '${v == null ? '' : ' (${v >= 0 ? '+' : ''}${(v * 100).round()}% su ${nomeMese(r.mese.month == 1 ? 12 : r.mese.month - 1)})'}.',
+    if (p == null)
+      'Siete in pari.'
+    else if (p.da.id == io)
+      'Ad oggi devi ${formattaEuro(p.importoCent)} a ${p.a.nome}.'
+    else
+      'Ad oggi ${p.da.nome} ti deve ${formattaEuro(p.importoCent)}.',
+  ];
+  final chiave = 'coppia:${r.mese.year}-${r.mese.month.toString().padLeft(2, '0')}';
+  return Avviso(
+    chiave: chiave,
+    tipo: TipoAvviso.resocontoCoppia,
+    titolo: 'Resoconto di coppia di $mese',
+    testo: righe.join(' '),
+  );
 }

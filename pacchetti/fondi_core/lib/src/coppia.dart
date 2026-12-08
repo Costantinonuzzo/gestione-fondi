@@ -225,3 +225,90 @@ class BilancioCoppia {
     return Pareggio(debitore, creditore, importo, versamento);
   }
 }
+
+/// Quota (percentuale da 0 a 100, con un decimale) di chi guadagna [mioCent]
+/// quando l'altra persona guadagna [altroCent]: le spese comuni in proporzione
+/// ai redditi. Senza redditi, meta' a testa.
+double quotaDaRedditi(int mioCent, int altroCent) {
+  final m = mioCent < 0 ? 0 : mioCent, a = altroCent < 0 ? 0 : altroCent;
+  if (m + a == 0) return 50;
+  return (m * 1000 / (m + a)).round() / 10;
+}
+
+/// Una spesa comune: dal conto comune (con la sua macro-categoria) o pagata
+/// da una persona per la coppia.
+class SpesaComune {
+  const SpesaComune(this.data, this.importoCent, this.categoria);
+  final DateTime data;
+
+  /// Positivo; negativo per un rimborso.
+  final int importoCent;
+  final String categoria;
+}
+
+/// Resoconto di un mese della coppia: quanto avete speso insieme, dove, chi
+/// ha messo cosa e come siete messi ad oggi.
+class ResocontoCoppia {
+  const ResocontoCoppia({
+    required this.mese,
+    required this.speseCent,
+    required this.speseMesePrimaCent,
+    required this.perCategoria,
+    required this.persone,
+    required this.messo,
+    required this.pareggio,
+  });
+
+  /// Primo giorno del mese.
+  final DateTime mese;
+  final int speseCent;
+  final int speseMesePrimaCent;
+
+  /// Dalla categoria piu' cara.
+  final List<(String, int)> perCategoria;
+  final List<PersonaCoppia> persone;
+
+  /// Quanto ha messo ciascuno nel mese (versamenti, spese per la coppia...).
+  final Map<String, int> messo;
+
+  /// Chi deve a chi, considerando tutto fino ad oggi.
+  final Pareggio? pareggio;
+
+  /// Variazione sul mese prima (0,1 = +10%), se il mese prima ci sono spese.
+  double? get variazione => speseMesePrimaCent <= 0 ? null : speseCent / speseMesePrimaCent - 1;
+
+  bool get vuoto => speseCent == 0 && messo.values.every((v) => v == 0);
+}
+
+ResocontoCoppia resocontoCoppia({
+  required DateTime mese,
+  required List<SpesaComune> spese,
+  required BilancioCoppia delMese,
+  required BilancioCoppia daSempre,
+}) {
+  final inizio = DateTime(mese.year, mese.month);
+  final prima = DateTime(mese.year, mese.month - 1);
+  bool nel(DateTime d, DateTime m) => d.year == m.year && d.month == m.month;
+  var totale = 0, totalePrima = 0;
+  final categorie = <String, int>{};
+  for (final s in spese) {
+    if (nel(s.data, inizio)) {
+      totale += s.importoCent;
+      categorie.update(s.categoria, (v) => v + s.importoCent, ifAbsent: () => s.importoCent);
+    } else if (nel(s.data, prima)) {
+      totalePrima += s.importoCent;
+    }
+  }
+  return ResocontoCoppia(
+    mese: inizio,
+    speseCent: totale,
+    speseMesePrimaCent: totalePrima,
+    perCategoria: [
+      for (final e in categorie.entries)
+        if (e.value > 0) (e.key, e.value),
+    ]..sort((a, b) => b.$2.compareTo(a.$2)),
+    persone: delMese.persone,
+    messo: {for (final p in delMese.persone) p.id: delMese.messoDa(p.id)},
+    pareggio: daSempre.pareggio,
+  );
+}

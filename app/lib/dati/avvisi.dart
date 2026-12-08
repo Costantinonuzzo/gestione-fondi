@@ -18,11 +18,15 @@ class ArchivioAvvisi {
   static const _cointestato = 'avvisi_cointestato';
   static const _doppi = 'avvisi_doppi';
   static const _budget = 'avvisi_budget';
+  static const _coppia = 'avvisi_resoconto_coppia';
   static const _inizio = 'avvisi_inizio';
   static const _sfondo = 'banca_in_sfondo';
 
   /// Solo i movimenti di questi ultimi giorni possono dare un avviso.
   static const finestra = 7;
+
+  /// Il resoconto di coppia arriva entro questo giorno del mese.
+  static const giorniResocontoCoppia = 5;
 
   Future<String?> _leggi(String chiave) async =>
       (await archivio.db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [chiave]))?['valore']
@@ -41,6 +45,7 @@ class ArchivioAvvisi {
       cointestatoCent: int.tryParse(await _leggi(_cointestato) ?? '') ?? base.cointestatoCent,
       addebitiDoppi: await _leggi(_doppi) != '0',
       budget: await _leggi(_budget) != '0',
+      resocontoCoppia: await _leggi(_coppia) != '0',
     );
   }
 
@@ -50,6 +55,16 @@ class ArchivioAvvisi {
     await _scrivi(_cointestato, '${s.cointestatoCent}');
     await _scrivi(_doppi, s.addebitiDoppi ? '1' : '0');
     await _scrivi(_budget, s.budget ? '1' : '0');
+    await _scrivi(_coppia, s.resocontoCoppia ? '1' : '0');
+  }
+
+  /// Resoconto di coppia del mese finito, nei primi giorni del mese nuovo.
+  Future<Avviso?> resocontoCoppia() async {
+    final o = oggi();
+    if (o.day > giorniResocontoCoppia) return null;
+    final r = await archivio.coppia.resoconto(DateTime(o.year, o.month - 1));
+    final io = archivio.utenteId();
+    return r == null || io == null ? null : avvisoResocontoCoppia(r, io: io);
   }
 
   /// Aggiornare la banca e controllare gli avvisi anche ad app chiusa (Android, di default sì).
@@ -218,6 +233,7 @@ class GestoreAvvisi {
             riepilogoNuovi: !_inPrimoPiano(),
           ),
         if (soglie.budget) ...avvisiBudget(await avvisi.budget(), mese: avvisi._mese()),
+        if (soglie.resocontoCoppia) ?await avvisi.resocontoCoppia(),
       ];
       final p = archivio.promemoria;
       final gia = await p.giaMostrati(elenco.map((a) => 'avviso:${a.chiave}'));
