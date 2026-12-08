@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'configurazione.dart';
 import 'dati/archivio.dart';
+import 'dati/notifiche.dart';
 import 'dati/schema.dart';
 import 'dati/servizi.dart';
 import 'dati/sincronizzazione.dart';
@@ -29,7 +32,24 @@ Future<void> main() async {
   final sinc = Sincronizzazione(db, client);
   final archivio = Archivio(db, utenteId: () => sinc.utenteId);
 
-  runApp(Servizi(archivio: archivio, sinc: sinc, child: const GestioneFondiApp()));
+  final promemoria = NotificheDiSistema.supportato ? GestorePromemoria(archivio, NotificheDiSistema()) : null;
+
+  runApp(Servizi(archivio: archivio, sinc: sinc, promemoria: promemoria, child: const GestioneFondiApp()));
+
+  if (promemoria != null) {
+    promemoria.avvia();
+    // dopo il primo disegno: su Android 13+ compare la richiesta di permesso
+    unawaited(
+      Future<void>.delayed(const Duration(seconds: 2), () async {
+        try {
+          if (await archivio.promemoria.attivi()) await promemoria.canale.chiediPermesso();
+        } catch (e) {
+          debugPrint('Permesso notifiche non chiesto: $e');
+        }
+        await promemoria.aggiorna();
+      }),
+    );
+  }
 }
 
 class GestioneFondiApp extends StatelessWidget {

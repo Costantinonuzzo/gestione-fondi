@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import 'consigli.dart';
 import 'piani.dart';
+import 'promemoria.dart';
 import 'scadenze.dart';
 
 const _uuid = Uuid();
@@ -185,6 +186,7 @@ class Archivio {
   late final scadenze = ArchivioScadenze(db, utenteId: utenteId);
   late final piani = ArchivioPiani(this);
   late final consigli = ArchivioConsigli(this);
+  late final promemoria = ArchivioPromemoria(this);
 
   String get _utente {
     final id = utenteId();

@@ -6,6 +6,7 @@ export 'src/csv.dart';
 export 'src/denaro.dart';
 export 'src/piani.dart';
 export 'src/piano_import.dart';
+export 'src/promemoria.dart';
 export 'src/regole.dart';
 export 'src/revolut.dart';
 export 'src/ricorrenze.dart';

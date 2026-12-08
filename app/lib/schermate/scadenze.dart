@@ -410,6 +410,7 @@ class _EditorState extends State<_Editor> {
   late DateTime _data = e?.stato.prossima ?? p?.prossima ?? DateTime.now();
   late String? _conto = e?.accountId ?? p?.accountId;
   late String? _categoria = e?.categoryId ?? p?.categoryId ?? _idCategoria(_voce?.categoria);
+  late final Set<int> _preavviso = {...(e?.giorniPreavviso ?? preavvisoPredefinito)};
   Stream<List<Conto>>? _conti;
   StreamSubscription<AlberoCategorie>? _ascoltoAlbero;
   AlberoCategorie? _albero;
@@ -517,6 +518,7 @@ class _EditorState extends State<_Editor> {
       categoryId: _categoria,
       testo: _testo.text,
       note: _note.text,
+      giorniPreavviso: _preavviso.toList(),
       movimentiDaCollegare: p?.movimenti ?? const [],
     );
     if (!mounted) return;
@@ -768,6 +770,31 @@ class _EditorState extends State<_Editor> {
                   helperText: 'Serve a riconoscere da solo i pagamenti quando importi l\'estratto conto.',
                 ),
               ),
+              if (!_entrata) ...[
+                const SizedBox(height: 16),
+                Text('Avvisami', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final g in {...preavvisiComuni, ..._preavviso}.toList()..sort())
+                      FilterChip(
+                        label: Text(descriviPreavviso(g)),
+                        selected: _preavviso.contains(g),
+                        onSelected: (s) => setState(() => s ? _preavviso.add(g) : _preavviso.remove(g)),
+                      ),
+                  ],
+                ),
+                if (_preavviso.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Nessun promemoria per questa scadenza.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: _note,

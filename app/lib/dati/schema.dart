@@ -230,6 +230,9 @@ const schema = Schema([
       Index('versamenti_obiettivo', [IndexedColumn('goal_id')]),
     ],
   ),
+  // solo su questo dispositivo: impostazioni e promemoria già mostrati
+  Table.localOnly('impostazioni', [Column.text('valore')]),
+  Table.localOnly('promemoria_mostrati', [Column.text('mostrato_il')]),
   // consigli nascosti dall'utente (gli altri si calcolano al volo)
   Table('insights', [
     Column.text('space_id'),

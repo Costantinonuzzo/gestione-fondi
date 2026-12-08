@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/servizi.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
@@ -15,6 +16,25 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' hide Column;
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, SupabaseClient;
+
+class CanaleFinto implements CanaleNotifiche {
+  final mostrate = <String>[];
+
+  @override
+  bool get programmabile => false;
+
+  @override
+  Future<void> inizializza() async {}
+
+  @override
+  Future<bool> chiediPermesso() async => true;
+
+  @override
+  Future<void> mostra(int id, String titolo, String testo) async => mostrate.add(titolo);
+
+  @override
+  Future<void> programma(List<Promemoria> promemoria) async {}
+}
 
 void main() {
   setUpAll(() => initializeDateFormatting('it_IT'));
@@ -58,16 +78,18 @@ void main() {
     await attendi(tester);
   }
 
-  Widget app() {
+  Widget app({GestorePromemoria Function(Archivio)? promemoria}) {
     // client che non viene mai usato per la rete in questi test
     final client = SupabaseClient(
       'http://localhost:54321',
       'chiave-di-prova',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
     );
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
     return Servizi(
-      archivio: Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111'),
+      archivio: archivio,
       sinc: Sincronizzazione(db, client),
+      promemoria: promemoria?.call(archivio),
       child: const GestioneFondiApp(home: Guscio()),
     );
   }
@@ -276,12 +298,13 @@ void main() {
       expect(find.text('Streaming, musica e TV'), findsOneWidget);
       final righe = await leggi(
         tester,
-        () => db.getAll('SELECT rrule, fornitore, tipo, category_id FROM recurrences'),
+        () => db.getAll('SELECT rrule, fornitore, tipo, category_id, giorni_preavviso FROM recurrences'),
       );
       expect(righe.single['rrule'], 'FREQ=MONTHLY;BYMONTHDAY=3');
       expect(righe.single['fornitore'], 'netflix');
       expect(righe.single['tipo'], 'abbonamento');
       expect(righe.single['category_id'], idCategoria('spesa.abbonamenti.streaming'));
+      expect(righe.single['giorni_preavviso'], '[7,1]');
 
       // nuova scadenza: il nome suggerisce la voce, il catalogo si cerca
       tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first).removeCurrentSnackBar();
@@ -538,6 +561,42 @@ void main() {
       }
       expect(find.text('Nascondi').evaluate().length, prima - 1);
       expect(find.text('Mostra il consiglio nascosto'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+  testWidgets(
+    'profilo: promemoria attivabili, ora e notifica di prova',
+    timeout: const Timeout(Duration(seconds: 60)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final canale = CanaleFinto();
+      late Archivio archivio;
+      await tester.pumpWidget(
+        app(
+          promemoria: (a) {
+            archivio = a;
+            return GestorePromemoria(a, canale);
+          },
+        ),
+      );
+      await attendi(tester);
+      await tester.tap(find.text('Profilo').first);
+      await attendi(tester);
+      await tester.ensureVisible(find.text('Prova una notifica'));
+      await tester.pump();
+      expect(find.text('Promemoria delle scadenze'), findsOneWidget);
+      expect(find.textContaining('arrivano quando l\'app è aperta'), findsOneWidget);
+      expect(find.text('09:00'), findsOneWidget);
+
+      await tester.tap(find.text('Prova una notifica'));
+      await attendi(tester);
+      expect(canale.mostrate, ['Promemoria attivi']);
+
+      await tester.tap(find.byType(Switch));
+      await attendi(tester);
+      expect(await leggi(tester, () => archivio.promemoria.attivi()), isFalse);
       await chiudi(tester);
     },
   );

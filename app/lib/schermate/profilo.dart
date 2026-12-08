@@ -207,6 +207,117 @@ class _ProfiloState extends State<Profilo> {
               OutlinedButton(onPressed: _accetta, child: const Text('Entra')),
             ],
           ),
+          if (servizi.promemoria != null) ...[
+            const SizedBox(height: 16),
+            Text('Promemoria', style: testo.titleMedium),
+            const _Promemoria(),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Promemoria delle scadenze su questo dispositivo.
+class _Promemoria extends StatefulWidget {
+  const _Promemoria();
+
+  @override
+  State<_Promemoria> createState() => _PromemoriaState();
+}
+
+class _PromemoriaState extends State<_Promemoria> {
+  bool? _attivi;
+  int _ora = 9;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_attivi == null) unawaited(_carica());
+  }
+
+  Future<void> _carica() async {
+    final p = Servizi.of(context).archivio.promemoria;
+    final attivi = await p.attivi();
+    final ora = await p.ora();
+    if (mounted) {
+      setState(() {
+        _attivi = attivi;
+        _ora = ora;
+      });
+    }
+  }
+
+  Future<void> _cambia({bool? attivi, int? ora}) async {
+    final servizi = Servizi.of(context);
+    final p = servizi.archivio.promemoria;
+    if (attivi != null) {
+      await p.impostaAttivi(attivi);
+      if (attivi) await servizi.promemoria?.canale.chiediPermesso();
+    }
+    if (ora != null) await p.impostaOra(ora);
+    await _carica();
+    await servizi.promemoria?.aggiorna();
+  }
+
+  Future<void> _prova() async {
+    final gestore = Servizi.of(context).promemoria;
+    final messaggi = ScaffoldMessenger.of(context);
+    final permesso = await gestore?.prova() ?? false;
+    messaggi.showSnackBar(
+      SnackBar(
+        content: Text(
+          permesso
+              ? 'Notifica di prova inviata.'
+              : 'Le notifiche sono bloccate: abilitale nelle impostazioni del telefono per questa app.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final attivi = _attivi;
+    if (attivi == null) return const SizedBox.shrink();
+    final programmabile = Servizi.of(context).promemoria?.canale.programmabile ?? false;
+    return Card(
+      child: Column(
+        children: [
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_outlined),
+            title: const Text('Promemoria delle scadenze'),
+            subtitle: Text(
+              'Ti avvisa prima di bollette, abbonamenti, affitto e le altre scadenze, nei giorni scelti '
+              'in ciascuna (di solito 7 giorni e 1 giorno prima).'
+              '${programmabile ? '' : ' Su questo computer gli avvisi arrivano quando l\'app è aperta.'}',
+            ),
+            value: attivi,
+            onChanged: (v) => _cambia(attivi: v),
+          ),
+          ListTile(
+            enabled: attivi,
+            leading: const Icon(Icons.schedule),
+            title: const Text('Ora degli avvisi'),
+            trailing: DropdownButton<int>(
+              value: _ora,
+              onChanged: attivi ? (v) => _cambia(ora: v) : null,
+              items: [
+                for (final o in const [7, 8, 9, 10, 12, 14, 18, 20, 21])
+                  DropdownMenuItem(value: o, child: Text('${o.toString().padLeft(2, '0')}:00')),
+              ],
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: TextButton.icon(
+                onPressed: attivi ? _prova : null,
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: const Text('Prova una notifica'),
+              ),
+            ),
+          ),
         ],
       ),
     );

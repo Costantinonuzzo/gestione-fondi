@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
+import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
+import 'package:gestione_fondi/dati/promemoria.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
@@ -41,6 +43,28 @@ class ScrittoreFinto implements ScrittoreRemoto {
     _forse(tabella, null);
     chiamate.add('elimina $tabella');
   }
+}
+
+/// Notifiche finte: registra cosa verrebbe mostrato o programmato.
+class CanaleFinto implements CanaleNotifiche {
+  CanaleFinto({required this.programmabile});
+
+  @override
+  final bool programmabile;
+  final mostrate = <String>[];
+  var programmate = <Promemoria>[];
+
+  @override
+  Future<void> inizializza() async {}
+
+  @override
+  Future<bool> chiediPermesso() async => true;
+
+  @override
+  Future<void> mostra(int id, String titolo, String testo) async => mostrate.add('$titolo | $testo');
+
+  @override
+  Future<void> programma(List<Promemoria> promemoria) async => programmate = promemoria;
 }
 
 void main() {
@@ -649,4 +673,67 @@ void main() {
     await consigli.ripristinaNascosti();
     expect(await consigli.contaNascosti(), 0);
   });
+  test(
+    'promemoria: preavviso salvato, avvisi su Windows senza ripetizioni, programmati su Android',
+    () async {
+      expect(leggiPreavviso('[7,1]'), [7, 1]);
+      expect(leggiPreavviso('{3,0}'), [3, 0]);
+      expect(leggiPreavviso(null), preavvisoPredefinito);
+      expect(leggiPreavviso('[]'), isEmpty);
+
+      final spazio = await spazioPersonale();
+      final conto = await archivio.creaConto(spaceId: spazio, nome: 'Revolut', tipo: 'corrente');
+      final (id, _) = await archivio.scadenze.salva(
+        spaceId: spazio,
+        tipo: 'bolletta',
+        nome: 'Luce',
+        importoCent: -6000,
+        importoStimato: true,
+        frequenza: const Frequenza(UnitaFrequenza.mese, giorno: 10),
+        inizio: DateTime(2026, 1, 10),
+        accountId: conto,
+        giorniPreavviso: [1, 7, 1],
+      );
+      final riga = await db.get('SELECT giorni_preavviso FROM recurrences WHERE id = ?', [id]);
+      expect(riga['giorni_preavviso'], '[7,1]');
+      expect(
+        valoriPerServer('recurrences', {'giorni_preavviso': riga['giorni_preavviso']})['giorni_preavviso'],
+        [7, 1],
+      );
+      expect((await archivio.scadenze.scadenze().first).single.giorniPreavviso, [7, 1]);
+
+      // Windows: il 9 dicembre alle 10 l'avviso di "domani" (ore 9) è da mostrare
+      var adesso = DateTime(2026, 12, 9, 10);
+      final windows = CanaleFinto(programmabile: false);
+      final gestore = GestorePromemoria(archivio, windows, adesso: () => adesso);
+      await gestore.aggiorna();
+      expect(windows.mostrate, ['Scade domani: Luce | 60,00 € da pagare il 10 dicembre']);
+      await gestore.aggiorna();
+      expect(windows.mostrate, hasLength(1)); // non si ripete
+      adesso = DateTime(2026, 12, 9, 8); // prima dell'ora: niente di nuovo
+      await gestore.aggiorna();
+      expect(windows.mostrate, hasLength(1));
+
+      // Android: gli avvisi futuri vanno al sistema, nessuno mostrato dall'app
+      adesso = DateTime(2026, 12, 11, 12);
+      final android = CanaleFinto(programmabile: true);
+      final gestoreAndroid = GestorePromemoria(archivio, android, adesso: () => adesso);
+      await gestoreAndroid.aggiorna();
+      expect(android.mostrate, isEmpty);
+      expect(android.programmate.map((p) => p.quando).take(2), [
+        DateTime(2027, 1, 3, 9),
+        DateTime(2027, 1, 9, 9),
+      ]);
+
+      // spenti: niente programmato
+      await archivio.promemoria.impostaAttivi(false);
+      expect(await archivio.promemoria.attivi(), isFalse);
+      await gestoreAndroid.aggiorna();
+      expect(android.programmate, isEmpty);
+      await archivio.promemoria.impostaAttivi(true);
+      await archivio.promemoria.impostaOra(20);
+      await gestoreAndroid.aggiorna();
+      expect(android.programmate.first.quando, DateTime(2027, 1, 3, 20));
+    },
+  );
 }

@@ -6,10 +6,13 @@ plugins {
 
 android {
     namespace = "it.gestionefondi.gestione_fondi"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 richiede almeno la 37
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // richiesto dalle notifiche programmate (flutter_local_notifications)
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +49,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:fondi_core/fondi_core.dart';
 import 'package:powersync/powersync.dart' show PowerSyncDatabase;
 import 'package:uuid/uuid.dart';
+
+import 'promemoria.dart';
 
 const _uuid = Uuid();
 
@@ -34,6 +38,7 @@ class Scadenza {
     this.testo,
     this.note,
     this.numeroPagamenti = 0,
+    this.giorniPreavviso = preavvisoPredefinito,
   });
 
   final String id;
@@ -58,6 +63,9 @@ class Scadenza {
   final String? note;
   final StatoScadenza stato;
   final int numeroPagamenti;
+
+  /// Giorni prima della scadenza in cui arriva il promemoria (vuoto = nessuno).
+  final List<int> giorniPreavviso;
 
   bool get entrata => importoCent > 0;
   int get mensileCent => mensileEquivalenteCent(importoCent, frequenza);
@@ -117,6 +125,7 @@ class ArchivioScadenze {
       testo: x['fornitore'] as String?,
       note: x['note'] as String?,
       numeroPagamenti: pagamenti.length,
+      giorniPreavviso: leggiPreavviso(x['giorni_preavviso'] as String?),
       stato: statoScadenza(
         frequenza: frequenza,
         inizio: inizio,
@@ -155,6 +164,7 @@ class ArchivioScadenze {
     String? categoryId,
     String? testo,
     String? note,
+    List<int>? giorniPreavviso,
     Iterable<String> movimentiDaCollegare = const [],
   }) async {
     final valori = <String, Object?>{
@@ -169,6 +179,8 @@ class ArchivioScadenze {
       'data_inizio': _data(inizio),
       'fornitore': testo == null || normalizzaTesto(testo).isEmpty ? null : testo.trim(),
       'note': note == null || note.trim().isEmpty ? null : note.trim(),
+      if (giorniPreavviso != null)
+        'giorni_preavviso': jsonEncode(({...giorniPreavviso}.toList()..sort()).reversed.toList()),
     };
     final nuovoId = id ?? _uuid.v4();
     var collegati = 0;
