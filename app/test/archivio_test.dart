@@ -5,12 +5,15 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:gestione_fondi/dati/aggiornamenti.dart';
+import 'package:gestione_fondi/dati/analisi.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/avvisi.dart';
 import 'package:gestione_fondi/dati/backup.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
 import 'package:gestione_fondi/dati/consigli.dart';
+import 'package:gestione_fondi/dati/detraibili.dart';
+import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
 import 'package:gestione_fondi/dati/previsione.dart';
@@ -609,6 +612,54 @@ void main() {
     await inviaModifiche(db, scrittore);
     expect(scrittore.valori['budgets']!.first['modello'], 'categorie');
     expect(scrittore.valori['budget_lines']!.first['riporto'], 0);
+  });
+
+  test('budget con riporto: avanzi e sforamenti dei mesi passati si sommano al limite', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final svago = idCategoria('spesa.svago_prova');
+    await db.execute(
+      'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) '
+      "VALUES (?, NULL, 1, 'spesa', 'Svago', 'spesa.svago_prova')",
+      [svago],
+    );
+    final piani = ArchivioPiani(archivio, oggi: () => DateTime(2026, 12, 10));
+    await piani.impostaLimite(spaceId: personale, categoryId: svago, importoCent: 10000, riporto: true);
+    // il limite e' nato a ottobre (la data arriva dal server)
+    await db.execute("UPDATE budget_lines SET created_at = '2026-10-03T08:00:00Z'");
+    for (final (data, importo) in [
+      (DateTime(2026, 10, 5), 6000),
+      (DateTime(2026, 11, 7), 12000),
+      (DateTime(2026, 12, 2), 3000),
+    ]) {
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: importo,
+        data: data,
+        descrizione: 'Cinema',
+        categoryId: svago,
+      );
+    }
+    final riga = (await piani.budgetDelMese(personale)).righe.single;
+    // ottobre +40, novembre -20: restano 20 euro in piu' a dicembre
+    expect(riga.riporto, isTrue);
+    expect(riga.riportoCent, 2000);
+    expect(riga.limiteBaseCent, 10000);
+    expect((riga.andamento.limiteCent, riga.andamento.spesoCent), (12000, 3000));
+
+    // senza riporto conta solo il limite del mese
+    await piani.impostaLimite(spaceId: personale, categoryId: svago, importoCent: 10000, riporto: false);
+    final senza = (await piani.budgetDelMese(personale)).righe.single;
+    expect((senza.riporto, senza.riportoCent, senza.andamento.limiteCent), (false, 0, 10000));
+    // cambiare solo l'importo lascia la scelta com'era
+    await piani.impostaLimite(spaceId: personale, categoryId: svago, importoCent: 9000);
+    expect((await piani.budgetDelMese(personale)).righe.single.riporto, isFalse);
   });
 
   test('obiettivi: versamenti per persona, prelievi, conto collegato', () async {
@@ -2142,5 +2193,250 @@ void main() {
     expect(blocco.bloccato, isFalse);
     expect(blocco.impostazioni.attivo, isFalse);
     expect(blocco.impostazioni.biometria, isFalse);
+  });
+  test('spese detraibili: voci, rimborsi, divisioni, anni, file per il CAF con gli scontrini', () async {
+    final spazio = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: spazio, nome: 'Revolut', tipo: 'corrente');
+    for (final (chiave, parent, livello, rif) in [
+      ('spesa.salute', null, 1, null),
+      ('spesa.salute.farmacia', 'spesa.salute', 2, 'Spese sanitarie'),
+      ('spesa.salute.farmacia.farmaci', 'spesa.salute.farmacia', 3, null),
+      ('spesa.animali', null, 1, null),
+      ('spesa.animali.veterinario', 'spesa.animali', 2, 'Spese veterinarie'),
+      ('spesa.svago', null, 1, null),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, rif_730) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          'spesa',
+          chiave.split('.').last,
+          chiave,
+          rif,
+        ],
+      );
+    }
+    var n = 0;
+    Future<String> movimento(
+      String data,
+      int cent,
+      String descrizione,
+      List<(String, int)> parti, {
+      String tipo = 'uscita',
+      bool eliminato = false,
+    }) async {
+      final id = 'det${n++}';
+      await db.execute(
+        'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, descrizione, deleted_at) '
+        "VALUES (?, ?, ?, ?, 'registrato', ?, ?, ?, ?)",
+        [id, spazio, conto, tipo, data, cent, descrizione, eliminato ? '2026-01-01' : null],
+      );
+      for (final (i, (categoria, importo)) in parti.indexed) {
+        await db.execute(
+          'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) '
+          'VALUES (?, ?, ?, ?, ?)',
+          ['$id-$i', spazio, id, idCategoria(categoria), parti.length == 1 ? null : importo],
+        );
+      }
+      return id;
+    }
+
+    final farmacia = await movimento('2025-03-02', -4550, 'Farmacia Centrale', [
+      ('spesa.salute.farmacia.farmaci', -4550),
+    ]);
+    final veterinario = await movimento('2025-06-10', -60000, 'Clinica: Fido/Gatto', [
+      ('spesa.animali.veterinario', -60000),
+    ]);
+    await movimento('2025-07-01', -10000, 'Supermercato con farmacia', [
+      ('spesa.salute.farmacia.farmaci', -3000),
+      ('spesa.svago', -7000),
+    ]);
+    await movimento('2025-08-01', 1000, 'Reso farmacia', [
+      ('spesa.salute.farmacia.farmaci', 1000),
+    ], tipo: 'rimborso');
+    await movimento('2025-09-01', -9999, 'Eliminato', [('spesa.salute.farmacia', -9999)], eliminato: true);
+    await movimento('2026-01-05', -2000, 'Farmacia', [('spesa.salute.farmacia', -2000)]);
+
+    final scontrini = ArchivioScontrini(db, cartella: Directory('${cartella.path}/scontrini_730'));
+    final foto = Uint8List.fromList(List.generate(300, (i) => i % 256));
+    await scontrini.aggiungi(spaceId: spazio, transactionId: farmacia, byte: foto, estensione: 'jpg');
+    await scontrini.aggiungi(spaceId: spazio, transactionId: veterinario, byte: foto, estensione: 'pdf');
+    await scontrini.aggiungi(spaceId: spazio, transactionId: veterinario, byte: foto, estensione: 'pdf');
+
+    expect(annoDetraibiliPredefinito(DateTime(2026, 9, 30)), 2025);
+    expect(annoDetraibiliPredefinito(DateTime(2026, 10, 1)), 2026);
+
+    final dati = await archivio.detraibili(2025).first;
+    expect(dati.anni, [2026, 2025]);
+    expect(dati.spese.map((s) => '${s.descrizione} ${s.voce} ${s.importoCent}'), [
+      'Farmacia Centrale Spese sanitarie 4550',
+      'Clinica: Fido/Gatto Spese veterinarie 60000',
+      'Supermercato con farmacia Spese sanitarie 3000',
+      'Reso farmacia Spese sanitarie -1000',
+    ]);
+    expect(dati.totaleCent, 66550);
+    // sanitarie 65,50 sotto la franchigia; veterinarie: 550 - 129,11 al 19%
+    expect(dati.detrazioneCent, 7997);
+    expect(dati.senzaScontrino.map((s) => s.descrizione), ['Supermercato con farmacia']);
+    expect(dati.scontrini[veterinario], hasLength(2));
+
+    final soloExcel = await archivio.fileDetraibili(dati);
+    expect(soloExcel.nome, 'Spese_detraibili_2025.xlsx');
+    expect(soloExcel.zip, isFalse);
+
+    final file = await archivio.fileDetraibili(dati, archivioScontrini: scontrini);
+    expect(file.nome, 'Spese_detraibili_2025.zip');
+    expect(file.scontrini, 3);
+    expect(file.mancanti, 0);
+    final contenuto = leggiZip(file.byte);
+    expect(contenuto.keys, [
+      'Spese_detraibili_2025.xlsx',
+      'scontrini/2025-03-02 Farmacia Centrale.jpg',
+      'scontrini/2025-06-10 Clinica Fido Gatto.pdf',
+      'scontrini/2025-06-10 Clinica Fido Gatto (2).pdf',
+    ]);
+    expect(contenuto['scontrini/2025-03-02 Farmacia Centrale.jpg'], foto);
+    final elenco = utf8.decode(
+      leggiZip(contenuto['Spese_detraibili_2025.xlsx']!)['xl/worksheets/sheet2.xml']!,
+    );
+    expect(
+      elenco,
+      contains(
+        'scontrini/2025-06-10 Clinica Fido Gatto.pdf, scontrini/2025-06-10 Clinica Fido Gatto (2).pdf',
+      ),
+    );
+  });
+  test('letture del contatore: consumi, prezzo dalle bollette, eliminazione e invio al server', () async {
+    final spazio = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: spazio, nome: 'Revolut', tipo: 'corrente');
+    await db.execute(
+      'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, NULL, 1, ?, ?, ?)',
+      [idCategoria('spesa.casa.utenze.gas'), 'spesa', 'Gas', 'spesa.casa.utenze.gas'],
+    );
+    final (gas, _) = await archivio.scadenze.salva(
+      spaceId: spazio,
+      tipo: 'bolletta',
+      nome: 'Gas',
+      importoCent: -6000,
+      importoStimato: true,
+      frequenza: Frequenza.bimestrale,
+      inizio: DateTime(2025, 3, 20),
+      accountId: conto,
+      categoryId: idCategoria('spesa.casa.utenze.gas'),
+    );
+    final scadenza = (await archivio.scadenze.elenco()).single;
+    expect(unitaPerVoce(voceDaCategoria(scadenza.chiaveCategoria)?.chiave), 'Smc');
+
+    // bollette pagate e collegate alla scadenza
+    for (var m = 2; m <= 12; m += 2) {
+      await db.execute(
+        'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, descrizione, recurrence_id) '
+        "VALUES (?, ?, ?, 'uscita', 'registrato', ?, -6000, 'Bolletta gas', ?)",
+        ['bol$m', spazio, conto, DateTime(2025, 1 + m, 20).toIso8601String().substring(0, 10), gas],
+      );
+    }
+    Future<AnalisiConsumi> consumi() =>
+        archivio.consumi(gas, unita: 'Smc', oggi: () => DateTime(2026, 6, 1)).first;
+    expect((await consumi()).letture, isEmpty);
+    for (var m = 0; m <= 12; m += 2) {
+      final giorno = DateTime(2025, 1 + m, 1);
+      await archivio.aggiungiLettura(
+        spaceId: spazio,
+        recurrenceId: gas,
+        data: giorno,
+        lettura: 100.0 + giorno.difference(DateTime(2025)).inDays * 2,
+        unita: 'Smc',
+      );
+    }
+    await expectLater(
+      archivio.aggiungiLettura(
+        spaceId: spazio,
+        recurrenceId: gas,
+        data: DateTime(2026),
+        lettura: -1,
+        unita: 'Smc',
+      ),
+      throwsArgumentError,
+    );
+    final a = await consumi();
+    expect(a.unita, 'Smc');
+    expect(a.letture, hasLength(7));
+    expect(a.periodi, hasLength(6));
+    expect(a.alGiorno, closeTo(2, 1e-9));
+    // 360 euro per 730 Smc: circa 0,493 euro/Smc
+    expect(a.costoDaBollette, isTrue);
+    expect(a.costoUnitarioMillesimi, 493);
+
+    await archivio.eliminaLettura(a.letture.first.id);
+    expect((await consumi()).letture, hasLength(6));
+
+    final scrittore = ScrittoreFinto();
+    await inviaModifiche(db, scrittore);
+    final inviate = scrittore.valori['bill_readings']!;
+    expect(inviate.first['unita'], 'Smc');
+    expect(inviate.first['recurrence_id'], gas);
+    expect(inviate.first['lettura'], 100.0);
+    expect(scrittore.chiamate.where((c) => c.contains('bill_readings')), isNotEmpty);
+  });
+  test('beni e debiti: valore aggiornato senza spese né entrate, fuori dai soldi disponibili', () async {
+    final spazio = await spazioPersonale();
+    final partenza = DateTime(2026, 1, 1);
+    await archivio.creaConto(
+      spaceId: spazio,
+      nome: 'Conto',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: partenza,
+    );
+    final auto = await archivio.creaConto(
+      spaceId: spazio,
+      nome: 'Auto',
+      tipo: 'investimenti',
+      saldoInizialeCent: 1500000,
+      dataSaldoIniziale: partenza,
+    );
+    await archivio.creaConto(
+      spaceId: spazio,
+      nome: 'Mutuo',
+      tipo: 'prestito',
+      saldoInizialeCent: -12000000,
+      dataSaldoIniziale: partenza,
+    );
+
+    final id = await archivio.aggiornaValore(auto, valoreCent: 1400000, data: DateTime(2026, 6, 1));
+    expect(id, isNotNull);
+    final movimento = await db.get(
+      'SELECT tipo, importo_cent, descrizione, giroconto_id FROM transactions WHERE id = ?',
+      [id],
+    );
+    expect(movimento['tipo'], 'giroconto');
+    expect(movimento['importo_cent'], -100000);
+    expect(movimento['descrizione'], descrizioneAggiornamentoValore);
+    expect(movimento['giroconto_id'], isNull);
+    expect(await archivio.aggiornaValore(auto, valoreCent: 1400000, data: DateTime(2026, 6, 2)), isNull);
+    await expectLater(
+      archivio.aggiornaValore(auto, valoreCent: 1, data: DateTime(2025, 12, 31)),
+      throwsArgumentError,
+    );
+
+    final tutto = await archivio.patrimonio.calcola(dal: DateTime(2026, 6, 1), al: DateTime(2026, 6, 2));
+    expect(tutto.perGruppo(), {
+      GruppoPatrimonio.liquidita: 100000,
+      GruppoPatrimonio.investimenti: 1400000,
+      GruppoPatrimonio.debiti: -12000000,
+    });
+    expect(tutto.attuale, 100000 + 1400000 - 12000000);
+    final liquidi = await archivio.patrimonio.calcola(
+      dal: DateTime(2026, 6, 1),
+      al: DateTime(2026, 6, 2),
+      soloLiquidi: true,
+    );
+    expect(liquidi.attuale, 100000);
+    // non e' una spesa
+    final analisi = await archivio.analisi(da: DateTime(2026, 6), a: DateTime(2026, 6)).first;
+    final giugno = analisi.totali[chiaveMese(DateTime(2026, 6))];
+    expect((giugno?.entrateCent ?? 0, giugno?.usciteCent ?? 0), (0, 0));
   });
 }

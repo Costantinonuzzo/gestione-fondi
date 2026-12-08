@@ -76,4 +76,12 @@ void main() {
     expect(ultimoMese.mesiRimasti, 1);
     expect(ultimoMese.alMeseCent, 100000);
   });
+
+  test('budget con riporto: avanzi e sforamenti dei mesi passati', () {
+    expect(riportoBudget(30000, const []), 0);
+    expect(riportoBudget(30000, const [25000, 32000]), 3000);
+    expect(riportoBudget(10000, const [15000]), -5000);
+    // contano solo gli ultimi 12 mesi
+    expect(riportoBudget(1000, List.filled(20, 0)), 12000);
+  });
 }

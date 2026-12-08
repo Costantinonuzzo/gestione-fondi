@@ -75,6 +75,9 @@ class VoceInAttesa {
   final String descrizione;
 }
 
+/// Descrizione dei movimenti che aggiornano il valore di un bene o di un debito.
+const descrizioneAggiornamentoValore = 'Aggiornamento del valore';
+
 class VoceMovimento {
   VoceMovimento({
     required this.id,
@@ -461,7 +464,11 @@ class Archivio {
   Stream<List<VoceMovimento>> movimenti({int limite = 500}) =>
       perSezione((tipo) => _movimenti(limite: limite, tipoSpazio: tipo));
 
-  Stream<List<VoceMovimento>> _movimenti({required int limite, String? tipoSpazio}) => db
+  /// Un movimento (per aprirne la scheda da altre schermate).
+  Future<VoceMovimento?> movimento(String id) async =>
+      (await _movimenti(limite: 1, id: id).first).firstOrNull;
+
+  Stream<List<VoceMovimento>> _movimenti({required int limite, String? tipoSpazio, String? id}) => db
       .watch(
         '''
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, t.importo_cent, t.tipo,
@@ -479,12 +486,12 @@ class Archivio {
         JOIN accounts a ON a.id = t.account_id
         LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
         LEFT JOIN categories c ON c.id = s.category_id
-        WHERE t.deleted_at IS NULL AND t.stato = 'registrato'$_soloSezione
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato'$_soloSezione AND (? IS NULL OR t.id = ?)
         GROUP BY t.id
         ORDER BY t.data DESC, t.created_at DESC
         LIMIT ?
       ''',
-        parameters: [tipoSpazio, tipoSpazio, limite],
+        parameters: [tipoSpazio, tipoSpazio, id, id, limite],
       )
       .map(
         (r) => [
@@ -1100,6 +1107,47 @@ class Archivio {
         });
       }
       return giroconto;
+    });
+  }
+
+  /// Nuovo valore di un bene, un investimento o un prestito: un giroconto
+  /// senza controparte con la differenza dal saldo di quel giorno, cosi' non
+  /// conta ne' come spesa ne' come entrata. Null se il valore e' gia' quello.
+  Future<String?> aggiornaValore(String accountId, {required int valoreCent, required DateTime data}) {
+    final utente = _utente;
+    return db.writeTransaction((tx) async {
+      final r = await tx.get(
+        """
+        SELECT a.data_saldo_iniziale, COALESCE(a.saldo_iniziale_cent, 0) + COALESCE((
+          SELECT SUM(t.importo_cent) FROM transactions t
+          WHERE t.account_id = a.id AND t.stato = 'registrato' AND t.deleted_at IS NULL
+            AND t.data >= COALESCE(a.data_saldo_iniziale, '0000-00-00') AND t.data <= ?), 0) AS saldo
+        FROM accounts a WHERE a.id = ?
+        """,
+        [_data(data), accountId],
+      );
+      final partenza = DateTime.tryParse('${r['data_saldo_iniziale'] ?? ''}');
+      if (partenza != null && data.isBefore(DateTime(partenza.year, partenza.month, partenza.day))) {
+        throw ArgumentError('La data è prima del saldo di partenza del conto: cambia il saldo di partenza.');
+      }
+      final differenza = valoreCent - (r['saldo'] as int);
+      if (differenza == 0) return null;
+      final info = await _infoConto(tx.getAll, accountId);
+      final id = _uuid.v4();
+      await _inserisci(tx.execute, 'transactions', {
+        'id': id,
+        'space_id': info.spaceId,
+        'account_id': accountId,
+        'tipo': 'giroconto',
+        'stato': 'registrato',
+        'data': _data(data),
+        'importo_cent': differenza,
+        'valuta': 'EUR',
+        'importo_eur_cent': differenza,
+        'descrizione': descrizioneAggiornamentoValore,
+        'created_by': utente,
+      });
+      return id;
     });
   }
 

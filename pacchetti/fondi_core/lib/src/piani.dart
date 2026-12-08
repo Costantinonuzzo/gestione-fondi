@@ -53,6 +53,19 @@ class AndamentoBudget {
   double get quota => limiteCent <= 0 ? (spesoCent > 0 ? 1 : 0) : spesoCent / limiteCent;
 }
 
+/// Mesi passati che contano per il riporto di un budget.
+const mesiRiporto = 12;
+
+/// Avanzo accumulato da un limite con riporto: la somma di limite - speso dei
+/// mesi passati (al massimo gli ultimi [mesiRiporto]). Negativo se si e' speso
+/// piu' del limite: lo sforamento si recupera nei mesi dopo.
+int riportoBudget(int limiteCent, List<int> spesoMesiPassati) {
+  final mesi = spesoMesiPassati.length > mesiRiporto
+      ? spesoMesiPassati.sublist(spesoMesiPassati.length - mesiRiporto)
+      : spesoMesiPassati;
+  return mesi.fold<int>(0, (t, speso) => t + limiteCent - speso);
+}
+
 /// Limite proposto da una serie di spese mensili (positive): la media,
 /// arrotondata per eccesso ai 5 euro. Null se non c'e' spesa.
 int? limiteSuggerito(List<int> speseMensili) {

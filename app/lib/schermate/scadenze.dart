@@ -11,7 +11,10 @@ import '../comune/settori.dart';
 import '../dati/archivio.dart';
 import '../dati/scadenze.dart';
 import '../dati/servizi.dart';
+import 'abbonamenti.dart';
+import 'calendario.dart';
 import 'cruscotto.dart' show Riquadro;
+import 'letture.dart';
 
 /// Abbonamenti, bollette, affitto, bollo: cosa sta per arrivare e quanto
 /// pesano ogni mese.
@@ -53,6 +56,11 @@ class _ScadenzeState extends State<Scadenze> {
         title: const Text('Scadenze'),
         actions: [
           IconButton(
+            tooltip: 'Calendario con il saldo previsto',
+            onPressed: () => apriCalendario(context),
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
+          IconButton(
             tooltip: 'Cerca abbonamenti nei movimenti',
             onPressed: _aggiornaProposte,
             icon: const Icon(Icons.refresh),
@@ -73,6 +81,7 @@ class _ScadenzeState extends State<Scadenze> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
               _Riepilogo(elenco),
+              const RiquadroAbbonamenti(),
               _PerSettore(elenco),
               FutureBuilder<List<RicorrenzaProposta>>(
                 future: _proposte,
@@ -804,6 +813,19 @@ class _EditorState extends State<_Editor> {
                   hintText: 'es. numero contratto, scadenza disdetta',
                 ),
               ),
+              if (e != null && _tipo == 'bolletta') ...[
+                const SizedBox(height: 12),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: const Icon(Icons.speed_outlined),
+                    title: const Text('Letture del contatore e consumi'),
+                    subtitle: const Text('Quanto consumi, prezzo per unità, confronto con l\'anno scorso'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => apriLetture(context, e!),
+                  ),
+                ),
+              ],
               if (e != null && e!.numeroPagamenti > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),

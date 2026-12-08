@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fondi_core/fondi_core.dart' show tipiNonLiquidi;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,8 +13,10 @@ import '../comune/sezione.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import 'analisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
+import 'detraibili.dart';
 import 'dettaglio_categoria.dart';
 import 'esporta.dart';
 import 'nuovo_movimento.dart';
@@ -53,6 +56,16 @@ class _CruscottoState extends State<Cruscotto> {
       appBar: AppBar(
         title: const Text('Cruscotto'),
         actions: [
+          IconButton(
+            tooltip: 'Confronti e resoconto dell\'anno',
+            onPressed: () => apriAnalisi(context),
+            icon: const Icon(Icons.insights_outlined),
+          ),
+          IconButton(
+            tooltip: 'Spese detraibili per il 730',
+            onPressed: () => apriDetraibili(context),
+            icon: const Icon(Icons.receipt_long_outlined),
+          ),
           IconButton(
             tooltip: 'Esporta in Excel',
             onPressed: () => apriEsportazione(context),
@@ -489,10 +502,14 @@ class _ElencoContiState extends State<_ElencoConti> {
   Widget _elenco(BuildContext context, List<Conto> conti) {
     final spazi = widget.spazi;
     final testo = Theme.of(context).textTheme;
-    final totale = conti.fold<int>(0, (t, c) => t + c.saldoCent);
+    final liquidi = conti.where((c) => !tipiNonLiquidi.contains(c.tipo)).toList();
+    final altri = conti.where((c) => tipiNonLiquidi.contains(c.tipo)).toList();
+    // beni, investimenti e prestiti non sono soldi da spendere: fuori dal totale
+    final totale = liquidi.fold<int>(0, (t, c) => t + c.saldoCent);
     final gruppi = [
-      ('Conti condivisi', conti.where((c) => c.spazioCondiviso).toList()),
-      ('Conti personali', conti.where((c) => !c.spazioCondiviso).toList()),
+      ('Conti condivisi', liquidi.where((c) => c.spazioCondiviso).toList()),
+      ('Conti personali', liquidi.where((c) => !c.spazioCondiviso).toList()),
+      ('Beni, investimenti e prestiti · ${euro(altri.fold<int>(0, (t, c) => t + c.saldoCent))}', altri),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

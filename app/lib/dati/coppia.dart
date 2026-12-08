@@ -104,6 +104,8 @@ class ArchivioCoppia {
              pagato_da
       FROM transactions
       WHERE space_id = ? AND deleted_at IS NULL AND stato = 'registrato'
+        -- beni, investimenti e prestiti non sono soldi messi in comune
+        AND account_id NOT IN (SELECT id FROM accounts WHERE tipo IN ('investimenti', 'prestito'))
       ''',
       [spazio],
     );

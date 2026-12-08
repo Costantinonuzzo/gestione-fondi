@@ -14,18 +14,57 @@ import '../dati/servizi.dart';
 /// Salva i byte di un file scelto dall'utente; restituisce dove (null = annullato).
 typedef SalvaFile = Future<String?> Function(String nome, Uint8List byte);
 
-Future<String?> _salvaConDialogo(String nome, Uint8List byte) async {
+/// Dialogo "Salva con nome" per un file Excel o zip (dall'estensione di [nome]).
+Future<String?> salvaFileConDialogo(String nome, Uint8List byte, {String titolo = 'Salva il file'}) async {
+  final zip = nome.toLowerCase().endsWith('.zip');
+  final estensioni = [zip ? 'zip' : 'xlsx'];
   final uri = await FilePicker.saveFile(
-    dialogTitle: 'Salva il resoconto',
+    dialogTitle: titolo,
     fileName: nome,
     bytes: byte,
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    darwinOptions: const DarwinOptions(saveExtensions: ['xlsx']),
-    windowsOptions: const WindowsOptions(saveExtensions: ['xlsx']),
-    linuxOptions: const LinuxOptions(saveExtensions: ['xlsx']),
+    mimeType: zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    darwinOptions: DarwinOptions(saveExtensions: estensioni),
+    windowsOptions: WindowsOptions(saveExtensions: estensioni),
+    linuxOptions: LinuxOptions(saveExtensions: estensioni),
   );
   if (uri == null) return null;
   return uri.scheme == 'file' ? uri.toFilePath() : nome;
+}
+
+Future<String?> _salvaConDialogo(String nome, Uint8List byte) =>
+    salvaFileConDialogo(nome, byte, titolo: 'Salva il resoconto');
+
+/// Crea e salva il resoconto Excel di un periodo qualsiasi (es. un anno intero).
+Future<void> esportaResoconto(
+  BuildContext context, {
+  required DateTime da,
+  required DateTime a,
+  Spazio? spazio,
+  SalvaFile? salva,
+}) async {
+  final archivio = Servizi.of(context).archivio;
+  final messaggi = ScaffoldMessenger.of(context);
+  try {
+    final resoconto = await archivio.resoconto(da: da, a: a, spazio: spazio);
+    final byte = creaResocontoXlsx(resoconto, comprimi: ZLibEncoder(raw: true).convert);
+    final dove = await (salva ?? _salvaConDialogo)(nomeResoconto(resoconto.spazio, da, a), byte);
+    if (dove == null) return;
+    messaggi.showSnackBar(
+      SnackBar(content: Text('Resoconto salvato: $dove (${resoconto.righe.length} movimenti)')),
+    );
+  } catch (e) {
+    messaggi.showSnackBar(
+      SnackBar(content: Text('Non sono riuscito a creare il file: ${messaggioErrore(e)}')),
+    );
+  }
+}
+
+/// Nome del file del resoconto: Resoconto_Casa_2026-01_2026-12.xlsx
+String nomeResoconto(String spazio, DateTime da, DateTime a) {
+  String mese(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
+  final nome = spazio.replaceAll(RegExp(r'[^A-Za-z0-9À-ÿ ]'), '').trim().replaceAll(' ', '_');
+  final periodo = mese(da) == mese(a) ? mese(da) : '${mese(da)}_${mese(a)}';
+  return 'Resoconto_${nome.isEmpty ? 'spazio' : nome}_$periodo.xlsx';
 }
 
 /// "al 3 marzo" ma "all'8 marzo" e "all'11 marzo" (dal / dall').
@@ -63,13 +102,6 @@ class _EsportaState extends State<_Esporta> {
     _spazi ??= Servizi.of(context).archivio.spazi().first;
   }
 
-  String _nomeFile(String spazio, DateTime da, DateTime a) {
-    String mese(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
-    final nome = spazio.replaceAll(RegExp(r'[^A-Za-z0-9À-ÿ ]'), '').trim().replaceAll(' ', '_');
-    final periodo = mese(da) == mese(a) ? mese(da) : '${mese(da)}_${mese(a)}';
-    return 'Resoconto_${nome.isEmpty ? 'spazio' : nome}_$periodo.xlsx';
-  }
-
   Future<void> _crea(List<Spazio> spazi) async {
     final archivio = Servizi.of(context).archivio;
     final messaggi = ScaffoldMessenger.of(context);
@@ -83,7 +115,7 @@ class _EsportaState extends State<_Esporta> {
       final spazio = spazi.where((s) => s.id == _spazio).firstOrNull;
       final resoconto = await archivio.resoconto(da: da, a: a, spazio: spazio);
       final byte = creaResocontoXlsx(resoconto, comprimi: ZLibEncoder(raw: true).convert);
-      final dove = await widget.salva(_nomeFile(resoconto.spazio, da, a), byte);
+      final dove = await widget.salva(nomeResoconto(resoconto.spazio, da, a), byte);
       if (dove == null) {
         if (mounted) setState(() => _lavoro = false);
         return;

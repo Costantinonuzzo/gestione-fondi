@@ -28,6 +28,9 @@ enum AzioneConsiglio {
 
   /// Apre il dettaglio della categoria ([Consiglio.categoryId]).
   apriCategoria,
+
+  /// Apre le spese detraibili per il 730.
+  apriDetraibili,
 }
 
 class Consiglio {
@@ -502,6 +505,7 @@ List<Consiglio> _detraibili(DatiConsigli d, DateTime meseCorrente) {
           'Conserva scontrini parlanti e fatture, servono per la detrazione.',
       dato: voci.map((e) => '${e.key} ${_e(e.value)}').join(' · '),
       periodo: meseCorrente,
+      azione: AzioneConsiglio.apriDetraibili,
     ),
   ];
 }

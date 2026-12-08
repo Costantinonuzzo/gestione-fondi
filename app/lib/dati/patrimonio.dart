@@ -15,8 +15,14 @@ class ArchivioPatrimonio {
         .asyncMap((_) => calcola(dal: dal, al: al, tipoSpazio: tipo)),
   );
 
-  /// Con [tipoSpazio] ('personale' o 'condiviso') solo i conti di quel tipo di spazio.
-  Future<AndamentoSaldi> calcola({required DateTime dal, required DateTime al, String? tipoSpazio}) async {
+  /// Con [tipoSpazio] ('personale' o 'condiviso') solo i conti di quel tipo di spazio;
+  /// con [soloLiquidi] senza beni, investimenti e prestiti ([tipiNonLiquidi]).
+  Future<AndamentoSaldi> calcola({
+    required DateTime dal,
+    required DateTime al,
+    String? tipoSpazio,
+    bool soloLiquidi = false,
+  }) async {
     final conti = await archivio.db.getAll(
       '''
       SELECT a.id, a.nome, a.tipo, s.tipo AS tipo_spazio, COALESCE(a.saldo_iniziale_cent, 0) AS saldo,
@@ -24,7 +30,7 @@ class ArchivioPatrimonio {
       FROM accounts a JOIN spaces s ON s.id = a.space_id
       -- come il totale del cruscotto: i conti archiviati non contano
       WHERE a.deleted_at IS NULL AND s.deleted_at IS NULL AND COALESCE(a.archiviato, 0) = 0
-        AND (? IS NULL OR s.tipo = ?)
+        AND (? IS NULL OR s.tipo = ?)${soloLiquidi ? " AND a.tipo NOT IN ('investimenti', 'prestito')" : ''}
       ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
     ''',
       [tipoSpazio, tipoSpazio],

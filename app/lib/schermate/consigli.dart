@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dati/servizi.dart';
+import 'detraibili.dart';
 import 'dettaglio_categoria.dart';
 import 'piani.dart';
 import 'scadenze.dart';
@@ -22,6 +23,7 @@ String? _etichettaAzione(AzioneConsiglio? a) => switch (a) {
   AzioneConsiglio.creaFondoEmergenze => 'Crea l\'obiettivo',
   AzioneConsiglio.apriScadenze => 'Vedi le scadenze',
   AzioneConsiglio.apriCategoria => 'Vedi la categoria',
+  AzioneConsiglio.apriDetraibili => 'Vedi le spese',
   null => null,
 };
 
@@ -42,6 +44,8 @@ Future<void> _esegui(BuildContext context, Consiglio c) async {
               DettaglioCategoria(macroId: percorso.first.id, nome: percorso.first.nome, mese: c.periodo),
         ),
       );
+    case AzioneConsiglio.apriDetraibili:
+      await apriDetraibili(context);
     case null:
       return;
   }

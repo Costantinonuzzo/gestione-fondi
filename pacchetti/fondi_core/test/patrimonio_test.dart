@@ -57,6 +57,39 @@ void main() {
     expect((comp.attivita, comp.passivita), (133500, -3000));
   });
 
+  test('gruppi del patrimonio: liquidità, beni, crediti e debiti', () {
+    ContoStorico conto(String id, String tipo, int saldo) => ContoStorico(
+          id: id,
+          nome: id,
+          tipo: tipo,
+          condiviso: false,
+          saldoInizialeCent: saldo,
+          dataSaldoIniziale: DateTime(2026, 1, 1),
+        );
+    final a = AndamentoSaldi.calcola(
+      conti: [
+        conto('mutuo', 'prestito', -12000000),
+        conto('auto', 'investimenti', 900000),
+        conto('conto', 'corrente', 250000),
+        conto('amico', 'prestito', 20000),
+        conto('carta', 'carta_credito', -3000),
+        conto('carta2', 'carta_credito', 0),
+      ],
+      movimenti: [MovimentoGiorno('auto', DateTime(2026, 6, 1), -100000)],
+      dal: DateTime(2026, 12, 1),
+      al: DateTime(2026, 12, 2),
+    );
+    expect(a.perGruppo(), {
+      GruppoPatrimonio.liquidita: 250000,
+      GruppoPatrimonio.investimenti: 800000,
+      GruppoPatrimonio.crediti: 20000,
+      GruppoPatrimonio.debiti: -12003000,
+    });
+    expect(a.perGruppo().keys.first, GruppoPatrimonio.liquidita);
+    expect(gruppoConto('salvadanaio', 100), GruppoPatrimonio.liquidita);
+    expect(tipiNonLiquidi, {'investimenti', 'prestito'});
+  });
+
   test('periodo prima di ogni conto: nessun valore', () {
     final a = AndamentoSaldi.calcola(
       conti: [personale],

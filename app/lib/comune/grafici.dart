@@ -189,10 +189,26 @@ class PuntoMese {
 /// Colonne affiancate di entrate e uscite per mese, su un solo asse.
 /// Passando il mouse (o tenendo premuto) su un mese compaiono i valori.
 class ColonneMensili extends StatelessWidget {
-  const ColonneMensili({super.key, required this.punti, this.altezza = 220, this.onTapMese});
+  const ColonneMensili({
+    super.key,
+    required this.punti,
+    this.altezza = 220,
+    this.onTapMese,
+    this.serieUnica,
+    this.formatoAsse = euroCompatto,
+    this.formatoValore = euro,
+  });
   final List<PuntoMese> punti;
   final double altezza;
   final ValueChanged<DateTime>? onTapMese;
+
+  /// Testo dei valori, in centesimi (per grandezze diverse dagli euro:
+  /// valore x 100).
+  final String Function(int centesimi) formatoAsse;
+  final String Function(int centesimi) formatoValore;
+
+  /// Con un nome (es. "Spesa") mostra solo le uscite, in una serie, senza legenda.
+  final String? serieUnica;
 
   static final _mese = DateFormat('MMM', 'it_IT');
   static final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
@@ -219,7 +235,10 @@ class ColonneMensili extends StatelessWidget {
     final colori = ColoriGrafici.of(context);
     final testo = Theme.of(context).textTheme;
     final (passo, linee) = _asse(
-      punti.fold<int>(0, (m, p) => math.max(m, math.max(p.entrateCent, p.usciteCent))),
+      punti.fold<int>(
+        0,
+        (m, p) => math.max(m, serieUnica != null ? p.usciteCent : math.max(p.entrateCent, p.usciteCent)),
+      ),
     );
     final massimo = passo * linee;
 
@@ -239,8 +258,10 @@ class ColonneMensili extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(spacing: 16, children: [legenda(colori.serie1, 'Entrate'), legenda(colori.serie2, 'Uscite')]),
-        const SizedBox(height: 12),
+        if (serieUnica == null) ...[
+          Wrap(spacing: 16, children: [legenda(colori.serie1, 'Entrate'), legenda(colori.serie2, 'Uscite')]),
+          const SizedBox(height: 12),
+        ],
         SizedBox(
           height: altezza,
           child: LayoutBuilder(
@@ -263,7 +284,7 @@ class ColonneMensili extends StatelessWidget {
                       width: 52,
                       top: y(i) - 8,
                       child: Text(
-                        euroCompatto(passo * i),
+                        formatoAsse(passo * i),
                         textAlign: TextAlign.right,
                         style: testo.labelSmall,
                       ),
@@ -280,11 +301,12 @@ class ColonneMensili extends StatelessWidget {
                         for (final p in punti)
                           Expanded(
                             child: Tooltip(
-                              message:
-                                  '${_meseAnno.format(p.mese)}\n'
-                                  'Entrate ${euro(p.entrateCent)}\n'
-                                  'Uscite ${euro(p.usciteCent)}\n'
-                                  'Risparmio ${euro(p.risparmioCent)}',
+                              message: serieUnica != null
+                                  ? '${_meseAnno.format(p.mese)}\n$serieUnica ${formatoValore(p.usciteCent)}'
+                                  : '${_meseAnno.format(p.mese)}\n'
+                                        'Entrate ${euro(p.entrateCent)}\n'
+                                        'Uscite ${euro(p.usciteCent)}\n'
+                                        'Risparmio ${euro(p.risparmioCent)}',
                               waitDuration: const Duration(milliseconds: 150),
                               child: InkWell(
                                 onTap: onTapMese == null ? null : () => onTapMese!(p.mese),
@@ -298,7 +320,10 @@ class ColonneMensili extends StatelessWidget {
                                               cent <= 0 ? 0 : math.max(2, area * cent / massimo);
                                           final larghezza = math.min(
                                             24.0,
-                                            math.max(4.0, (c.maxWidth - 8) / 2 - 1),
+                                            math.max(
+                                              4.0,
+                                              (c.maxWidth - 8) / (serieUnica != null ? 1 : 2) - 1,
+                                            ),
                                           );
                                           Widget barra(int cent, Color colore) => Container(
                                             width: larghezza,
@@ -313,11 +338,15 @@ class ColonneMensili extends StatelessWidget {
                                           return Row(
                                             mainAxisAlignment: MainAxisAlignment.center,
                                             crossAxisAlignment: CrossAxisAlignment.end,
-                                            children: [
-                                              barra(p.entrateCent, colori.serie1),
-                                              const SizedBox(width: 2), // spazio tra le colonne affiancate
-                                              barra(p.usciteCent, colori.serie2),
-                                            ],
+                                            children: serieUnica != null
+                                                ? [barra(p.usciteCent, colori.serie1)]
+                                                : [
+                                                    barra(p.entrateCent, colori.serie1),
+                                                    const SizedBox(
+                                                      width: 2,
+                                                    ), // spazio tra le colonne affiancate
+                                                    barra(p.usciteCent, colori.serie2),
+                                                  ],
                                           );
                                         },
                                       ),

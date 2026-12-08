@@ -81,6 +81,24 @@ const schema = Schema([
     ],
   ),
   Table(
+    'bill_readings',
+    [
+      Column.text('space_id'),
+      Column.text('recurrence_id'),
+      Column.text('data'),
+      Column.real('lettura'),
+      Column.text('unita'),
+      Column.real('consumo'),
+      Column.integer('costo_unitario_millesimi'),
+      Column.text('created_at'),
+      Column.text('updated_at'),
+      Column.text('deleted_at'),
+    ],
+    indexes: [
+      Index('letture_scadenza', [IndexedColumn('recurrence_id')]),
+    ],
+  ),
+  Table(
     'transactions',
     [
       Column.text('space_id'),

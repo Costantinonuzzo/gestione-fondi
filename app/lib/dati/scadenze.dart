@@ -256,6 +256,13 @@ class ArchivioScadenze {
     await tx.execute('UPDATE transactions SET recurrence_id = NULL WHERE recurrence_id = ?', [id]);
   });
 
+  /// Disattiva una scadenza (es. abbonamento disdetto): sparisce da scadenze,
+  /// previsioni e promemoria; i pagamenti collegati restano.
+  Future<void> disattiva(String id) => db.execute(
+    'UPDATE recurrences SET attiva = 0, updated_at = ? WHERE id = ?',
+    [DateTime.now().toUtc().toIso8601String(), id],
+  );
+
   /// Pagamenti ricorrenti trovati negli ultimi 13 mesi e non ancora salvati come scadenze.
   Future<List<RicorrenzaProposta>> proposte() async {
     final adesso = oggi();

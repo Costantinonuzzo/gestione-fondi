@@ -11,9 +11,25 @@ String _data(DateTime d) =>
 String _adesso() => DateTime.now().toUtc().toIso8601String();
 
 class RigaBudget {
-  RigaBudget({required this.id, required this.categoryId, required this.nome, required this.andamento});
+  RigaBudget({
+    required this.id,
+    required this.categoryId,
+    required this.nome,
+    required this.andamento,
+    this.riporto = false,
+    this.riportoCent = 0,
+  });
   final String id;
   final String categoryId;
+
+  /// L'avanzo (o lo sforamento) passa al mese dopo.
+  final bool riporto;
+
+  /// Avanzo accumulato dai mesi passati, gia' compreso nel limite di [andamento].
+  final int riportoCent;
+
+  /// Limite scelto, senza l'avanzo.
+  int get limiteBaseCent => andamento.limiteCent - riportoCent;
 
   /// Percorso leggibile della categoria ("Alimentari › Spesa").
   final String nome;
@@ -111,27 +127,51 @@ class ArchivioPiani {
     final albero = await archivio.categorie().first;
     final righe = await archivio.db.getAll(
       '''
-      SELECT l.id, l.category_id, l.importo_cent FROM budget_lines l
+      SELECT l.id, l.category_id, l.importo_cent, COALESCE(l.riporto, 0) AS riporto, l.created_at
+      FROM budget_lines l
       JOIN budgets b ON b.id = l.budget_id AND b.deleted_at IS NULL
       WHERE l.space_id = ? AND l.deleted_at IS NULL
     ''',
       [spaceId],
     );
     final spese = _perRamo(albero, await _spese(spaceId, m, DateTime(m.year, m.month + 1)));
-    final elenco = [
-      for (final r in righe)
+    // spese dei mesi passati, lette una volta sola per tutti i limiti con riporto
+    final passati = <int, Map<String, int>>{};
+    Future<Map<String, int>> mesePassato(int indietro) async => passati[indietro] ??= _perRamo(
+      albero,
+      await _spese(spaceId, DateTime(m.year, m.month - indietro), DateTime(m.year, m.month - indietro + 1)),
+    );
+    final elenco = <RigaBudget>[];
+    for (final r in righe) {
+      final categoria = r['category_id'] as String;
+      final limite = r['importo_cent'] as int;
+      final conRiporto = r['riporto'] == 1;
+      var riporto = 0;
+      if (conRiporto) {
+        // dal mese dopo quello in cui il limite e' nato, al massimo 12 mesi
+        final nato = DateTime.tryParse(r['created_at'] as String? ?? '')?.toLocal() ?? m;
+        final mesi = ((m.year - nato.year) * 12 + m.month - nato.month).clamp(0, mesiRiporto);
+        riporto = riportoBudget(limite, [
+          for (var i = mesi; i >= 1; i--) (await mesePassato(i))[categoria] ?? 0,
+        ]);
+      }
+      elenco.add(
         RigaBudget(
           id: r['id'] as String,
-          categoryId: r['category_id'] as String,
-          nome: albero.percorso(r['category_id'] as String).map((c) => c.nome).join(' › '),
+          categoryId: categoria,
+          nome: albero.percorso(categoria).map((c) => c.nome).join(' › '),
+          riporto: conRiporto,
+          riportoCent: riporto,
           andamento: AndamentoBudget(
-            limiteCent: r['importo_cent'] as int,
-            spesoCent: spese[r['category_id']] ?? 0,
+            limiteCent: limite + riporto,
+            spesoCent: spese[categoria] ?? 0,
             mese: m,
             oggi: adesso,
           ),
         ),
-    ]..sort((a, b) => b.andamento.quota.compareTo(a.andamento.quota));
+      );
+    }
+    elenco.sort((a, b) => b.andamento.quota.compareTo(a.andamento.quota));
     return BudgetMese(m, elenco);
   }
 
@@ -140,6 +180,7 @@ class ArchivioPiani {
     required String spaceId,
     required String categoryId,
     required int importoCent,
+    bool? riporto,
   }) async {
     final adesso = oggi();
     await archivio.db.writeTransaction((tx) async {
@@ -164,14 +205,15 @@ class ArchivioPiani {
       if (esistente == null) {
         await tx.execute(
           'INSERT INTO budget_lines (id, space_id, budget_id, category_id, importo_cent, riporto) '
-          'VALUES (?, ?, ?, ?, ?, 0)',
-          [_uuid.v4(), spaceId, budgetId, categoryId, importoCent],
+          'VALUES (?, ?, ?, ?, ?, ?)',
+          [_uuid.v4(), spaceId, budgetId, categoryId, importoCent, (riporto ?? false) ? 1 : 0],
         );
       } else {
-        await tx.execute('UPDATE budget_lines SET importo_cent = ?, deleted_at = NULL WHERE id = ?', [
-          importoCent,
-          esistente['id'],
-        ]);
+        await tx.execute(
+          'UPDATE budget_lines SET importo_cent = ?, riporto = COALESCE(?, riporto), deleted_at = NULL '
+          'WHERE id = ?',
+          [importoCent, riporto == null ? null : (riporto ? 1 : 0), esistente['id']],
+        );
       }
     });
   }

@@ -10,6 +10,29 @@ library;
 /// Tipi di conto che rappresentano debiti: il loro saldo e' di solito negativo.
 const tipiPassivita = {'carta_credito', 'prestito'};
 
+/// Conti che non sono soldi da spendere: beni e investimenti (casa, auto,
+/// fondi) e prestiti (debiti col meno, soldi prestati col piu'). Restano fuori
+/// dal totale dei conti e dalla previsione, ma contano nel patrimonio.
+const tipiNonLiquidi = {'investimenti', 'prestito'};
+
+enum GruppoPatrimonio {
+  liquidita('Soldi sui conti'),
+  investimenti('Investimenti e beni'),
+  crediti('Soldi prestati'),
+  debiti('Debiti');
+
+  const GruppoPatrimonio(this.nome);
+  final String nome;
+}
+
+/// Gruppo del patrimonio di un conto col suo saldo.
+GruppoPatrimonio gruppoConto(String tipo, int saldoCent) => switch (tipo) {
+      'investimenti' => GruppoPatrimonio.investimenti,
+      'prestito' => saldoCent > 0 ? GruppoPatrimonio.crediti : GruppoPatrimonio.debiti,
+      'carta_credito' when saldoCent < 0 => GruppoPatrimonio.debiti,
+      _ => GruppoPatrimonio.liquidita,
+    };
+
 class ContoStorico {
   const ContoStorico({
     required this.id,
@@ -135,6 +158,22 @@ class AndamentoSaldi {
     final s = perConto[id]?.whereType<int>();
     if (s == null || s.isEmpty) return null;
     return s.last - s.first;
+  }
+
+  /// Saldo di oggi di un conto.
+  int saldoAttuale(ContoStorico c) => perConto[c.id]?.lastOrNull ?? c.saldoInizialeCent;
+
+  /// Totale di oggi per gruppo (solo i gruppi presenti), nell'ordine di [GruppoPatrimonio].
+  Map<GruppoPatrimonio, int> perGruppo() {
+    final out = <GruppoPatrimonio, int>{};
+    for (final c in conti) {
+      final v = saldoAttuale(c);
+      out.update(gruppoConto(c.tipo, v), (t) => t + v, ifAbsent: () => v);
+    }
+    return {
+      for (final g in GruppoPatrimonio.values)
+        if (out[g] case final v?) g: v,
+    };
   }
 
   /// Somma dei saldi positivi e negativi di oggi (attivita' e passivita').

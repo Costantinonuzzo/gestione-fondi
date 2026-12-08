@@ -15,9 +15,109 @@ const tipiConto = <String, String>{
   'risparmio': 'Conto deposito',
   'wallet': 'Wallet (PayPal, Satispay…)',
   'buoni_pasto': 'Buoni pasto',
-  'investimenti': 'Investimenti',
-  'prestito': 'Prestito o finanziamento',
+  'investimenti': 'Investimenti e beni (casa, auto…)',
+  'prestito': 'Prestito, mutuo o debito',
 };
+
+/// Spiegazione del saldo per i tipi di conto che non sono soldi da spendere.
+String? aiutoSaldo(String tipo) => switch (tipo) {
+  'investimenti' => 'Quanto vale oggi (casa, auto, fondi, BTP…). Lo aggiorni quando cambia.',
+  'prestito' => 'Quanto devi ancora col meno (es. -12000). Se hai prestato soldi tu, in positivo.',
+  _ => null,
+};
+
+/// Chiede il nuovo valore di un bene, un investimento o un prestito e lo registra.
+Future<void> aggiornaValoreConto(
+  BuildContext context, {
+  required String accountId,
+  required String nome,
+  required int saldoCent,
+}) async {
+  final archivio = Servizi.of(context).archivio;
+  final messaggi = ScaffoldMessenger.of(context);
+  final valore = TextEditingController(text: formattaImportoSemplice(saldoCent));
+  final oggi = DateTime.now();
+  var giorno = DateTime(oggi.year, oggi.month, oggi.day);
+  String? errore;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, aggiorna) => AlertDialog(
+        title: Text('Valore di $nome'),
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: valore,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: InputDecoration(
+                  labelText: 'Nuovo valore (€)',
+                  helperText: 'Ora ${euro(saldoCent)}. I debiti col meno.',
+                  helperMaxLines: 2,
+                  errorText: errore,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: Text('Al ${dataBreve(giorno)}')),
+                  TextButton(
+                    onPressed: () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        initialDate: giorno,
+                        firstDate: DateTime(2000),
+                        lastDate: oggi,
+                      );
+                      if (d != null) aggiorna(() => giorno = d);
+                    },
+                    child: const Text('Cambia data'),
+                  ),
+                ],
+              ),
+              Text(
+                'La differenza diventa un movimento "$descrizioneAggiornamentoValore": '
+                'non conta né come spesa né come entrata.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
+          FilledButton(
+            onPressed: () {
+              try {
+                centesimiDaTesto(valore.text);
+              } on FormatException {
+                return aggiorna(() => errore = 'Importo non valido');
+              }
+              Navigator.pop(context, true);
+            },
+            child: const Text('Aggiorna'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return;
+  try {
+    final id = await archivio.aggiornaValore(
+      accountId,
+      valoreCent: centesimiDaTesto(valore.text),
+      data: giorno,
+    );
+    messaggi.showSnackBar(
+      SnackBar(content: Text(id == null ? 'Il valore era già questo' : 'Valore di $nome aggiornato')),
+    );
+  } on ArgumentError catch (e) {
+    messaggi.showSnackBar(SnackBar(content: Text('${e.message}')));
+  }
+}
 
 IconData iconaConto(String tipo) => switch (tipo) {
   'salvadanaio' => Icons.savings_outlined,
@@ -75,7 +175,7 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
                 items: [
                   for (final e in tipiConto.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
                 ],
-                onChanged: (v) => tipo = v ?? tipo,
+                onChanged: (v) => aggiorna(() => tipo = v ?? tipo),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -87,8 +187,9 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
                 controller: saldo,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 decoration: InputDecoration(
-                  labelText: 'Saldo di oggi (€)',
-                  helperText: 'Se importi un estratto conto, il saldo viene preso da lì.',
+                  labelText: tipiNonLiquidi.contains(tipo) ? 'Valore di oggi (€)' : 'Saldo di oggi (€)',
+                  helperText: aiutoSaldo(tipo) ?? 'Se importi un estratto conto, il saldo viene preso da lì.',
+                  helperMaxLines: 2,
                   errorText: errore,
                 ),
               ),
@@ -214,6 +315,12 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
                         label: const Text('Sposta giù'),
                       ),
                     ],
+                    if (tipiNonLiquidi.contains(dati.tipo) && !dati.archiviato)
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.pop(context, 'valore'),
+                        icon: const Icon(Icons.edit_note),
+                        label: const Text('Aggiorna valore'),
+                      ),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.pop(context, dati.archiviato ? 'riprendi' : 'archivia'),
                       icon: Icon(dati.archiviato ? Icons.unarchive_outlined : Icons.archive_outlined),
@@ -268,6 +375,10 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
         dataSaldoIniziale: giorno,
       );
       messaggi.showSnackBar(const SnackBar(content: Text('Conto aggiornato')));
+    case 'valore':
+      if (context.mounted) {
+        await aggiornaValoreConto(context, accountId: conto.id, nome: dati.nome, saldoCent: conto.saldoCent);
+      }
     case 'su' || 'giu':
       await archivio.spostaConto(conto.id, su: azione == 'su');
     case 'archivia' || 'riprendi':

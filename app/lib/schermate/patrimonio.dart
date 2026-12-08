@@ -177,7 +177,7 @@ class _PatrimonioState extends State<Patrimonio> {
   List<Widget> _contenuto(BuildContext context, AndamentoSaldi a) {
     final testo = Theme.of(context).textTheme;
     final colori = ColoriGrafici.of(context);
-    final composizione = a.composizione();
+    final gruppi = a.perGruppo();
     final periodo = 'in ${_periodi[_mesi]}';
     final dueSpazi = a.conti.any((c) => c.condiviso) && a.conti.any((c) => !c.condiviso);
     final cifre = testo.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
@@ -188,11 +188,23 @@ class _PatrimonioState extends State<Patrimonio> {
         style: testo.displaySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
       ),
       if (a.variazione != null) Variazione(a.variazione!, periodo, stile: testo.bodyLarge),
-      if (composizione.passivita != 0) ...[
-        const SizedBox(height: 4),
-        Text(
-          'Disponibilità ${euro(composizione.attivita)} · debiti ${euro(-composizione.passivita)}',
-          style: testo.bodyMedium,
+      if (gruppi.length > 1) ...[
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                for (final e in gruppi.entries)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(_iconaGruppo(e.key)),
+                    title: Text(e.key.nome),
+                    trailing: Text(euro(e.value), style: cifre),
+                  ),
+              ],
+            ),
+          ),
         ),
       ],
       const SizedBox(height: 16),
@@ -244,18 +256,45 @@ class _PatrimonioState extends State<Patrimonio> {
             subtitle: Text(
               [
                 c.condiviso ? 'di coppia' : 'personale',
+                if (tipiNonLiquidi.contains(c.tipo))
+                  gruppoConto(c.tipo, a.saldoAttuale(c)).nome.toLowerCase(),
                 if (a.variazioneConto(c.id) case final v?) '${v > 0 ? '+' : ''}${euro(v)} $periodo',
               ].join(' · '),
             ),
-            trailing: Text(euro(a.perConto[c.id]?.lastOrNull ?? c.saldoInizialeCent), style: cifre),
+            trailing: tipiNonLiquidi.contains(c.tipo)
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(euro(a.saldoAttuale(c)), style: cifre),
+                      IconButton(
+                        tooltip: 'Aggiorna valore',
+                        icon: const Icon(Icons.edit_note),
+                        onPressed: () => aggiornaValoreConto(
+                          context,
+                          accountId: c.id,
+                          nome: c.nome,
+                          saldoCent: a.saldoAttuale(c),
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(euro(a.saldoAttuale(c)), style: cifre),
           ),
         ),
       const SizedBox(height: 8),
       Text(
         'Il saldo di ogni conto parte dal saldo di partenza e somma i movimenti registrati. Prima di quella '
-        'data, nel totale vale il saldo di partenza.',
+        'data, nel totale vale il saldo di partenza. Per aggiungere casa, auto, investimenti o un mutuo crea '
+        'un conto di tipo "Investimenti e beni" o "Prestito, mutuo o debito".',
         style: testo.bodySmall,
       ),
     ];
   }
 }
+
+IconData _iconaGruppo(GruppoPatrimonio g) => switch (g) {
+  GruppoPatrimonio.liquidita => Icons.account_balance_wallet_outlined,
+  GruppoPatrimonio.investimenti => Icons.trending_up,
+  GruppoPatrimonio.crediti => Icons.call_made,
+  GruppoPatrimonio.debiti => Icons.request_quote_outlined,
+};

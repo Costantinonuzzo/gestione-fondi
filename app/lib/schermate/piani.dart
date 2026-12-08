@@ -85,6 +85,7 @@ Future<int?> _chiediImporto(
   int? iniziale,
   String conferma = 'Salva',
   bool eliminabile = false,
+  ValueNotifier<bool>? riporto,
 }) async {
   final testo = TextEditingController(
     text: iniziale == null ? '' : formattaEuro(iniziale, simbolo: '').trim(),
@@ -108,6 +109,16 @@ Future<int?> _chiediImporto(
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: 'Importo (€)', errorText: errore),
             ),
+            if (riporto != null)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Porta l\'avanzo al mese dopo'),
+                subtitle: const Text(
+                  'Quello che non spendi si aggiunge al limite del mese dopo; se sfori, il mese dopo hai meno.',
+                ),
+                value: riporto.value,
+                onChanged: (v) => aggiorna(() => riporto.value = v),
+              ),
           ],
         ),
         actions: [
@@ -193,6 +204,7 @@ class _BudgetState extends State<_Budget> {
     if (spazio == null) return;
     final c = categoria ?? await scegliCategoria(context, tipo: 'spesa');
     if (c == null || !mounted) return;
+    final riporto = ValueNotifier(false);
     final importo = await _chiediImporto(
       context,
       titolo: 'Limite al mese per ${c.nome}',
@@ -200,24 +212,37 @@ class _BudgetState extends State<_Budget> {
           ? 'Quanto vuoi spendere al massimo ogni mese in questa categoria (sottocategorie comprese)?'
           : 'Negli ultimi 3 mesi hai speso in media circa ${euro(suggerito)}.',
       iniziale: suggerito,
+      riporto: riporto,
     );
     if (importo == null || importo < 0) return;
-    await _piani.impostaLimite(spaceId: spazio, categoryId: c.id, importoCent: importo);
+    await _piani.impostaLimite(
+      spaceId: spazio,
+      categoryId: c.id,
+      importoCent: importo,
+      riporto: riporto.value,
+    );
     if (mounted) setState(() => _suggerimenti = _piani.suggerimenti(spazio));
   }
 
   Future<void> _modifica(RigaBudget r) async {
+    final riporto = ValueNotifier(r.riporto);
     final importo = await _chiediImporto(
       context,
       titolo: 'Limite al mese per ${r.nome}',
-      iniziale: r.andamento.limiteCent,
+      iniziale: r.limiteBaseCent,
       eliminabile: true,
+      riporto: riporto,
     );
     if (importo == null) return;
     if (importo == -1) {
       await _piani.togliLimite(r.id);
     } else {
-      await _piani.impostaLimite(spaceId: _spazio!, categoryId: r.categoryId, importoCent: importo);
+      await _piani.impostaLimite(
+        spaceId: _spazio!,
+        categoryId: r.categoryId,
+        importoCent: importo,
+        riporto: riporto.value,
+      );
     }
     if (mounted) setState(() => _suggerimenti = _piani.suggerimenti(_spazio!));
   }
@@ -412,6 +437,13 @@ class _RigaLimite extends StatelessWidget {
                       ].join(' · '),
                       style: testo.bodyMedium,
                     ),
+                    if (r.riporto && r.riportoCent != 0)
+                      Text(
+                        r.riportoCent > 0
+                            ? 'Limite ${euro(r.limiteBaseCent)} + ${euro(r.riportoCent)} avanzati dai mesi scorsi'
+                            : 'Limite ${euro(r.limiteBaseCent)} - ${euro(-r.riportoCent)} sforati nei mesi scorsi',
+                        style: testo.bodySmall,
+                      ),
                     if (a.stato != StatoBudget.superato && a.previstoCent > a.limiteCent)
                       Text(
                         'Al ritmo attuale arriverai a circa ${euro(a.previstoCent)} a fine mese',

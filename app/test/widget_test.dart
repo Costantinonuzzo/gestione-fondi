@@ -7,7 +7,9 @@ import 'package:gestione_fondi/dati/aggiornamenti.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
+import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
+import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/servizi.dart';
@@ -16,9 +18,14 @@ import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
 import 'package:gestione_fondi/schermate/backup.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
+import 'package:gestione_fondi/schermate/calendario.dart';
 import 'package:gestione_fondi/schermate/coppia.dart';
+import 'package:gestione_fondi/schermate/detraibili.dart';
+import 'package:gestione_fondi/schermate/abbonamenti.dart';
+import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/importa_revolut.dart';
+import 'package:gestione_fondi/schermate/letture.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' hide Column;
@@ -110,6 +117,7 @@ void main() {
     ArchivioScontrini? scontrini,
     GestoreBlocco? blocco,
     ControlloAggiornamenti? aggiornamenti,
+    Widget home = const Guscio(),
   }) {
     // client che non viene mai usato per la rete in questi test
     final client = SupabaseClient(
@@ -125,7 +133,7 @@ void main() {
       scontrini: scontrini,
       blocco: blocco,
       aggiornamenti: aggiornamenti,
-      child: const GestioneFondiApp(home: Guscio()),
+      child: GestioneFondiApp(home: home),
     );
   }
 
@@ -199,6 +207,314 @@ void main() {
       expect(find.text('Revolut personale'), findsOneWidget);
       expect(find.text('Benvenuto! Inizia dal tuo conto personale'), findsNothing);
       expect(find.text('Hai anche un conto cointestato?'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'confronti: mese con anno scorso e media, resoconto dell\'anno',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const personale = '99999999-0000-0000-0000-000000000001';
+      final archivio = Archivio(db, utenteId: () => utente);
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        await db.execute(
+          'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) '
+          "VALUES ('cat-svago', NULL, 1, 'spesa', 'Svago', 'spesa.svago_prova')",
+        );
+        final conto = await archivio.creaConto(
+          spaceId: personale,
+          nome: 'Revolut',
+          tipo: 'corrente',
+          dataSaldoIniziale: DateTime(2025),
+        );
+        for (final (data, importo, entrata) in [
+          (DateTime(2025, 12, 3), 10000, false),
+          (DateTime(2026, 11, 3), 20000, false),
+          (DateTime(2026, 12, 3), 40000, false),
+          (DateTime(2026, 12, 1), 200000, true),
+        ]) {
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: entrata,
+            importoCent: importo,
+            data: data,
+            descrizione: entrata ? 'Stipendio' : 'Concerto',
+            categoryId: entrata ? null : 'cat-svago',
+          );
+        }
+      });
+
+      await tester.pumpWidget(app(home: Analisi(oggi: DateTime(2026, 12, 8))));
+      await aspetta(tester, find.text('Questo mese'));
+      expect(find.text('Dicembre 2026'), findsOneWidget);
+      // uscite: 400 € contro 100 € l'anno scorso (+300%) e 150 € di media (+167%)
+      expect(find.text('+300%'), findsWidgets);
+      expect(find.text('+167%'), findsWidgets);
+      expect(find.text('Svago'), findsOneWidget);
+
+      await tester.tap(find.text('Svago'));
+      await aspetta(tester, find.textContaining('Ultimi 12 mesi'));
+      expect(find.textContaining(RegExp(r'Ultimi 12 mesi: 600,00.€')), findsOneWidget);
+      Navigator.of(tester.element(find.textContaining('Ultimi 12 mesi'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Anno'));
+      await aspetta(tester, find.text('Spese dell\'anno per categoria'));
+      expect(find.text('2026'), findsOneWidget);
+      expect(find.textContaining('mese più caro: dicembre'), findsOneWidget);
+      expect(find.textContaining('Hai messo da parte il 70%'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'calendario: scadenze dei prossimi mesi e saldo previsto',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const personale = '99999999-0000-0000-0000-000000000001';
+      final archivio = Archivio(db, utenteId: () => utente);
+      final adesso = DateTime.now();
+      final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+      final tra5 = DateTime(oggi.year, oggi.month, oggi.day + 5);
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        final conto = await archivio.creaConto(
+          spaceId: personale,
+          nome: 'Revolut',
+          tipo: 'corrente',
+          saldoInizialeCent: 20000,
+          dataSaldoIniziale: oggi,
+        );
+        await archivio.scadenze.salva(
+          spaceId: personale,
+          tipo: 'affitto',
+          nome: 'Affitto',
+          importoCent: -50000,
+          importoStimato: false,
+          frequenza: Frequenza.mensile,
+          inizio: tra5,
+          accountId: conto,
+        );
+      });
+
+      await tester.pumpWidget(app(home: CalendarioScadenze(oggi: adesso)));
+      await aspetta(tester, find.textContaining('sotto zero'));
+      expect(find.textContaining('sotto zero'), findsOneWidget);
+      if (tra5.month == oggi.month) {
+        expect(find.text('Affitto'), findsOneWidget);
+        expect(find.textContaining('saldo previsto -300,00'), findsOneWidget);
+      }
+      // il mese dopo c'e' di nuovo l'affitto
+      await tester.tap(find.byTooltip('Mese successivo'));
+      await tester.pump();
+      expect(find.text('Affitto'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'spese detraibili: stima, scontrini mancanti, file per il CAF',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const personale = '99999999-0000-0000-0000-000000000001';
+      final archivio = Archivio(db, utenteId: () => utente);
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        await db.execute(
+          'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, rif_730) '
+          "VALUES ('cat-farmacia', NULL, 1, 'spesa', 'Farmacia', 'spesa.farmacia_prova', 'Spese sanitarie')",
+        );
+        final conto = await archivio.creaConto(
+          spaceId: personale,
+          nome: 'Revolut',
+          tipo: 'corrente',
+          dataSaldoIniziale: DateTime(2025),
+        );
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 52911,
+          data: DateTime(2025, 5, 4),
+          descrizione: 'Dentista',
+          categoryId: 'cat-farmacia',
+        );
+      });
+      String? salvato;
+      await tester.pumpWidget(
+        app(
+          home: SpeseDetraibili(
+            oggi: DateTime(2026, 3, 1),
+            salva: (nome, byte) async {
+              salvato = nome;
+              return '/documenti/$nome';
+            },
+          ),
+        ),
+      );
+      await aspetta(tester, find.text('Detrazione stimata'));
+      expect(find.text('Spese del 2025'), findsOneWidget);
+      expect(find.text('Dentista'), findsOneWidget);
+      // (529,11 - 129,11) x 19% = 76 €
+      expect(find.text(formattaEuro(7600)), findsWidgets);
+      expect(find.text('1 spesa senza scontrino'), findsOneWidget);
+
+      await tester.tap(find.text('Esporta per il CAF'));
+      await aspetta(tester, find.textContaining('File salvato'));
+      expect(salvato, 'Spese_detraibili_2025.xlsx');
+      expect(find.text('File salvato: /documenti/Spese_detraibili_2025.xlsx'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Anno precedente'));
+      await aspetta(tester, find.text('Nessuna spesa detraibile nel 2024'));
+      expect(find.text('Nessuna spesa detraibile nel 2024'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'letture del contatore: nuova lettura dal dialogo e consumo medio',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const personale = '99999999-0000-0000-0000-000000000001';
+      final archivio = Archivio(db, utenteId: () => utente);
+      late Scadenza luce;
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        final (id, _) = await archivio.scadenze.salva(
+          spaceId: personale,
+          tipo: 'bolletta',
+          nome: 'Luce',
+          importoCent: -8000,
+          importoStimato: true,
+          frequenza: Frequenza.bimestrale,
+          inizio: DateTime(2026, 1, 20),
+        );
+        await archivio.aggiungiLettura(
+          spaceId: personale,
+          recurrenceId: id,
+          data: DateTime(2026, 1, 30),
+          lettura: 1000,
+          unita: 'kWh',
+        );
+        luce = (await archivio.scadenze.elenco()).single;
+      });
+
+      await tester.pumpWidget(
+        app(
+          home: LettureContatore(scadenza: luce, oggi: () => DateTime(2026, 3, 1)),
+        ),
+      );
+      await aspetta(tester, find.text('Serve un\'altra lettura'));
+      expect(find.text('1.000 kWh'), findsOneWidget);
+
+      await tester.tap(find.text('Nuova lettura'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ultima: 1.000 il'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Numero sul contatore'), '1.300,5');
+      await tester.tap(find.widgetWithText(FilledButton, 'Salva'));
+      await aspetta(tester, find.text('Consumo medio'));
+      expect(find.text('10,0 kWh al giorno'), findsOneWidget);
+      expect(find.textContaining('+300,5 in 30 giorni'), findsOneWidget);
+      expect(find.text('Consumo al mese (kWh)'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'controllo abbonamenti: rincari, doppioni, fermi e disattiva',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const personale = '99999999-0000-0000-0000-000000000001';
+      final archivio = Archivio(db, utenteId: () => utente);
+      final adesso = DateTime.now();
+      final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        final conto = await archivio.creaConto(
+          spaceId: personale,
+          nome: 'Revolut',
+          tipo: 'corrente',
+          dataSaldoIniziale: DateTime(oggi.year - 1),
+        );
+        Future<String> movimento(DateTime data, int cent, String descrizione) => archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: cent,
+          data: data,
+          descrizione: descrizione,
+        );
+        final n1 = await movimento(DateTime(oggi.year, oggi.month - 2, 5), 1299, 'Netflix');
+        final n2 = await movimento(DateTime(oggi.year, oggi.month - 1, 5), 1399, 'Netflix');
+        final p1 = await movimento(DateTime(oggi.year, oggi.month - 5, 1), 4000, 'Palestra');
+        for (final (nome, importo, movimenti) in [
+          ('Netflix', -1399, [n1, n2]),
+          ('Palestra', -4000, [p1]),
+        ]) {
+          await archivio.scadenze.salva(
+            spaceId: personale,
+            tipo: 'abbonamento',
+            nome: nome,
+            importoCent: importo,
+            importoStimato: false,
+            frequenza: Frequenza.mensile,
+            inizio: DateTime(oggi.year, oggi.month - 5, 1),
+            accountId: conto,
+            movimentiDaCollegare: movimenti,
+          );
+        }
+      });
+
+      await tester.pumpWidget(app(home: const ControlloAbbonamentiPagina()));
+      await aspetta(tester, find.text('Aumentati'));
+      expect(find.text('Aumentati'), findsOneWidget);
+      expect(find.textContaining('Da 12,99'), findsOneWidget);
+      expect(find.text('Non pagati da un po\''), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Disattiva'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Disattiva'));
+      await aspetta(tester, find.textContaining('Palestra disattivato'));
+      await aspetta(tester, find.text('Non pagati da un po\''));
+      final attiva = await leggi(
+        tester,
+        () => db.get("SELECT attiva FROM recurrences WHERE nome = 'Palestra'"),
+      );
+      expect(attiva['attiva'], 0);
       await chiudi(tester);
     },
   );

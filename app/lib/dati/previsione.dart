@@ -65,11 +65,21 @@ class ArchivioPrevisione {
             if (p.tipoSpazio == tipoSpazio) p,
         ];
 
+  /// Previsione fino ad [al] (di solito il calendario dei prossimi mesi) per la sezione scelta.
+  Stream<PrevisioneSpazio?> fino(DateTime al) => archivio.perSezione(
+    (tipo) => archivio.db
+        .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'recurrences', 'spaces'})
+        .asyncMap((_) => calcola(al: al))
+        .map((elenco) => soloSezione(elenco, tipo).firstOrNull),
+  );
+
   /// Prima la previsione di tutti i conti, poi quella di ogni spazio (coppia, personale).
-  Future<List<PrevisioneSpazio>> calcola() async {
+  /// Di solito fino a fine mese; con [al] fino a quel giorno.
+  Future<List<PrevisioneSpazio>> calcola({DateTime? al}) async {
     final adesso = _adesso();
     final oggi = DateTime(adesso.year, adesso.month, adesso.day);
-    final fine = DateTime(oggi.year, oggi.month + 1, 0);
+    final fineMese = DateTime(oggi.year, oggi.month + 1, 0);
+    final fine = al == null || al.isBefore(oggi) ? fineMese : DateTime(al.year, al.month, al.day);
     final inizioMese = DateTime(oggi.year, oggi.month);
 
     final spazi = await archivio.db.getAll(
@@ -77,7 +87,7 @@ class ArchivioPrevisione {
       "ORDER BY CASE tipo WHEN 'condiviso' THEN 0 ELSE 1 END, nome",
     );
     if (spazi.isEmpty) return const [];
-    final andamento = await archivio.patrimonio.calcola(dal: inizioMese, al: oggi);
+    final andamento = await archivio.patrimonio.calcola(dal: inizioMese, al: oggi, soloLiquidi: true);
     final scadenze = await archivio.scadenze.elenco();
     final variabili = await archivio.db.getAll(
       '''
@@ -124,7 +134,7 @@ class ArchivioPrevisione {
       final reale = tipoSpazio == null
           ? andamento.totale
           : (tipoSpazio == 'condiviso' ? andamento.condiviso : andamento.personale);
-      final giorniMese = [for (var d = 1; d <= fine.day; d++) DateTime(oggi.year, oggi.month, d)];
+      final giorniMese = [for (var d = 1; d <= fineMese.day; d++) DateTime(oggi.year, oggi.month, d)];
       return PrevisioneSpazio(
         spaceId: spaceId,
         nome: nome,
