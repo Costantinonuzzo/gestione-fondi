@@ -60,4 +60,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // tema AppCompat: lo chiede local_auth per il riquadro dell'impronta (chiaro/scuro, Android 8 e prima)
+    implementation("androidx.appcompat:appcompat:1.7.0")
 }

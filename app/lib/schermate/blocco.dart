@@ -90,8 +90,13 @@ class _SchermataBloccoState extends State<SchermataBlocco> {
   void initState() {
     super.initState();
     if (_conBiometria) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _b.sbloccaConBiometria());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _conImpronta());
     }
+  }
+
+  Future<void> _conImpronta() async {
+    await _b.sbloccaConBiometria();
+    if (mounted) setState(() {});
   }
 
   @override
@@ -169,7 +174,8 @@ class _SchermataBloccoState extends State<SchermataBlocco> {
                   key: const Key('pin_sblocco'),
                   controller: _pin,
                   focusNode: _fuoco,
-                  autofocus: true,
+                  // con l'impronta la tastiera non serve subito
+                  autofocus: !_conBiometria,
                   obscureText: true,
                   enabled: attesa == 0,
                   textAlign: TextAlign.center,
@@ -194,11 +200,15 @@ class _SchermataBloccoState extends State<SchermataBlocco> {
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: _b.sbloccaConBiometria,
+                      onPressed: _conImpronta,
                       icon: const Icon(Icons.fingerprint),
                       label: Text('Usa ${_b.biometria!.nome}'),
                     ),
                   ),
+                  if (_b.problemaBiometria case final problema?) ...[
+                    const SizedBox(height: 8),
+                    Text(problema, textAlign: TextAlign.center, style: testo.bodySmall),
+                  ],
                 ],
                 const SizedBox(height: 16),
                 TextButton(onPressed: _dimenticato, child: const Text('Hai dimenticato il PIN?')),
@@ -371,6 +381,28 @@ class _SezioneBloccoState extends State<SezioneBlocco> {
       messaggi.showSnackBar(
         const SnackBar(content: Text('Blocco attivo: all\'apertura l\'app chiede il PIN.')),
       );
+      // subito anche l'impronta, se il dispositivo ce l'ha: il PIN resta di riserva
+      if (!mounted || !await _biometria || b.impostazioni.biometria || !mounted) return;
+      final nome = b.biometria!.nome;
+      final si = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          icon: const Icon(Icons.fingerprint),
+          title: Text('Sbloccare anche con $nome?'),
+          content: const SizedBox(
+            width: 420,
+            child: Text(
+              'Così non devi scrivere il PIN ogni volta. Il PIN resta per quando l\'impronta '
+              'o il volto non funzionano.',
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Non ora')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Sì, attiva')),
+          ],
+        ),
+      );
+      if (si == true) await _biometrica(true);
     } else {
       if (!await confermaPin(context, b, 'Togliere il blocco?')) return;
       await b.togli();
@@ -388,7 +420,15 @@ class _SezioneBloccoState extends State<SezioneBlocco> {
 
   Future<void> _biometrica(bool on) async {
     final b = widget.blocco;
-    if (on && !await b.biometria!.verifica('Conferma per sbloccare l\'app con ${b.biometria!.nome}')) return;
+    final messaggi = ScaffoldMessenger.of(context);
+    if (on) {
+      final nome = b.biometria!.nome;
+      final esito = await b.biometria!.verifica('Conferma per sbloccare l\'app con $nome');
+      if (esito != EsitoBiometria.riuscita) {
+        if (esito.messaggio(nome) case final m?) messaggi.showSnackBar(SnackBar(content: Text(m)));
+        return;
+      }
+    }
     await b.impostaBiometria(on);
   }
 

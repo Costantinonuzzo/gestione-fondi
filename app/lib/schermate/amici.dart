@@ -512,6 +512,9 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
   List<String> _nomi = const [];
   List<Spazio> _spazi = const [];
   String? _spazio;
+
+  /// Gli spazi letti dall'archivio (servono per salvare).
+  Future<void> _spaziLetti = Future.value();
   String? _errore;
 
   @override
@@ -523,15 +526,14 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
         if (mounted) setState(() => _nomi = n);
       }),
     );
-    unawaited(
-      archivio.spazi().first.then((s) {
-        if (!mounted) return;
-        setState(() {
-          _spazi = s;
-          _spazio ??= m?.spaceId ?? s.where((x) => !x.condiviso).firstOrNull?.id ?? s.firstOrNull?.id;
-        });
-      }),
-    );
+    _spaziLetti = archivio.spazi().first.then((s) {
+      if (!mounted) return;
+      setState(() {
+        _spazi = s;
+        _spazio ??= m?.spaceId ?? s.where((x) => !x.condiviso).firstOrNull?.id ?? s.firstOrNull?.id;
+      });
+    });
+    unawaited(_spaziLetti);
   }
 
   Future<void> _salva() async {
@@ -544,6 +546,9 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
       return setState(() => _errore = 'Importo non valido');
     }
     if (_persona.text.trim().isEmpty) return setState(() => _errore = 'Scrivi il nome');
+    // salvato subito dopo l'apertura: gli spazi potrebbero non essere ancora letti
+    if (_spazio == null) await _spaziLetti;
+    if (!mounted) return;
     if (_spazio == null) return setState(() => _errore = 'Nessuno spazio disponibile');
     await archivio.amici.aggiungi(
       spaceId: _spazio!,

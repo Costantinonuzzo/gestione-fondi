@@ -63,12 +63,50 @@ class ImpostazioniBlocco {
   bool get attivo => pin != null;
 }
 
+/// Come e' andata una richiesta di impronta, volto o Windows Hello.
+enum EsitoBiometria {
+  riuscita,
+
+  /// Chiusa dall'utente (o dal sistema, o scelto il PIN): nessun messaggio.
+  annullata,
+
+  /// Troppi tentativi: per un po' serve il PIN.
+  bloccata,
+
+  /// Sul dispositivo non ci sono impronte, volti o blocco schermo.
+  nonConfigurata,
+  errore;
+
+  /// Cosa dire sotto i pulsanti (null = niente).
+  String? messaggio(String nome) => switch (this) {
+    bloccata => 'Troppi tentativi con $nome: usa il PIN o riprova più tardi.',
+    nonConfigurata => 'Sul dispositivo non sono configurati impronta, volto o blocco schermo: usa il PIN.',
+    errore => 'Sblocco con $nome non riuscito: usa il PIN.',
+    riuscita || annullata => null,
+  };
+}
+
+/// Traduce gli errori di local_auth: chiudere il riquadro non e' un errore.
+EsitoBiometria esitoBiometria(LocalAuthExceptionCode codice) => switch (codice) {
+  LocalAuthExceptionCode.userCanceled ||
+  LocalAuthExceptionCode.systemCanceled ||
+  LocalAuthExceptionCode.timeout ||
+  LocalAuthExceptionCode.userRequestedFallback ||
+  LocalAuthExceptionCode.authInProgress => EsitoBiometria.annullata,
+  LocalAuthExceptionCode.temporaryLockout ||
+  LocalAuthExceptionCode.biometricLockout => EsitoBiometria.bloccata,
+  LocalAuthExceptionCode.noCredentialsSet ||
+  LocalAuthExceptionCode.noBiometricsEnrolled ||
+  LocalAuthExceptionCode.noBiometricHardware => EsitoBiometria.nonConfigurata,
+  _ => EsitoBiometria.errore,
+};
+
 /// Impronta, volto o Windows Hello.
 abstract interface class Biometria {
   /// Nome da mostrare ("l'impronta", "Windows Hello"...).
   String get nome;
   Future<bool> disponibile();
-  Future<bool> verifica(String motivo);
+  Future<EsitoBiometria> verifica(String motivo);
 }
 
 class BiometriaDispositivo implements Biometria {
@@ -92,12 +130,24 @@ class BiometriaDispositivo implements Biometria {
   }
 
   @override
-  Future<bool> verifica(String motivo) async {
+  Future<EsitoBiometria> verifica(String motivo) async {
     try {
-      return await _auth.authenticate(localizedReason: motivo, persistAcrossBackgrounding: true);
+      final ok = await _auth.authenticate(localizedReason: motivo, persistAcrossBackgrounding: true);
+      return ok ? EsitoBiometria.riuscita : EsitoBiometria.annullata;
+    } on LocalAuthException catch (e) {
+      final esito = esitoBiometria(e.code);
+      switch (esito) {
+        case EsitoBiometria.errore:
+          Registro.errore('Biometria non riuscita', e);
+        case EsitoBiometria.bloccata || EsitoBiometria.nonConfigurata:
+          Registro.avviso('Biometria: ${e.code.name}', e.description);
+        case EsitoBiometria.riuscita || EsitoBiometria.annullata:
+          break;
+      }
+      return esito;
     } catch (e) {
       Registro.errore('Biometria non riuscita', e);
-      return false;
+      return EsitoBiometria.errore;
     }
   }
 }
@@ -123,6 +173,9 @@ class GestoreBlocco extends ChangeNotifier {
   /// Le impostazioni non sono ancora state lette: lo schermo resta coperto.
   bool caricato = false;
   bool bloccato = false;
+
+  /// Perche' l'ultimo sblocco con l'impronta non e' andato (null = niente da dire).
+  String? problemaBiometria;
   DateTime? _fuoriDal;
   int _sbagliati = 0;
   DateTime? _riprovaDopo;
@@ -212,12 +265,11 @@ class GestoreBlocco extends ChangeNotifier {
   Future<bool> sbloccaConBiometria() async {
     final b = biometria;
     if (b == null || !impostazioni.biometria) return false;
-    final ok = await b.verifica('Sblocca Gestione Fondi');
-    if (ok) {
-      bloccato = false;
-      notifyListeners();
-    }
-    return ok;
+    final esito = await b.verifica('Sblocca Gestione Fondi');
+    problemaBiometria = esito.messaggio(b.nome);
+    if (esito == EsitoBiometria.riuscita) bloccato = false;
+    notifyListeners();
+    return esito == EsitoBiometria.riuscita;
   }
 
   /// L'app non e' piu' visibile.
@@ -230,6 +282,7 @@ class GestoreBlocco extends ChangeNotifier {
     if (!impostazioni.attivo || bloccato || dal == null) return;
     if (_adesso().difference(dal) >= Duration(minutes: impostazioni.minuti)) {
       bloccato = true;
+      problemaBiometria = null;
       notifyListeners();
     }
   }

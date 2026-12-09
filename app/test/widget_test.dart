@@ -1045,8 +1045,8 @@ void main() {
       expect(find.widgetWithText(TextField, 'Netflix'), findsOneWidget);
       expect(find.text('Streaming, musica e TV › Film e serie TV'), findsOneWidget);
       await tester.tap(find.text('Salva'));
-      await attendi(tester);
-      await attendi(tester);
+      await aspetta(tester, find.textContaining('Scadenza salvata, con 4 pagamenti'));
+      await aspetta(tester, find.text('Streaming, musica e TV'));
 
       expect(find.textContaining('Scadenza salvata, con 4 pagamenti'), findsOneWidget);
       expect(find.textContaining('Trovati'), findsNothing);
@@ -2681,4 +2681,71 @@ void main() {
       await chiudi(tester);
     },
   );
+
+  testWidgets(
+    'blocco con l\'impronta: proposta dopo il PIN, messaggio se troppi tentativi',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var adesso = DateTime(2026, 12, 9, 10);
+      final impronta = _ImprontaFinta();
+      final blocco = GestoreBlocco(db, biometria: impronta, orologio: () => adesso);
+      await tester.runAsync(blocco.carica);
+      expect(blocco.bloccato, isFalse);
+
+      await tester.pumpWidget(app(blocco: blocco));
+      await attendi(tester);
+      await tester.tap(find.text('Profilo').first);
+      await attendi(tester);
+      await tester.tap(find.text('Chiedi il PIN all\'apertura'));
+      await attendi(tester);
+      await tester.enterText(find.byKey(const Key('pin_nuovo')), '2468');
+      await tester.enterText(find.byKey(const Key('pin_ripeti')), '2468');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Sbloccare anche con l\'impronta?'));
+      await tester.tap(find.text('Sì, attiva'));
+      await aspetta(
+        tester,
+        find.byWidgetPredicate(
+          (w) => w is SwitchListTile && w.value && (w.title as Text?)?.data == 'Sblocca con l\'impronta',
+        ),
+      );
+      expect(impronta.chiamate, 1); // conferma prima di attivarla
+      expect(blocco.impostazioni.biometria, isTrue);
+
+      // fuori dall'app per due minuti: al ritorno chiede l'impronta, che e' bloccata
+      impronta.esito = EsitoBiometria.bloccata;
+      blocco.fuori();
+      adesso = adesso.add(const Duration(minutes: 2));
+      blocco.dentro();
+      await aspetta(tester, find.textContaining('Troppi tentativi con l\'impronta'));
+      expect(impronta.chiamate, 2);
+      expect(find.text('Inserisci il PIN per continuare'), findsOneWidget);
+
+      impronta.esito = EsitoBiometria.riuscita;
+      await tester.tap(find.text('Usa l\'impronta'));
+      await aspetta(tester, find.text('Chiedi il PIN all\'apertura'));
+      expect(blocco.bloccato, isFalse);
+      await chiudi(tester);
+    },
+  );
+}
+
+class _ImprontaFinta implements Biometria {
+  var esito = EsitoBiometria.riuscita;
+  var chiamate = 0;
+
+  @override
+  String get nome => 'l\'impronta';
+
+  @override
+  Future<bool> disponibile() async => true;
+
+  @override
+  Future<EsitoBiometria> verifica(String motivo) async {
+    chiamate++;
+    return esito;
+  }
 }

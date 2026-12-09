@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fondi_core/fondi_core.dart';
+import 'package:local_auth/local_auth.dart' show LocalAuthExceptionCode;
 import 'package:gestione_fondi/dati/abbonamenti.dart';
 import 'package:gestione_fondi/dati/accantonamenti.dart';
 import 'package:gestione_fondi/dati/aggiornamenti.dart';
@@ -98,7 +99,7 @@ class StorageFinto implements ArchivioFileRemoto {
 
 /// Impronta finta.
 class BiometriaFinta implements Biometria {
-  var risposta = true;
+  var esito = EsitoBiometria.riuscita;
   var chiamate = 0;
 
   @override
@@ -108,9 +109,9 @@ class BiometriaFinta implements Biometria {
   Future<bool> disponibile() async => true;
 
   @override
-  Future<bool> verifica(String motivo) async {
+  Future<EsitoBiometria> verifica(String motivo) async {
     chiamate++;
-    return risposta;
+    return esito;
   }
 }
 
@@ -2251,11 +2252,23 @@ void main() {
     expect(await blocco.sbloccaConBiometria(), isFalse);
     expect(impronta.chiamate, 0);
     await blocco.impostaBiometria(true);
-    impronta.risposta = false;
+    impronta.esito = EsitoBiometria.annullata;
     expect(await blocco.sbloccaConBiometria(), isFalse);
-    impronta.risposta = true;
+    expect(blocco.problemaBiometria, isNull); // riquadro chiuso: nessun messaggio
+    impronta.esito = EsitoBiometria.bloccata;
+    expect(await blocco.sbloccaConBiometria(), isFalse);
+    expect(blocco.problemaBiometria, 'Troppi tentativi con l\'impronta: usa il PIN o riprova più tardi.');
+    expect(blocco.bloccato, isTrue);
+    impronta.esito = EsitoBiometria.riuscita;
     expect(await blocco.sbloccaConBiometria(), isTrue);
+    expect(blocco.problemaBiometria, isNull);
     expect(blocco.bloccato, isFalse);
+    // chiudere il riquadro o scegliere il PIN non finisce nel registro degli errori
+    expect(esitoBiometria(LocalAuthExceptionCode.userCanceled), EsitoBiometria.annullata);
+    expect(esitoBiometria(LocalAuthExceptionCode.userRequestedFallback), EsitoBiometria.annullata);
+    expect(esitoBiometria(LocalAuthExceptionCode.biometricLockout), EsitoBiometria.bloccata);
+    expect(esitoBiometria(LocalAuthExceptionCode.noBiometricsEnrolled), EsitoBiometria.nonConfigurata);
+    expect(esitoBiometria(LocalAuthExceptionCode.deviceError), EsitoBiometria.errore);
 
     // "subito"
     await blocco.impostaMinuti(0);

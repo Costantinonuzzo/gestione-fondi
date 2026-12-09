@@ -32,29 +32,46 @@ class ArchivioAnnoInBreve {
       )
       .asyncMap((_) => calcola(anno));
 
+  /// Solo i totali mese per mese (una lettura): per il riquadro del cruscotto,
+  /// che si aggiorna a ogni movimento e non deve rallentare il resto.
+  Stream<AnnoInBreve> osservaInBreve(int anno) => archivio.db
+      .watch('SELECT 1', triggerOnTables: const {'transactions', 'transaction_splits', 'categories'})
+      .asyncMap(
+        (_) async => calcolaAnnoInBreve(
+          DatiAnnoInBreve(
+            resoconto: resocontoAnno(anno, totali: await _totali(anno), categorie: const {}),
+            oggi: oggi(),
+            spese: const [],
+            abbonamentiCent: 0,
+          ),
+        ),
+      );
+
+  Future<Map<String, TotaliAnalisi>> _totali(int anno) async => {
+    for (final x in await archivio.db.getAll(
+      '''
+      SELECT substr(t.data, 1, 7) AS mese, $sqlTotali
+      FROM transactions t
+      $sqlUnioneCategorie
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
+      GROUP BY mese
+    ''',
+      [_data(DateTime(anno - 1)), _data(DateTime(anno + 1))],
+    ))
+      x['mese'] as String: TotaliAnalisi(
+        x['entrate'] as int,
+        x['uscite'] as int,
+        accantonatoCent: x['accantonato'] as int,
+      ),
+  };
+
   Future<IlTuoAnno> calcola(int anno) async {
     final db = archivio.db;
     final albero = await archivio.categorie().first;
     final da = _data(DateTime(anno - 1));
     final a = _data(DateTime(anno + 1));
 
-    final totali = {
-      for (final x in await db.getAll(
-        '''
-        SELECT substr(t.data, 1, 7) AS mese, $sqlTotali
-        FROM transactions t
-        $sqlUnioneCategorie
-        WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
-        GROUP BY mese
-      ''',
-        [da, a],
-      ))
-        x['mese'] as String: TotaliAnalisi(
-          x['entrate'] as int,
-          x['uscite'] as int,
-          accantonatoCent: x['accantonato'] as int,
-        ),
-    };
+    final totali = await _totali(anno);
 
     // spese per macro-categoria, mese per mese (come in Analisi)
     final categorie = <String, Map<String, int>>{};

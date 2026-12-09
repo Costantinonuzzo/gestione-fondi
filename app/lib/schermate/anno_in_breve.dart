@@ -30,23 +30,23 @@ class RiquadroIlTuoAnno extends StatefulWidget {
 
 class _RiquadroIlTuoAnnoState extends State<RiquadroIlTuoAnno> {
   final int? _anno = annoDaRaccontare(DateTime.now());
-  Stream<IlTuoAnno>? _dati;
+  Stream<AnnoInBreve>? _dati;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final anno = _anno;
-    if (anno != null) _dati ??= ArchivioAnnoInBreve(Servizi.of(context).archivio).osserva(anno);
+    if (anno != null) _dati ??= ArchivioAnnoInBreve(Servizi.of(context).archivio).osservaInBreve(anno);
   }
 
   @override
   Widget build(BuildContext context) {
     final anno = _anno;
     if (anno == null) return const SizedBox.shrink();
-    return StreamBuilder<IlTuoAnno>(
+    return StreamBuilder<AnnoInBreve>(
       stream: _dati,
       builder: (context, s) {
-        final a = s.data?.dati;
+        final a = s.data;
         if (a == null || a.vuoto) return const SizedBox.shrink();
         final rimasti = a.resoconto.risparmio.attualeCent;
         return RigaModulo(
