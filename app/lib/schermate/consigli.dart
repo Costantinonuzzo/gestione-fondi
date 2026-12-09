@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/tema.dart';
+import '../comune/moduli.dart';
 import '../dati/servizi.dart';
 import 'detraibili.dart';
 import 'dettaglio_categoria.dart';
@@ -13,10 +15,10 @@ const _avvertenza =
     'I consigli nascono da regole semplici applicate ai tuoi movimenti: sono informazioni generali, '
     'non consulenza finanziaria personalizzata.';
 
-(IconData, Color) _aspetto(TonoConsiglio tono, ColorScheme schema) => switch (tono) {
+(IconData, Color) _aspetto(TonoConsiglio tono, ColorScheme schema, ColoriApp colori) => switch (tono) {
   TonoConsiglio.attenzione => (Icons.warning_amber_rounded, schema.error),
   TonoConsiglio.suggerimento => (Icons.lightbulb_outline, schema.primary),
-  TonoConsiglio.positivo => (Icons.check_circle_outline, schema.tertiary),
+  TonoConsiglio.positivo => (Icons.check_circle_outline, colori.positivo),
 };
 
 String? _etichettaAzione(AzioneConsiglio? a) => switch (a) {
@@ -94,13 +96,19 @@ class _PuntiDiAttenzioneState extends State<PuntiDiAttenzione> with _AscoltaCons
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Punti di attenzione', style: testo.titleMedium),
+              Row(
+                children: [
+                  Icon(Icons.flag_outlined, size: 20, color: schema.primary),
+                  const SizedBox(width: 8),
+                  Text('Punti di attenzione', style: testo.titleMedium),
+                ],
+              ),
               const SizedBox(height: 8),
               for (final c in elenco.take(3))
-                if (_aspetto(c.tono, schema) case (final icona, final colore))
+                if (_aspetto(c.tono, schema, ColoriApp.of(context)) case (final icona, final colore))
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(icona, color: colore),
+                    leading: IconaModulo(icona, colore: colore, dimensione: 36),
                     title: Text(c.titolo),
                     subtitle: Text(c.testo, maxLines: 2, overflow: TextOverflow.ellipsis),
                     onTap: () => apriConsigli(context),
@@ -223,7 +231,7 @@ class _SchedaConsiglio extends StatelessWidget {
   Widget build(BuildContext context) {
     final schema = Theme.of(context).colorScheme;
     final testo = Theme.of(context).textTheme;
-    final (icona, colore) = _aspetto(c.tono, schema);
+    final (icona, colore) = _aspetto(c.tono, schema, ColoriApp.of(context));
     final azione = _etichettaAzione(c.azione);
     return Card(
       child: Padding(

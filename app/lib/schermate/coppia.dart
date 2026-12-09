@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/tema.dart';
+import '../comune/moduli.dart';
 import '../comune/conti.dart' show formattaImportoSemplice;
 import '../comune/formati.dart';
 import '../dati/coppia.dart';
@@ -59,20 +61,15 @@ class _RiquadroCoppiaState extends State<RiquadroCoppia> {
         if (dati == null || !dati.completa) return const SizedBox.shrink();
         final frase = fraseCoppia(dati);
         final daAttribuire = dati.bilancio.daAttribuire.length;
-        return Card(
-          child: ListTile(
-            leading: const Icon(Icons.balance),
-            title: Text('Spese di coppia · ${frase.titolo}'),
-            subtitle: Text(
-              [
-                ?frase.dettaglio,
-                if (daAttribuire > 0)
-                  '$daAttribuire ${daAttribuire == 1 ? 'entrata' : 'entrate'} da attribuire',
-              ].join(' · '),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => apriCoppia(context),
-          ),
+        return RigaModulo(
+          icona: Icons.balance,
+          colore: ColoriApp.of(context).viola,
+          titolo: 'Spese di coppia · ${frase.titolo}',
+          sottotitolo: [
+            ?frase.dettaglio,
+            if (daAttribuire > 0) '$daAttribuire ${daAttribuire == 1 ? 'entrata' : 'entrate'} da attribuire',
+          ].join(' · '),
+          onTap: () => apriCoppia(context),
         );
       },
     );

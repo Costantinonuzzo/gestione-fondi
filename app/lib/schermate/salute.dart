@@ -1,6 +1,7 @@
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../dati/servizi.dart';
 import 'piani.dart' show apriEditorObiettivo;
@@ -44,16 +45,12 @@ class _RiquadroSaluteState extends State<RiquadroSalute> {
         if (salute == null || !salute.datiSufficienti) return const SizedBox.shrink();
         final (icona, _, colore) = statoSalute(context, salute.livello);
         final risparmio = salute.indicatori.firstWhere((i) => i.chiave == 'risparmio');
-        return Card(
-          child: ListTile(
-            leading: Icon(icona, color: colore),
-            title: Text('Salute finanziaria: ${salute.punteggio}/100 · ${salute.giudizio}'),
-            subtitle: Text(
-              'Fondo emergenza ${_mesi(salute.fondo.mesiCoperti)} · risparmi il ${risparmio.valore}',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => apriSalute(context),
-          ),
+        return RigaModulo(
+          icona: icona,
+          colore: colore,
+          titolo: 'Salute finanziaria: ${salute.punteggio}/100 · ${salute.giudizio}',
+          sottotitolo: 'Fondo emergenza ${_mesi(salute.fondo.mesiCoperti)} · risparmi il ${risparmio.valore}',
+          onTap: () => apriSalute(context),
         );
       },
     );

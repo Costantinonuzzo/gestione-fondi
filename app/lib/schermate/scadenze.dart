@@ -19,7 +19,11 @@ import 'letture.dart';
 /// Abbonamenti, bollette, affitto, bollo: cosa sta per arrivare e quanto
 /// pesano ogni mese.
 class Scadenze extends StatefulWidget {
-  const Scadenze({super.key});
+  const Scadenze({super.key, this.incorporata = false});
+
+  /// Dentro l'area Pianifica: niente barra del titolo, le azioni stanno in
+  /// cima all'elenco.
+  final bool incorporata;
 
   @override
   State<Scadenze> createState() => _ScadenzeState();
@@ -51,23 +55,27 @@ class _ScadenzeState extends State<Scadenze> {
 
   @override
   Widget build(BuildContext context) {
+    final incorporata = widget.incorporata;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Scadenze'),
-        actions: [
-          IconButton(
-            tooltip: 'Calendario con il saldo previsto',
-            onPressed: () => apriCalendario(context),
-            icon: const Icon(Icons.calendar_month_outlined),
-          ),
-          IconButton(
-            tooltip: 'Cerca abbonamenti nei movimenti',
-            onPressed: _aggiornaProposte,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
+      appBar: incorporata
+          ? null
+          : AppBar(
+              title: const Text('Scadenze'),
+              actions: [
+                IconButton(
+                  tooltip: 'Calendario con il saldo previsto',
+                  onPressed: () => apriCalendario(context),
+                  icon: const Icon(Icons.calendar_month_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Cerca abbonamenti nei movimenti',
+                  onPressed: _aggiornaProposte,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: incorporata ? 'scadenze' : null,
         onPressed: () => _apri(),
         icon: const Icon(Icons.add),
         label: const Text('Nuova scadenza'),
@@ -80,6 +88,32 @@ class _ScadenzeState extends State<Scadenze> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
+              if (incorporata)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Tooltip(
+                        message: 'Calendario con il saldo previsto',
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => apriCalendario(context),
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: const Text('Calendario'),
+                        ),
+                      ),
+                      Tooltip(
+                        message: 'Cerca abbonamenti nei movimenti',
+                        child: OutlinedButton.icon(
+                          onPressed: _aggiornaProposte,
+                          icon: const Icon(Icons.manage_search),
+                          label: const Text('Cerca abbonamenti'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               _Riepilogo(elenco),
               const RiquadroAbbonamenti(),
               _PerSettore(elenco),
@@ -125,13 +159,16 @@ class _Riepilogo extends StatelessWidget {
     final prossime = uscite
         .where((x) => x.stato.prossima != null && !x.stato.prossima!.isAfter(tra30))
         .fold<int>(0, (t, x) => t + x.importoCent);
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Riquadro('Spese fisse al mese', fisseMese, schema.error),
-        Riquadro('Da pagare nei prossimi 30 giorni', prossime, schema.tertiary),
-        if (entrateMese != 0) Riquadro('Entrate fisse al mese', entrateMese, schema.primary),
+        Expanded(child: Riquadro('Spese fisse al mese', fisseMese, schema.error)),
+        const SizedBox(width: 8),
+        Expanded(child: Riquadro('Da pagare nei prossimi 30 giorni', prossime, schema.tertiary)),
+        if (entrateMese != 0) ...[
+          const SizedBox(width: 8),
+          Expanded(child: Riquadro('Entrate fisse al mese', entrateMese, schema.primary)),
+        ],
       ],
     );
   }
@@ -767,7 +804,7 @@ class _EditorState extends State<_Editor> {
                 child: Text(
                   _unaVolta
                       ? 'Una volta sola: entra nel calendario, nella previsione del saldo e in quanto '
-                            'mettere da parte ogni mese (Piani)'
+                            'mettere da parte ogni mese (Pianifica)'
                       : descriviFrequenza(
                           Frequenza(_frequenza.unita, intervallo: _frequenza.intervallo, giorno: _data.day),
                           _data,

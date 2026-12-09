@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -9,8 +10,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'comune/tema.dart';
 import 'configurazione.dart';
 import 'dati/archivio.dart';
+import 'dati/aspetto.dart';
 import 'dati/aggiornamenti.dart';
 import 'dati/avvisi.dart';
 import 'dati/banca.dart';
@@ -30,13 +33,17 @@ import 'dati/registro.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('it_IT');
+  // licenza del carattere Inter, elencata con quelle dei pacchetti
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['Inter'], await rootBundle.loadString('assets/font/OFL.txt'));
+  });
 
   await Supabase.initialize(url: Configurazione.supabaseUrl, publishableKey: Configurazione.supabaseChiave);
   final client = Supabase.instance.client;
 
   final supporto = kIsWeb ? null : (await getApplicationSupportDirectory()).path;
   if (supporto != null) await Registro.avvia(Directory(supporto));
-  // gli errori imprevisti finiscono nel registro (Profilo > Registro degli errori)
+  // gli errori imprevisti finiscono nel registro (Profilo > Avanzate > Registro degli errori)
   FlutterError.onError = (dettagli) {
     FlutterError.presentError(dettagli);
     Registro.errore('Errore dello schermo', dettagli.exception, dettagli.stack);
@@ -74,6 +81,8 @@ Future<void> main() async {
   final aggiornamenti = ControlloAggiornamenti(db, FonteVersioniSupabase(client));
   final blocco = GestoreBlocco(db, biometria: kIsWeb ? null : BiometriaDispositivo());
   await blocco.carica();
+  final aspetto = Aspetto(db);
+  await aspetto.carica();
 
   runApp(
     Servizi(
@@ -86,6 +95,7 @@ Future<void> main() async {
       blocco: blocco,
       aggiornamenti: aggiornamenti,
       lettore: lettoreDelDispositivo(),
+      aspetto: aspetto,
       child: const GestioneFondiApp(),
     ),
   );
@@ -121,21 +131,30 @@ Future<void> main() async {
 }
 
 class GestioneFondiApp extends StatelessWidget {
-  const GestioneFondiApp({super.key, this.home = const Cancello()});
+  const GestioneFondiApp({super.key, this.home = const Cancello(), this.modo = ThemeMode.system});
 
   final Widget home;
-  static const _seme = Color(0xFF1F6FEB);
+
+  /// Chiaro, scuro o come il sistema.
+  final ThemeMode modo;
 
   @override
   Widget build(BuildContext context) {
+    final aspetto = Servizi.maybeOf(context)?.aspetto;
+    if (aspetto == null) return _app(modo);
+    return ValueListenableBuilder<ThemeMode>(valueListenable: aspetto, builder: (context, m, _) => _app(m));
+  }
+
+  Widget _app(ThemeMode modo) {
     return MaterialApp(
       title: 'Gestione Fondi',
       debugShowCheckedModeBanner: false,
       locale: const Locale('it', 'IT'),
       supportedLocales: const [Locale('it', 'IT')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(colorSchemeSeed: _seme, brightness: Brightness.light),
-      darkTheme: ThemeData(colorSchemeSeed: _seme, brightness: Brightness.dark),
+      theme: TemaApp.chiaro(),
+      darkTheme: TemaApp.scuro(),
+      themeMode: modo,
       home: home,
       // PIN o impronta sopra a tutte le pagine
       builder: (context, child) => CopriBlocco(child: child ?? const SizedBox.shrink()),

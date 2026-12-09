@@ -1,6 +1,8 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/tema.dart';
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
 import '../dati/previsione.dart';
@@ -38,7 +40,6 @@ class _RiquadroPrevisioneState extends State<RiquadroPrevisione> {
 
   @override
   Widget build(BuildContext context) {
-    final testo = Theme.of(context).textTheme;
     final schema = Theme.of(context).colorScheme;
     return StreamBuilder<List<PrevisioneSpazio>>(
       stream: _dati,
@@ -47,23 +48,18 @@ class _RiquadroPrevisioneState extends State<RiquadroPrevisione> {
         if (elenco == null || elenco.isEmpty) return const SizedBox.shrink();
         final tutti = elenco.first;
         final avvisi = [for (final p in elenco.skip(elenco.length > 1 ? 1 : 0)) ?avvisoPrevisione(p)];
-        return Card(
-          child: ListTile(
-            leading: const Icon(Icons.event_note_outlined),
-            title: Text(
+        return RigaModulo(
+          icona: Icons.event_note_outlined,
+          colore: avvisi.isEmpty ? ColoriApp.of(context).blu : schema.error,
+          titolo:
               'A fine ${_mese.format(tutti.previsione.al)}: ${euro(tutti.previsione.saldoFinaleCent)} previsti',
-            ),
-            subtitle: Text(
-              [
-                if (elenco.length > 1)
-                  elenco.skip(1).map((p) => '${p.nome} ${euro(p.previsione.saldoFinaleCent)}').join(' · '),
-                ...avvisi,
-              ].join('\n'),
-              style: avvisi.isEmpty ? null : testo.bodyMedium?.copyWith(color: schema.error),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => apriPrevisione(context),
-          ),
+          sottotitolo: [
+            if (elenco.length > 1)
+              elenco.skip(1).map((p) => '${p.nome} ${euro(p.previsione.saldoFinaleCent)}').join(' · '),
+            ...avvisi,
+          ].join('\n'),
+          coloreSottotitolo: avvisi.isEmpty ? null : schema.error,
+          onTap: () => apriPrevisione(context),
         );
       },
     );

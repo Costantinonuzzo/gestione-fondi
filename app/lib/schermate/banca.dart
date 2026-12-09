@@ -577,6 +577,7 @@ class _SceltaBancaState extends State<_SceltaBanca> {
         child: Column(
           children: [
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _paese,
               decoration: const InputDecoration(labelText: 'Paese della banca'),
               items: [for (final e in _paesi.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],

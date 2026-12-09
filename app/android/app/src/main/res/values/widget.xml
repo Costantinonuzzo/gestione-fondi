@@ -5,8 +5,8 @@
     <string name="widget_descrizione">Saldo dei conti, spesa del mese e prossima scadenza. Con + aggiungi una spesa.</string>
     <string name="widget_nuova_spesa">Nuova spesa</string>
     <color name="widget_sfondo">#FFFFFFFF</color>
-    <color name="widget_testo">#FF1B1B1F</color>
-    <color name="widget_testo_secondario">#FF5F6368</color>
-    <color name="widget_pulsante">#FF257DE0</color>
+    <color name="widget_testo">#FF1B1C2B</color>
+    <color name="widget_testo_secondario">#FF4B4D63</color>
+    <color name="widget_pulsante">#FF3D63C9</color>
     <color name="widget_su_pulsante">#FFFFFFFF</color>
 </resources>

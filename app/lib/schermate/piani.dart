@@ -10,23 +10,33 @@ import '../dati/archivio.dart';
 import '../dati/piani.dart';
 import '../dati/servizi.dart';
 import 'accantonamenti.dart';
+import 'scadenze.dart';
 import 'viaggi.dart';
 
 final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
 String _maiuscola(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// Budget del mese per categoria, obiettivi di risparmio e quanto mettere da
-/// parte per le spese annuali e quelle previste.
+/// Area "Pianifica": scadenze, budget del mese per categoria, obiettivi di
+/// risparmio, quanto mettere da parte per le spese annuali e quelle previste,
+/// viaggi ed eventi.
 class Piani extends StatelessWidget {
   const Piani({super.key});
 
   @override
   Widget build(BuildContext context) {
     return const DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: _Barra(),
-        body: TabBarView(children: [_Budget(), _Obiettivi(), DaMettereDaParte(), PaginaViaggi()]),
+        body: TabBarView(
+          children: [
+            Scadenze(incorporata: true),
+            _Budget(),
+            _Obiettivi(),
+            DaMettereDaParte(),
+            PaginaViaggi(),
+          ],
+        ),
       ),
     );
   }
@@ -41,11 +51,13 @@ class _Barra extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
-      title: const Text('Piani'),
+      title: const Text('Pianifica'),
       bottom: const TabBar(
         isScrollable: true,
         tabAlignment: TabAlignment.start,
+        padding: EdgeInsets.symmetric(horizontal: 8),
         tabs: [
+          Tab(text: 'Scadenze'),
           Tab(text: 'Budget del mese'),
           Tab(text: 'Obiettivi di risparmio'),
           Tab(text: 'Da mettere da parte'),

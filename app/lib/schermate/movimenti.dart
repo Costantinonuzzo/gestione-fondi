@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
+import '../comune/moduli.dart';
 import '../comune/sezione.dart';
 import '../dati/archivio.dart';
 import '../dati/ricerca.dart';
@@ -247,21 +248,19 @@ class _MovimentiState extends State<Movimenti> {
                   icon: const Icon(Icons.verified_user_outlined),
                 ),
                 if (Servizi.of(context).banca != null)
-                  TextButton.icon(
+                  IconButton(
+                    tooltip: 'Banca: collegamento e aggiornamento',
                     onPressed: () => apriBanca(context),
                     icon: const Icon(Icons.account_balance_outlined),
-                    label: const Text('Banca'),
                   ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: TextButton.icon(
-                    onPressed: () =>
-                        Navigator.of(context)
-                            .push(MaterialPageRoute<void>(builder: (_) => const ImportaEstratto())),
-                    icon: const Icon(Icons.upload_file_outlined),
-                    label: const Text('Importa estratto conto'),
-                  ),
+                IconButton(
+                  tooltip: 'Importa estratto conto',
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .push(MaterialPageRoute<void>(builder: (_) => const ImportaEstratto())),
+                  icon: const Icon(Icons.upload_file_outlined),
                 ),
+                const SizedBox(width: 4),
               ],
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(64),
@@ -269,7 +268,7 @@ class _MovimentiState extends State<Movimenti> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: SearchBar(
                     controller: _ricerca,
-                    hintText: 'Cerca per descrizione, categoria, conto, etichetta o importo',
+                    hintText: 'Cerca movimenti, categorie, importi…',
                     leading: const Icon(Icons.search),
                     onChanged: (v) => setState(() => _filtro = _filtro.copia(testo: v.trim())),
                   ),
@@ -510,8 +509,12 @@ class RigaVoce extends StatelessWidget {
       leading: selezionato != null
           ? Checkbox(value: selezionato, onChanged: (_) => onTap?.call())
           : conCategoria
-          ? Icon(iconaCategoria(albero!, m.categoryId), color: coloreCategoria(albero!, m.categoryId))
-          : Icon(
+          ? IconaModulo(
+              iconaCategoria(albero!, m.categoryId),
+              colore: coloreCategoria(albero!, m.categoryId),
+              dimensione: 36,
+            )
+          : IconaModulo(
               giroconto
                   ? Icons.swap_horiz
                   : m.daCategorizzare
@@ -519,7 +522,8 @@ class RigaVoce extends StatelessWidget {
                   : m.importoCent < 0
                   ? Icons.arrow_upward
                   : Icons.arrow_downward,
-              color: m.daCategorizzare && !giroconto ? schema.tertiary : colore,
+              colore: m.daCategorizzare && !giroconto ? schema.tertiary : colore,
+              dimensione: 36,
             ),
       title: Text(
         m.descrizione.isEmpty ? '(senza descrizione)' : m.descrizione,
@@ -538,10 +542,7 @@ class RigaVoce extends StatelessWidget {
                 child: Icon(Icons.receipt_outlined, size: 16, color: schema.onSurfaceVariant),
               ),
             ),
-          Text(
-            euro(m.importoCent),
-            style: TextStyle(color: colore, fontFeatures: const [FontFeature.tabularFigures()]),
-          ),
+          Text(euro(m.importoCent), style: Theme.of(context).textTheme.titleSmall?.copyWith(color: colore)),
         ],
       ),
     );

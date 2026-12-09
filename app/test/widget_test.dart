@@ -185,12 +185,23 @@ void main() {
 
     await tester.pumpWidget(app());
     await attendi(tester);
-    for (final s in ['Cruscotto', 'Movimenti', 'Scadenze', 'Piani', 'Profilo']) {
+    for (final s in ['Cruscotto', 'Movimenti', 'Pianifica', 'Analisi', 'Profilo']) {
       expect(find.text(s), findsWidgets);
     }
-    await tester.tap(find.text('Scadenze').first);
+    // le scadenze sono la prima scheda di Pianifica
+    await tester.tap(find.text('Pianifica').first);
     await attendi(tester);
+    expect(find.text('Scadenze'), findsWidgets);
     expect(find.textContaining('bollette'), findsOneWidget);
+    // le cose tecniche stanno in Profilo > Avanzate
+    await tester.tap(find.text('Profilo').first);
+    await attendi(tester);
+    expect(find.text('Registro degli errori'), findsNothing);
+    await tester.ensureVisible(find.text('Avanzate'));
+    await tester.tap(find.text('Avanzate'));
+    await aspetta(tester, find.text('Registro degli errori'));
+    expect(find.text('Registro degli errori'), findsOneWidget);
+    expect(find.text('Licenze'), findsOneWidget);
     await chiudi(tester);
   });
 
@@ -1021,7 +1032,7 @@ void main() {
 
       await tester.pumpWidget(app());
       await attendi(tester);
-      await tester.tap(find.text('Scadenze').first);
+      await tester.tap(find.text('Pianifica').first);
       // il cruscotto dietro fa piu' letture: si aspetta la proposta
       await aspetta(tester, find.textContaining('Trovati 1 pagamenti ricorrenti'));
 
@@ -1296,7 +1307,9 @@ void main() {
 
     await tester.pumpWidget(app());
     await attendi(tester);
-    await tester.tap(find.text('Piani').first);
+    await tester.tap(find.text('Pianifica').first);
+    await attendi(tester);
+    await tester.tap(find.text('Budget del mese'));
     // Il budget fa più letture in sequenza: serve qualche giro in più.
     for (var i = 0; i < 4; i++) {
       await attendi(tester);
@@ -1346,10 +1359,13 @@ void main() {
 
       await tester.pumpWidget(app());
       await attendi(tester);
-      await tester.tap(find.text('Piani').first);
+      await tester.tap(find.text('Pianifica').first);
       for (var i = 0; i < 4; i++) {
         await attendi(tester);
       }
+      // ultima scheda di Pianifica: sugli schermi stretti va fatta scorrere
+      await tester.ensureVisible(find.text('Viaggi ed eventi'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Viaggi ed eventi'));
       await aspetta(tester, find.textContaining('Nessun viaggio o evento'));
 
@@ -1395,7 +1411,7 @@ void main() {
 
       await tester.pumpWidget(app());
       await attendi(tester);
-      await tester.tap(find.text('Piani').first);
+      await tester.tap(find.text('Pianifica').first);
       for (var i = 0; i < 4; i++) {
         await attendi(tester);
       }
@@ -1494,7 +1510,7 @@ void main() {
 
       await tester.pumpWidget(app());
       await attendi(tester);
-      await tester.tap(find.byTooltip('Analisi: confronti, anno, flusso dei soldi e calendario'));
+      await tester.tap(find.text('Analisi').first);
       await attendi(tester);
       await tester.tap(find.text('Flusso dei soldi'));
       await aspetta(tester, find.textContaining('Sono entrati 1.500,00 €'));

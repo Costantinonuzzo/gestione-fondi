@@ -8,13 +8,14 @@ import 'dati/backup.dart';
 import 'dati/backup_automatico.dart';
 import 'dati/servizi.dart';
 import 'dati/widget_home.dart';
+import 'comune/tema.dart';
 import 'schermate/aggiornamento.dart';
+import 'schermate/analisi.dart';
 import 'schermate/cruscotto.dart';
 import 'schermate/movimenti.dart';
 import 'schermate/nuovo_movimento.dart';
 import 'schermate/piani.dart';
 import 'schermate/profilo.dart';
-import 'schermate/scadenze.dart';
 import 'dati/registro.dart';
 
 /// Struttura principale: barra laterale su PC e tablet, barra in basso su telefono.
@@ -33,11 +34,14 @@ class _Sezione {
   final Widget pagina;
 }
 
+/// Le cinque aree: prima quello che serve ogni giorno, in fondo account e
+/// impostazioni (con le cose tecniche in Profilo > Avanzate).
 const _sezioni = <_Sezione>[
-  _Sezione('Cruscotto', Icons.dashboard_outlined, Icons.dashboard, Cruscotto()),
+  _Sezione('Cruscotto', Icons.space_dashboard_outlined, Icons.space_dashboard, Cruscotto()),
   _Sezione('Movimenti', Icons.receipt_long_outlined, Icons.receipt_long, Movimenti()),
-  _Sezione('Scadenze', Icons.event_outlined, Icons.event, Scadenze()),
-  _Sezione('Piani', Icons.savings_outlined, Icons.savings, Piani()),
+  // scadenze, budget, obiettivi, accantonamenti e viaggi
+  _Sezione('Pianifica', Icons.event_note_outlined, Icons.event_note, Piani()),
+  _Sezione('Analisi', Icons.insights_outlined, Icons.insights, Analisi()),
   _Sezione('Profilo', Icons.account_circle_outlined, Icons.account_circle, Profilo()),
 ];
 
@@ -133,7 +137,10 @@ class _GuscioState extends State<Guscio> {
 
   @override
   Widget build(BuildContext context) {
-    final largo = MediaQuery.sizeOf(context).width >= 840;
+    final larghezza = MediaQuery.sizeOf(context).width;
+    final largo = larghezza >= 840;
+    final schema = Theme.of(context).colorScheme;
+    final bordo = BorderSide(color: schema.outlineVariant.withValues(alpha: 0.6));
     final pagina = IndexedStack(
       index: _indice,
       children: [
@@ -142,26 +149,33 @@ class _GuscioState extends State<Guscio> {
     );
 
     if (largo) {
+      final esteso = larghezza >= 1200;
       return Scaffold(
         body: Row(
           children: [
-            NavigationRail(
-              extended: MediaQuery.sizeOf(context).width >= 1200,
-              selectedIndex: _indice,
-              onDestinationSelected: _apri,
-              labelType: MediaQuery.sizeOf(context).width >= 1200
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              destinations: [
-                for (final s in _sezioni)
-                  NavigationRailDestination(
-                    icon: Icon(s.icona),
-                    selectedIcon: Icon(s.iconaSelezionata),
-                    label: Text(s.titolo),
-                  ),
-              ],
+            DecoratedBox(
+              decoration: BoxDecoration(border: Border(right: bordo)),
+              child: NavigationRail(
+                extended: esteso,
+                minExtendedWidth: 232,
+                selectedIndex: _indice,
+                onDestinationSelected: _apri,
+                labelType: esteso ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+                leading: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 20),
+                  child: _Marchio(esteso: esteso),
+                ),
+                destinations: [
+                  for (final s in _sezioni)
+                    NavigationRailDestination(
+                      icon: Icon(s.icona),
+                      selectedIcon: Icon(s.iconaSelezionata),
+                      label: Text(s.titolo),
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                    ),
+                ],
+              ),
             ),
-            const VerticalDivider(width: 1),
             Expanded(child: pagina),
           ],
         ),
@@ -169,16 +183,69 @@ class _GuscioState extends State<Guscio> {
     }
     return Scaffold(
       body: SafeArea(child: pagina),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _indice,
-        onDestinationSelected: _apri,
-        destinations: [
-          for (final s in _sezioni)
-            NavigationDestination(
-              icon: Icon(s.icona),
-              selectedIcon: Icon(s.iconaSelezionata),
-              label: s.titolo,
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(border: Border(top: bordo)),
+        child: NavigationBar(
+          selectedIndex: _indice,
+          onDestinationSelected: _apri,
+          destinations: [
+            for (final s in _sezioni)
+              NavigationDestination(
+                icon: Icon(s.icona),
+                selectedIcon: Icon(s.iconaSelezionata),
+                label: s.titolo,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Logo dell'app in cima alla barra laterale: quadratino blu-viola e nome.
+class _Marchio extends StatelessWidget {
+  const _Marchio({required this.esteso});
+  final bool esteso;
+
+  @override
+  Widget build(BuildContext context) {
+    final colori = ColoriApp.of(context);
+    final schema = Theme.of(context).colorScheme;
+    final logo = Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [schema.primary, schema.secondary],
+        ),
+      ),
+      child: Icon(Icons.account_balance_wallet_rounded, color: schema.onPrimary, size: 24),
+    );
+    if (!esteso) return logo;
+    return SizedBox(
+      width: 200,
+      child: Row(
+        children: [
+          logo,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Gestione Fondi',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  'I soldi di casa, in ordine',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colori.viola),
+                ),
+              ],
             ),
+          ),
         ],
       ),
     );

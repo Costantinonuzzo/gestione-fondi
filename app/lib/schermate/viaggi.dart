@@ -38,7 +38,7 @@ String periodoViaggio(Viaggio v) {
   }
 }
 
-/// Elenco dei viaggi ed eventi (scheda di Piani).
+/// Elenco dei viaggi ed eventi (scheda di Pianifica).
 class PaginaViaggi extends StatefulWidget {
   const PaginaViaggi({super.key});
 
@@ -750,6 +750,7 @@ class _EditorViaggioState extends State<_EditorViaggio> {
                 ),
               if (_spazi.length > 1 && e == null)
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _spazio,
                   decoration: const InputDecoration(labelText: 'Spazio'),
                   items: [for (final s in _spazi) DropdownMenuItem(value: s.id, child: Text(s.nome))],
@@ -931,3 +932,13 @@ class _NuovaSpesaState extends State<_NuovaSpesa> {
     );
   }
 }
+
+/// Viaggi ed eventi come pagina a se' (dalle scorciatoie del cruscotto).
+Future<void> apriViaggi(BuildContext context) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => Scaffold(
+      appBar: AppBar(title: const Text('Viaggi ed eventi')),
+      body: const PaginaViaggi(),
+    ),
+  ),
+);

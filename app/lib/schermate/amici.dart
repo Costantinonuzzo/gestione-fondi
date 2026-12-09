@@ -4,6 +4,8 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/tema.dart';
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
@@ -37,21 +39,18 @@ class _RiquadroAmiciState extends State<RiquadroAmici> {
       builder: (context, s) {
         final situazione = situazioneAmici(s.data ?? const []);
         if (situazione.vuota) return const SizedBox.shrink();
-        return Card(
-          child: ListTile(
-            leading: const Icon(Icons.people_alt_outlined),
-            title: Text(
-              [
-                if (situazione.tiDevonoCent > 0) 'Ti devono ${euro(situazione.tiDevonoCent)}',
-                if (situazione.deviCent > 0) 'devi ${euro(situazione.deviCent)}',
-              ].join(' · '),
-            ),
-            subtitle: Text(
-              situazione.persone.take(3).map((p) => '${p.persona} ${euro(p.restanteCent.abs())}').join(' · '),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => apriAmici(context),
-          ),
+        return RigaModulo(
+          icona: Icons.people_alt_outlined,
+          colore: ColoriApp.of(context).pesca,
+          titolo: [
+            if (situazione.tiDevonoCent > 0) 'Ti devono ${euro(situazione.tiDevonoCent)}',
+            if (situazione.deviCent > 0) 'devi ${euro(situazione.deviCent)}',
+          ].join(' · '),
+          sottotitolo: situazione.persone
+              .take(3)
+              .map((p) => '${p.persona} ${euro(p.restanteCent.abs())}')
+              .join(' · '),
+          onTap: () => apriAmici(context),
         );
       },
     );
@@ -491,6 +490,7 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
               if (_spazi.length > 1) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _spazio,
                   decoration: const InputDecoration(labelText: 'Di chi'),
                   items: [

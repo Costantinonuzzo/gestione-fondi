@@ -7,8 +7,11 @@ import 'package:powersync/powersync.dart' show SyncStatus;
 
 import '../comune/errori.dart';
 import '../comune/formati.dart';
+import '../comune/moduli.dart';
+import '../comune/tema.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
+import '../dati/aspetto.dart';
 import '../dati/servizi.dart';
 import '../dati/sfondo.dart';
 import 'accesso.dart' show cambiaPassword;
@@ -18,7 +21,8 @@ import 'banca.dart';
 import 'blocco.dart';
 import 'registro.dart';
 
-/// Account, stato della sincronizzazione e inviti nello spazio di coppia.
+/// Account, spazi e inviti, sicurezza, banca e backup, notifiche e app.
+/// Le cose tecniche (sincronizzazione, registro degli errori) stanno in Avanzate.
 class Profilo extends StatefulWidget {
   const Profilo({super.key});
 
@@ -154,112 +158,380 @@ class _ProfiloState extends State<Profilo> {
   Widget build(BuildContext context) {
     final servizi = Servizi.of(context);
     final sinc = servizi.sinc;
-    final testo = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Profilo')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: paddingImpostazioni(context),
         children: [
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.account_circle_outlined),
-              title: Text(sinc.email ?? ''),
-              subtitle: const Text('Account'),
-              trailing: Wrap(
-                spacing: 4,
-                children: [
-                  TextButton(onPressed: () => cambiaPassword(context), child: const Text('Cambia password')),
-                  TextButton(onPressed: _esci, child: const Text('Esci')),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          StreamBuilder<SyncStatus>(
-            stream: servizi.archivio.db.statusStream,
-            initialData: servizi.archivio.db.currentStatus,
-            builder: (context, s) => _StatoSincronizzazione(s.data!),
-          ),
-          ValueListenableBuilder<String?>(
-            valueListenable: sinc.ultimoRifiuto,
-            builder: (context, rifiuto, _) => rifiuto == null
-                ? const SizedBox.shrink()
-                : Card(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    child: ListTile(
-                      leading: const Icon(Icons.error_outline),
-                      title: const Text('Una modifica è stata rifiutata dal server'),
-                      subtitle: Text(rifiuto),
-                    ),
-                  ),
-          ),
-          const SizedBox(height: 16),
-          Text('Spazi', style: testo.titleMedium),
-          for (final spazio in _spazi)
-            Card(
-              child: ListTile(
-                leading: Icon(spazio.condiviso ? Icons.group_outlined : Icons.person_outline),
-                title: Text(spazio.condiviso ? spazio.nome : 'Personale'),
-                subtitle: Text(spazio.condiviso ? 'Condiviso' : 'Visibile solo a te'),
-                trailing: spazio.condiviso && spazio.ownerId == sinc.utenteId
-                    ? OutlinedButton.icon(
-                        onPressed: () => _invita(spazio),
-                        icon: const Icon(Icons.person_add_alt),
-                        label: const Text('Invita'),
-                      )
-                    : null,
-              ),
-            ),
-          const SizedBox(height: 16),
-          Text('Hai ricevuto un codice di invito?', style: testo.titleSmall),
-          const SizedBox(height: 8),
-          Row(
+          _Account(email: sinc.email ?? '', onCambiaPassword: () => cambiaPassword(context), onEsci: _esci),
+          // una modifica rifiutata va vista subito, anche se i dettagli stanno in Avanzate
+          const _Rifiuto(),
+          GruppoImpostazioni(
+            titolo: 'Coppia e spazi',
+            icona: Icons.group_outlined,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _codice,
-                  decoration: InputDecoration(labelText: 'Codice di invito', errorText: _erroreCodice),
+              for (final spazio in _spazi)
+                Card(
+                  child: ListTile(
+                    leading: IconaModulo(
+                      spazio.condiviso ? Icons.group_outlined : Icons.person_outline,
+                      colore: spazio.condiviso ? ColoriApp.of(context).viola : ColoriApp.of(context).blu,
+                    ),
+                    title: Text(spazio.condiviso ? spazio.nome : 'Personale'),
+                    subtitle: Text(spazio.condiviso ? 'Condiviso' : 'Visibile solo a te'),
+                    trailing: spazio.condiviso && spazio.ownerId == sinc.utenteId
+                        ? OutlinedButton.icon(
+                            onPressed: () => _invita(spazio),
+                            icon: const Icon(Icons.person_add_alt),
+                            label: const Text('Invita'),
+                          )
+                        : null,
+                  ),
+                ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Hai ricevuto un codice di invito?',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _codice,
+                              decoration: InputDecoration(
+                                labelText: 'Codice di invito',
+                                errorText: _erroreCodice,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          OutlinedButton(onPressed: _accetta, child: const Text('Entra')),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              OutlinedButton(onPressed: _accetta, child: const Text('Entra')),
             ],
           ),
-          if (servizi.blocco case final blocco?) ...[
-            const SizedBox(height: 16),
-            Text('Blocco dell\'app', style: testo.titleMedium),
-            SezioneBlocco(blocco: blocco),
-          ],
-          const SizedBox(height: 16),
-          Text('Backup dei dati', style: testo.titleMedium),
-          const SezioneBackup(),
-          if (servizi.banca != null) ...[
-            const SizedBox(height: 16),
-            Text('Banca', style: testo.titleMedium),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.account_balance_outlined),
-                title: const Text('Collegamento con la banca'),
-                subtitle: const Text('Movimenti automatici dai conti Revolut, in sola lettura'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => apriBanca(context),
+          if (servizi.blocco case final blocco?)
+            GruppoImpostazioni(
+              titolo: 'Sicurezza',
+              icona: Icons.lock_outline,
+              children: [SezioneBlocco(blocco: blocco)],
+            ),
+          GruppoImpostazioni(
+            titolo: 'Banca e dati',
+            icona: Icons.account_balance_outlined,
+            children: [
+              if (servizi.banca != null)
+                Card(
+                  child: ListTile(
+                    leading: IconaModulo(Icons.account_balance_outlined, colore: ColoriApp.of(context).blu),
+                    title: const Text('Collegamento con la banca'),
+                    subtitle: const Text('Movimenti automatici dai conti Revolut, in sola lettura'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => apriBanca(context),
+                  ),
+                ),
+              const SezioneBackup(),
+            ],
+          ),
+          if (servizi.promemoria != null || servizi.avvisi != null)
+            GruppoImpostazioni(
+              titolo: 'Notifiche',
+              icona: Icons.notifications_none,
+              children: [
+                if (servizi.promemoria != null) const _Promemoria(),
+                if (servizi.avvisi != null)
+                  Card(
+                    child: ListTile(
+                      leading: IconaModulo(Icons.campaign_outlined, colore: ColoriApp.of(context).pesca),
+                      title: const Text('Avvisi'),
+                      subtitle: const Text(
+                        'Spese grandi, budget, addebiti doppi, riepilogo della domenica, garanzie e altro',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => apriAvvisi(context),
+                    ),
+                  ),
+              ],
+            ),
+          GruppoImpostazioni(
+            titolo: 'App',
+            icona: Icons.info_outline,
+            children: [
+              if (servizi.aspetto case final aspetto?) _SceltaAspetto(aspetto),
+              SezioneVersione(controllo: servizi.aggiornamenti),
+              Card(
+                child: ListTile(
+                  leading: IconaModulo(Icons.tune, colore: ColoriApp.of(context).viola),
+                  title: const Text('Avanzate'),
+                  subtitle: const Text('Stato della sincronizzazione, registro degli errori, licenze'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => apriAvanzate(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}
+
+/// Chiaro, scuro o automatico (come il telefono o il PC).
+class _SceltaAspetto extends StatelessWidget {
+  const _SceltaAspetto(this.aspetto);
+  final Aspetto aspetto;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Row(
+        children: [
+          IconaModulo(Icons.palette_outlined, colore: ColoriApp.of(context).rosa),
+          const SizedBox(width: 16),
+          Expanded(child: Text('Aspetto', style: Theme.of(context).textTheme.bodyLarge)),
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: aspetto,
+            builder: (context, modo, _) => SegmentedButton<ThemeMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  icon: Icon(Icons.brightness_auto_outlined),
+                  tooltip: 'Automatico, come il sistema',
+                ),
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  icon: Icon(Icons.light_mode_outlined),
+                  tooltip: 'Chiaro',
+                ),
+                ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined), tooltip: 'Scuro'),
+              ],
+              selected: {modo},
+              onSelectionChanged: (v) => aspetto.imposta(v.first),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Margini delle pagine di impostazioni: colonna centrale stretta sugli schermi larghi.
+EdgeInsets paddingImpostazioni(BuildContext context) {
+  final larghezza = MediaQuery.sizeOf(context).width;
+  final lato = larghezza > 840 ? ((larghezza - 760) / 2).clamp(16.0, double.infinity) : 16.0;
+  return EdgeInsets.fromLTRB(lato, 8, lato, 24);
+}
+
+/// Intestazione del profilo: iniziale, email, stato in breve e azioni dell'account.
+class _Account extends StatelessWidget {
+  const _Account({required this.email, required this.onCambiaPassword, required this.onEsci});
+  final String email;
+  final VoidCallback onCambiaPassword;
+  final VoidCallback onEsci;
+
+  @override
+  Widget build(BuildContext context) {
+    final colori = ColoriApp.of(context);
+    final schema = Theme.of(context).colorScheme;
+    final testo = Theme.of(context).textTheme;
+    final iniziale = email.isEmpty ? '?' : email[0].toUpperCase();
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colori.gradiente,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(colors: [schema.primary, schema.secondary]),
+                ),
+                child: Text(
+                  iniziale,
+                  style: testo.titleLarge?.copyWith(color: schema.onPrimary, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: testo.titleMedium?.copyWith(color: colori.testoSuGradiente),
+                    ),
+                    const SizedBox(height: 2),
+                    const _StatoBreve(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 4,
+            children: [
+              TextButton(onPressed: onCambiaPassword, child: const Text('Cambia password')),
+              TextButton(onPressed: onEsci, child: const Text('Esci')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Stato della sincronizzazione in una riga (i dettagli stanno in Avanzate).
+class _StatoBreve extends StatelessWidget {
+  const _StatoBreve();
+
+  @override
+  Widget build(BuildContext context) {
+    final db = Servizi.of(context).archivio.db;
+    final colore = ColoriApp.of(context).testoSuGradiente.withValues(alpha: 0.8);
+    return StreamBuilder<SyncStatus>(
+      stream: db.statusStream,
+      initialData: db.currentStatus,
+      builder: (context, s) {
+        final (icona, titolo) = descriviSincronizzazione(s.data!, breve: true);
+        return Row(
+          children: [
+            Icon(icona, size: 16, color: colore),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                titolo,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colore),
               ),
             ),
           ],
-          if (servizi.promemoria != null) ...[
-            const SizedBox(height: 16),
-            Text('Promemoria', style: testo.titleMedium),
-            const _Promemoria(),
-          ],
-          if (servizi.avvisi != null) ...[
-            const SizedBox(height: 16),
-            Text('Avvisi', style: testo.titleMedium),
-            const SezioneAvvisi(),
-          ],
-          const SizedBox(height: 16),
-          Text('App', style: testo.titleMedium),
-          SezioneVersione(controllo: servizi.aggiornamenti),
-          const RigaRegistro(),
+        );
+      },
+    );
+  }
+}
+
+/// Ultima modifica rifiutata dal server, se c'e'.
+class _Rifiuto extends StatelessWidget {
+  const _Rifiuto();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: Servizi.of(context).sinc.ultimoRifiuto,
+    builder: (context, rifiuto, _) => rifiuto == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline),
+                title: const Text('Una modifica è stata rifiutata dal server'),
+                subtitle: Text(rifiuto),
+              ),
+            ),
+          ),
+  );
+}
+
+Future<void> apriAvvisi(BuildContext context) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (context) => Scaffold(
+      appBar: AppBar(title: const Text('Avvisi')),
+      body: ListView(
+        padding: paddingImpostazioni(context),
+        children: const [
+          Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 12),
+            child: Text(
+              'Valgono su questo dispositivo. Le notifiche arrivano quando succede qualcosa '
+              'che merita attenzione, senza ripetersi.',
+            ),
+          ),
+          SezioneAvvisi(),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// Le cose tecniche, lontane dall'uso di tutti i giorni.
+Future<void> apriAvanzate(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PaginaAvanzate()));
+
+class PaginaAvanzate extends StatelessWidget {
+  const PaginaAvanzate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final db = Servizi.of(context).archivio.db;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Avanzate')),
+      body: ListView(
+        padding: paddingImpostazioni(context),
+        children: [
+          GruppoImpostazioni(
+            titolo: 'Sincronizzazione',
+            icona: Icons.cloud_outlined,
+            children: [
+              StreamBuilder<SyncStatus>(
+                stream: db.statusStream,
+                initialData: db.currentStatus,
+                builder: (context, s) => _StatoSincronizzazione(s.data!),
+              ),
+              const _Rifiuto(),
+            ],
+          ),
+          const GruppoImpostazioni(
+            titolo: 'Diagnostica',
+            icona: Icons.bug_report_outlined,
+            children: [RigaRegistro()],
+          ),
+          GruppoImpostazioni(
+            titolo: 'Informazioni',
+            icona: Icons.info_outline,
+            children: [
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: const Text('Licenze'),
+                  subtitle: const Text('Pacchetti e carattere usati dall\'app'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showLicensePage(context: context, applicationName: 'Gestione Fondi'),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -542,27 +814,32 @@ class _PromemoriaState extends State<_Promemoria> {
   }
 }
 
+/// Icona e frase per lo stato della sincronizzazione.
+(IconData, String) descriviSincronizzazione(SyncStatus stato, {bool breve = false}) => switch (stato) {
+  _ when !Configurazione.sincronizzazioneConfigurata => (
+    Icons.cloud_upload_outlined,
+    breve ? 'Solo invio al server' : 'Solo invio al server (PowerSync non ancora configurato)',
+  ),
+  SyncStatus(anyError: != null) => (
+    Icons.sync_problem,
+    breve ? 'Problema di sincronizzazione' : 'Problema di sincronizzazione, nuovo tentativo in corso',
+  ),
+  SyncStatus(uploading: true) || SyncStatus(downloading: true) => (Icons.sync, 'Sincronizzazione in corso'),
+  SyncStatus(connected: true) => (Icons.cloud_done_outlined, 'Sincronizzato in tempo reale'),
+  SyncStatus(connecting: true) => (Icons.cloud_sync_outlined, 'Collegamento in corso'),
+  _ => (
+    Icons.cloud_off_outlined,
+    breve ? 'Non collegato' : 'Non collegato: le modifiche partono appena torna la rete',
+  ),
+};
+
 class _StatoSincronizzazione extends StatelessWidget {
   const _StatoSincronizzazione(this.stato);
   final SyncStatus stato;
 
   @override
   Widget build(BuildContext context) {
-    final (IconData icona, String titolo) = switch (stato) {
-      _ when !Configurazione.sincronizzazioneConfigurata => (
-        Icons.cloud_upload_outlined,
-        'Solo invio al server (PowerSync non ancora configurato)',
-      ),
-      SyncStatus(anyError: != null) => (
-        Icons.sync_problem,
-        'Problema di sincronizzazione, nuovo tentativo in corso',
-      ),
-      SyncStatus(uploading: true) ||
-      SyncStatus(downloading: true) => (Icons.sync, 'Sincronizzazione in corso'),
-      SyncStatus(connected: true) => (Icons.cloud_done_outlined, 'Sincronizzato in tempo reale'),
-      SyncStatus(connecting: true) => (Icons.cloud_sync_outlined, 'Collegamento in corso'),
-      _ => (Icons.cloud_off_outlined, 'Non collegato: le modifiche partono appena torna la rete'),
-    };
+    final (icona, titolo) = descriviSincronizzazione(stato);
     final ultima = stato.lastSyncedAt;
     return Card(
       child: ListTile(

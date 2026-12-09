@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/tema.dart';
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
@@ -61,18 +63,14 @@ class _RiquadroGaranzieState extends State<RiquadroGaranzie> {
         ];
         if (quasi.isEmpty) return const SizedBox.shrink();
         final prima = quasi.first;
-        return Card(
-          child: ListTile(
-            leading: const Icon(Icons.warning_amber_outlined),
-            title: Text(
-              quasi.length == 1
-                  ? 'Una garanzia sta per scadere'
-                  : '${quasi.length} garanzie stanno per scadere',
-            ),
-            subtitle: Text('${prima.prodotto}: ${_stato(prima, oggi).$2.toLowerCase()}'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => apriGaranzie(context),
-          ),
+        return RigaModulo(
+          icona: Icons.verified_user_outlined,
+          colore: ColoriApp.of(context).ambra,
+          titolo: quasi.length == 1
+              ? 'Una garanzia sta per scadere'
+              : '${quasi.length} garanzie stanno per scadere',
+          sottotitolo: '${prima.prodotto}: ${_stato(prima, oggi).$2.toLowerCase()}',
+          onTap: () => apriGaranzie(context),
         );
       },
     );
@@ -510,6 +508,7 @@ class _EditorGaranziaState extends State<_EditorGaranzia> {
                 onTap: _scegliAcquisto,
               ),
               DropdownButtonFormField<int?>(
+                isExpanded: true,
                 initialValue: _mesi,
                 decoration: const InputDecoration(labelText: 'Durata'),
                 items: [
@@ -532,6 +531,7 @@ class _EditorGaranziaState extends State<_EditorGaranzia> {
               ),
               if (_spazi.length > 1 && e == null && _transactionId == null)
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _spazio,
                   decoration: const InputDecoration(labelText: 'Spazio'),
                   items: [for (final s in _spazi) DropdownMenuItem(value: s.id, child: Text(s.nome))],

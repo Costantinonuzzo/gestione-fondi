@@ -9,13 +9,14 @@ import '../comune/conti.dart';
 import '../comune/errori.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
+import '../comune/moduli.dart';
 import '../comune/sezione.dart';
+import '../comune/tema.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'amici.dart';
 import 'garanzie.dart';
-import 'analisi.dart';
 import 'consigli.dart';
 import 'coppia.dart';
 import 'detraibili.dart';
@@ -25,6 +26,7 @@ import 'nuovo_movimento.dart';
 import 'patrimonio.dart';
 import 'previsione.dart';
 import 'salute.dart';
+import 'viaggi.dart';
 
 /// Saldi dei conti e totali del mese. Al primo avvio guida la creazione
 /// dello spazio di coppia e dei conti.
@@ -60,20 +62,11 @@ class _CruscottoState extends State<Cruscotto> {
         title: const Text('Cruscotto'),
         actions: [
           IconButton(
-            tooltip: 'Analisi: confronti, anno, flusso dei soldi e calendario',
-            onPressed: () => apriAnalisi(context),
-            icon: const Icon(Icons.insights_outlined),
-          ),
-          IconButton(
-            tooltip: 'Spese detraibili per il 730',
-            onPressed: () => apriDetraibili(context),
-            icon: const Icon(Icons.receipt_long_outlined),
-          ),
-          IconButton(
             tooltip: 'Esporta il resoconto (Excel o PDF)',
             onPressed: () => apriEsportazione(context),
             icon: const Icon(Icons.file_download_outlined),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: StreamBuilder<List<Spazio>>(
@@ -90,6 +83,9 @@ class _CruscottoState extends State<Cruscotto> {
   }
 }
 
+/// Il cruscotto a moduli: in alto saldo e mese, poi quello che chiede
+/// attenzione, le scorciatoie, i riquadri in evidenza, i conti e i grafici.
+/// Su schermi larghi i moduli si dividono in due colonne.
 class _Contenuto extends StatelessWidget {
   const _Contenuto({required this.spazi, required this.conti});
   final List<Spazio> spazi;
@@ -102,26 +98,305 @@ class _Contenuto extends StatelessWidget {
     final contiPersonali = conti.where((c) => !c.spazioCondiviso).toList();
     // prima il conto personale, poi (se c'e') il cointestato
     final senzaPersonale = personale != null && contiPersonali.isEmpty;
+    final ciSonoConti = conti.isNotEmpty;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (!Configurazione.sincronizzazioneConfigurata) const _AvvisoSincronizzazione(),
-        const SceltaSezione(padding: EdgeInsets.only(bottom: 12)),
-        if (senzaPersonale) _ContiPersonali(personale: personale),
-        if (condiviso == null) _PrimoAvvio(dopoIlPersonale: !senzaPersonale),
-        const PuntiDiAttenzione(),
-        if (conti.isNotEmpty) const RiquadroPatrimonio(),
-        if (conti.isNotEmpty) const RiquadroPrevisione(),
+    final avvio = <Widget>[
+      if (!Configurazione.sincronizzazioneConfigurata) const _AvvisoSincronizzazione(),
+      if (senzaPersonale) _ContiPersonali(personale: personale),
+      if (condiviso == null) _PrimoAvvio(dopoIlPersonale: !senzaPersonale),
+    ];
+    final principali = <Widget>[if (ciSonoConti) const _Panoramica(), const PuntiDiAttenzione()];
+    final strumenti = <Widget>[const TitoloGruppo('Strumenti'), _Strumenti(coppia: condiviso != null)];
+    final evidenza = <Widget>[
+      if (ciSonoConti) ...[
+        const TitoloGruppo('In evidenza'),
+        const RiquadroPrevisione(),
         // calcolata su tutti i conti: solo nella vista d'insieme
-        if (conti.isNotEmpty) const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
-        if (condiviso != null)
-          const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
-        const RiquadroAmici(),
-        const RiquadroGaranzie(),
-        const _RiepilogoMese(),
-        const SizedBox(height: 16),
-        _ElencoConti(spazi: spazi),
+        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
+      ],
+      if (condiviso != null)
+        const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
+      const RiquadroAmici(),
+      const RiquadroGaranzie(),
+    ];
+    final contiEMese = <Widget>[_ElencoConti(spazi: spazi)];
+    final grafici = <Widget>[
+      const _RiepilogoMese(),
+      if (ciSonoConti) ...[const TitoloGruppo('Patrimonio'), const RiquadroPatrimonio()],
+    ];
+    const scelta = SceltaSezione(padding: EdgeInsets.only(bottom: 12));
+
+    return LayoutBuilder(
+      builder: (context, vincoli) {
+        if (vincoli.maxWidth >= 1000) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 96),
+            child: Larghezza(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Align(alignment: Alignment.centerLeft, child: scelta),
+                  ...avvio,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [...principali, ...grafici],
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [...strumenti, ...evidenza, const SizedBox(height: 8), ...contiEMese],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: [
+            scelta,
+            ...avvio,
+            ...principali,
+            ...strumenti,
+            ...evidenza,
+            const SizedBox(height: 8),
+            ...contiEMese,
+            ...grafici,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Riquadro principale: saldo disponibile della sezione e mese in corso,
+/// su un fondo che va dal blu pastello al viola.
+class _Panoramica extends StatefulWidget {
+  const _Panoramica();
+
+  @override
+  State<_Panoramica> createState() => _PanoramicaState();
+}
+
+class _PanoramicaState extends State<_Panoramica> {
+  static final _formatoMese = DateFormat('MMMM', 'it_IT');
+  final _ascolti = <StreamSubscription<Object?>>[];
+  List<Conto>? _conti;
+  TotaliMese _totali = TotaliMese(0, 0);
+  final _mese = DateTime(DateTime.now().year, DateTime.now().month);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ascolti.isNotEmpty) return;
+    final archivio = Servizi.of(context).archivio;
+    _ascolti
+      ..add(archivio.contiDellaSezione().listen((c) => setState(() => _conti = c)))
+      ..add(archivio.totaliMese(_mese).listen((t) => setState(() => _totali = t)));
+  }
+
+  @override
+  void dispose() {
+    for (final a in _ascolti) {
+      unawaited(a.cancel());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conti = _conti;
+    if (conti == null) return const SizedBox(height: 180);
+    final colori = ColoriApp.of(context);
+    final schema = Theme.of(context).colorScheme;
+    final testo = Theme.of(context).textTheme;
+    final inchiostro = colori.testoSuGradiente;
+    final liquidi = conti.where((c) => !tipiNonLiquidi.contains(c.tipo)).toList();
+    final saldo = liquidi.fold<int>(0, (t, c) => t + c.saldoCent);
+    final mese = _formatoMese.format(_mese);
+    final t = _totali;
+    return Container(
+      margin: const EdgeInsets.only(top: 4, bottom: 12),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colori.gradiente,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.account_balance_wallet_outlined, size: 18, color: inchiostro),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Saldo disponibile', style: testo.labelLarge?.copyWith(color: inchiostro)),
+              ),
+              Text(
+                '${liquidi.length} ${liquidi.length == 1 ? 'conto' : 'conti'}',
+                style: testo.labelMedium?.copyWith(color: inchiostro.withValues(alpha: 0.75)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              euro(saldo),
+              style: testo.displaySmall?.copyWith(
+                color: saldo < 0 ? schema.error : inchiostro,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            '${mese[0].toUpperCase()}${mese.substring(1)} fin qui',
+            style: testo.labelMedium?.copyWith(color: inchiostro.withValues(alpha: 0.8)),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _CifraVelo('Entrate', t.entrateCent, Icons.south_west_rounded, colori.positivo),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: _CifraVelo('Uscite', t.usciteCent, Icons.north_east_rounded, schema.error)),
+              const SizedBox(width: 8),
+              Expanded(child: _CifraVelo('Risparmio', t.risparmioCent, Icons.savings_outlined, colori.viola)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Una cifra del mese su un riquadrino chiaro sopra il gradiente.
+class _CifraVelo extends StatelessWidget {
+  const _CifraVelo(this.etichetta, this.centesimi, this.icona, this.colore);
+  final String etichetta;
+  final int centesimi;
+  final IconData icona;
+  final Color colore;
+
+  @override
+  Widget build(BuildContext context) {
+    final colori = ColoriApp.of(context);
+    final testo = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      decoration: BoxDecoration(color: colori.velo, borderRadius: BorderRadius.circular(14)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icona, size: 14, color: colore),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  etichetta,
+                  overflow: TextOverflow.ellipsis,
+                  style: testo.labelSmall?.copyWith(color: colori.testoSuGradiente.withValues(alpha: 0.8)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              euro(centesimi),
+              style: testo.titleSmall?.copyWith(color: colori.testoSuGradiente, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Scorciatoie verso le pagine che non stanno nella barra principale.
+class _Strumenti extends StatelessWidget {
+  const _Strumenti({required this.coppia});
+  final bool coppia;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ColoriApp.of(context);
+    return GrigliaScorciatoie(
+      voci: [
+        Scorciatoia('Patrimonio', Icons.trending_up_rounded, c.blu, () => apriPatrimonio(context)),
+        Scorciatoia(
+          'Salute',
+          Icons.monitor_heart_outlined,
+          c.menta,
+          () => apriSalute(context),
+          spiegazione: 'Salute finanziaria: fondo di emergenza e risparmio',
+        ),
+        if (coppia)
+          Scorciatoia(
+            'Coppia',
+            Icons.balance_rounded,
+            c.viola,
+            () => apriCoppia(context),
+            spiegazione: 'Spese di coppia: chi ha messo quanto',
+          )
+        else
+          Scorciatoia('Consigli', Icons.lightbulb_outline, c.viola, () => apriConsigli(context)),
+        Scorciatoia(
+          'Amici',
+          Icons.people_alt_outlined,
+          c.pesca,
+          () => apriAmici(context),
+          spiegazione: 'Soldi con gli amici',
+        ),
+        Scorciatoia(
+          'Garanzie',
+          Icons.verified_user_outlined,
+          c.menta,
+          () => apriGaranzie(context),
+          spiegazione: 'Garanzie dei prodotti comprati',
+        ),
+        Scorciatoia(
+          'Viaggi',
+          Icons.flight_takeoff_rounded,
+          c.rosa,
+          () => apriViaggi(context),
+          spiegazione: 'Viaggi ed eventi con budget',
+        ),
+        Scorciatoia(
+          'Spese 730',
+          Icons.receipt_long_outlined,
+          c.ambra,
+          () => apriDetraibili(context),
+          spiegazione: 'Spese detraibili per il 730',
+        ),
+        Scorciatoia(
+          'Esporta',
+          Icons.file_download_outlined,
+          c.blu,
+          () => apriEsportazione(context),
+          spiegazione: 'Resoconto in Excel o PDF',
+        ),
       ],
     );
   }
@@ -393,33 +668,45 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> {
     final t = _totali;
     final voci = _perMacro(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 0, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('Il mese', style: testo.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              IconButton(
+                onPressed: () => _vaiA(DateTime(_mese.year, _mese.month - 1)),
+                icon: const Icon(Icons.chevron_left),
+                tooltip: 'Mese precedente',
+              ),
+              Text('${titolo[0].toUpperCase()}${titolo.substring(1)}', style: testo.labelLarge),
+              IconButton(
+                onPressed: () => _vaiA(DateTime(_mese.year, _mese.month + 1)),
+                icon: const Icon(Icons.chevron_right),
+                tooltip: 'Mese successivo',
+              ),
+            ],
+          ),
+        ),
         Row(
           children: [
-            IconButton(
-              onPressed: () => _vaiA(DateTime(_mese.year, _mese.month - 1)),
-              icon: const Icon(Icons.chevron_left),
-              tooltip: 'Mese precedente',
-            ),
-            Text('${titolo[0].toUpperCase()}${titolo.substring(1)}', style: testo.titleMedium),
-            IconButton(
-              onPressed: () => _vaiA(DateTime(_mese.year, _mese.month + 1)),
-              icon: const Icon(Icons.chevron_right),
-              tooltip: 'Mese successivo',
+            Expanded(child: Riquadro('Entrate', t.entrateCent, schema.primary)),
+            const SizedBox(width: 8),
+            Expanded(child: Riquadro('Uscite', t.usciteCent, schema.error)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Riquadro(
+                'Risparmio',
+                t.risparmioCent,
+                t.risparmioCent >= 0 ? schema.primary : schema.error,
+              ),
             ),
           ],
         ),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            Riquadro('Entrate', t.entrateCent, schema.primary),
-            Riquadro('Uscite', t.usciteCent, schema.error),
-            Riquadro('Risparmio', t.risparmioCent, t.risparmioCent >= 0 ? schema.primary : schema.error),
-          ],
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 4),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -456,30 +743,51 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> {
   }
 }
 
-/// Riquadro con un'etichetta e un importo.
+/// Riquadro con un'etichetta e un importo. Largo 180 se [larghezza] non e'
+/// nulla (in un Wrap), altrimenti occupa lo spazio che riceve.
 class Riquadro extends StatelessWidget {
-  const Riquadro(this.etichetta, this.centesimi, this.colore, {super.key});
+  const Riquadro(this.etichetta, this.centesimi, this.colore, {super.key, this.larghezza});
   final String etichetta;
   final int centesimi;
   final Color colore;
+  final double? larghezza;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 180,
-    child: Card(
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final scheda = Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(etichetta, style: Theme.of(context).textTheme.labelMedium),
+            Text(
+              etichetta,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: testo.labelMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
             const SizedBox(height: 4),
-            Text(euro(centesimi), style: Theme.of(context).textTheme.titleLarge?.copyWith(color: colore)),
+            // piu' piccolo quando tre riquadri stanno in una riga del telefono
+            LayoutBuilder(
+              builder: (context, vincoli) => FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  euro(centesimi),
+                  style: (vincoli.maxWidth < 140 ? testo.titleMedium : testo.titleLarge)?.copyWith(
+                    color: colore,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
-    ),
-  );
+    );
+    return larghezza == null ? scheda : SizedBox(width: larghezza, child: scheda);
+  }
 }
 
 /// I conti della sezione scelta, con il loro totale.
@@ -518,26 +826,39 @@ class _ElencoContiState extends State<_ElencoConti> {
       ('Conti personali', liquidi.where((c) => !c.spazioCondiviso).toList()),
       ('Beni, investimenti e prestiti · ${euro(altri.fold<int>(0, (t, c) => t + c.saldoCent))}', altri),
     ];
+    final colori = ColoriApp.of(context);
+    final schema = Theme.of(context).colorScheme;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('Conti', style: testo.titleMedium)),
-            Text('Totale ${euro(totale)}', style: testo.titleSmall),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('Conti', style: testo.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              Text('Totale ${euro(totale)}', style: testo.titleSmall),
+            ],
+          ),
         ),
         for (final (titolo, elenco) in gruppi)
           if (elenco.isNotEmpty) ...[
             Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 4),
-              child: Text(titolo, style: testo.labelLarge),
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+              child: Text(titolo, style: testo.labelLarge?.copyWith(color: schema.onSurfaceVariant)),
             ),
             for (final c in elenco)
               Card(
                 child: ListTile(
                   onTap: () => apriConto(context, c),
-                  leading: Icon(iconaConto(c.tipo)),
+                  contentPadding: const EdgeInsets.fromLTRB(14, 4, 16, 4),
+                  leading: IconaModulo(
+                    iconaConto(c.tipo),
+                    colore: tipiNonLiquidi.contains(c.tipo)
+                        ? colori.ambra
+                        : (c.spazioCondiviso ? colori.viola : colori.blu),
+                  ),
                   title: Text(c.nome),
                   subtitle: Text(
                     [tipiConto[c.tipo] ?? c.tipo, if (c.istituto != null) c.istituto!].join(' · '),
@@ -549,12 +870,15 @@ class _ElencoContiState extends State<_ElencoConti> {
                 ),
               ),
           ],
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         if (spazi.isNotEmpty)
-          TextButton.icon(
-            onPressed: () => unawaited(aggiungiConto(context, spazi)),
-            icon: const Icon(Icons.add),
-            label: const Text('Aggiungi conto'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => unawaited(aggiungiConto(context, spazi)),
+              icon: const Icon(Icons.add),
+              label: const Text('Aggiungi conto'),
+            ),
           ),
         const _Archiviati(),
       ],

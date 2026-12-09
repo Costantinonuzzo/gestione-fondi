@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'aggiornamenti.dart';
 import 'archivio.dart';
+import 'aspetto.dart';
 import 'avvisi.dart';
 import 'banca.dart';
 import 'blocco.dart';
@@ -23,6 +24,7 @@ class Servizi extends InheritedWidget {
     this.blocco,
     this.aggiornamenti,
     this.lettore,
+    this.aspetto,
     required super.child,
   });
 
@@ -50,6 +52,9 @@ class Servizi extends InheritedWidget {
   /// Lettura degli scontrini con la fotocamera; solo sul telefono.
   final LettoreScontrini? lettore;
 
+  /// Tema chiaro o scuro scelto in Profilo; senza, segue il sistema.
+  final Aspetto? aspetto;
+
   static Servizi of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<Servizi>();
     assert(s != null, 'Servizi non trovato nell\'albero dei widget');
@@ -68,5 +73,6 @@ class Servizi extends InheritedWidget {
       scontrini != oldWidget.scontrini ||
       blocco != oldWidget.blocco ||
       aggiornamenti != oldWidget.aggiornamenti ||
-      lettore != oldWidget.lettore;
+      lettore != oldWidget.lettore ||
+      aspetto != oldWidget.aspetto;
 }

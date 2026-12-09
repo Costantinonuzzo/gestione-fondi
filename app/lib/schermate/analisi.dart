@@ -16,38 +16,45 @@ Future<void> apriAnalisi(BuildContext context, {DateTime? oggi}) =>
         .push(MaterialPageRoute<void>(builder: (_) => Analisi(oggi: oggi ?? DateTime.now())));
 
 /// Confronti del mese (anno scorso, media), resoconto di un anno intero,
-/// flusso dei soldi e calendario delle spese.
+/// flusso dei soldi e calendario delle spese. E' una delle aree principali
+/// (barra in basso) e si apre anche come pagina.
 class Analisi extends StatelessWidget {
-  const Analisi({super.key, required this.oggi});
-  final DateTime oggi;
+  const Analisi({super.key, this.oggi});
+
+  /// Giorno di riferimento (nelle prove); di solito oggi.
+  final DateTime? oggi;
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 4,
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Analisi'),
-        bottom: const TabBar(
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [
-            Tab(text: 'Mese'),
-            Tab(text: 'Anno'),
-            Tab(text: 'Flusso dei soldi'),
-            Tab(text: 'Calendario'),
+  Widget build(BuildContext context) {
+    final oggi = this.oggi ?? DateTime.now();
+    return DefaultTabController(
+      length: 4,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Analisi'),
+          bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            tabs: [
+              Tab(text: 'Mese'),
+              Tab(text: 'Anno'),
+              Tab(text: 'Flusso dei soldi'),
+              Tab(text: 'Calendario'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            _Mese(oggi: oggi),
+            _Anno(oggi: oggi),
+            TabFlusso(oggi: oggi),
+            TabCalendario(oggi: oggi),
           ],
         ),
       ),
-      body: TabBarView(
-        children: [
-          _Mese(oggi: oggi),
-          _Anno(oggi: oggi),
-          TabFlusso(oggi: oggi),
-          TabCalendario(oggi: oggi),
-        ],
-      ),
-    ),
-  );
+    );
+  }
 }
 
 /// "+12%" in rosso se una spesa cresce, in blu se cala (per le entrate il contrario).
