@@ -11,6 +11,8 @@ import 'viaggi.dart';
 import 'avvisi.dart';
 import 'consigli.dart';
 import 'giacenze.dart';
+import 'interessi_deposito.dart';
+import 'sottoconti.dart';
 import 'coppia.dart';
 import 'etichette.dart';
 import 'patrimonio.dart';
@@ -239,6 +241,7 @@ class DatiConto {
     required this.dataSaldoIniziale,
     required this.archiviato,
     required this.movimenti,
+    this.contoPadreId,
   });
   final String nome;
   final String tipo;
@@ -247,6 +250,9 @@ class DatiConto {
   final DateTime dataSaldoIniziale;
   final bool archiviato;
   final int movimenti;
+
+  /// Conto principale da cui si riempie (conto deposito, salvadanaio).
+  final String? contoPadreId;
 }
 
 class EsitoSalvataggio {
@@ -338,6 +344,8 @@ class Archivio {
   late final viaggi = ArchivioViaggi(this);
   late final giacenze = ArchivioGiacenze(this);
   late final pianoRisparmio = ArchivioPianoRisparmio(this);
+  late final sottoconti = ArchivioSottoconti(this);
+  late final interessiDeposito = ArchivioInteressiDeposito(this);
 
   // ---------------------------------------------------------------- sezione
 
@@ -729,11 +737,12 @@ class Archivio {
     String? istituto,
     int saldoInizialeCent = 0,
     DateTime? dataSaldoIniziale,
+    String? contoPadreId,
   }) async {
     final id = _uuid.v4();
     await db.execute(
       'INSERT INTO accounts (id, space_id, nome, tipo, istituto, saldo_iniziale_cent, '
-      'data_saldo_iniziale, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'data_saldo_iniziale, conto_padre_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         id,
         spaceId,
@@ -742,6 +751,7 @@ class Archivio {
         istituto,
         saldoInizialeCent,
         _data(dataSaldoIniziale ?? DateTime.now()),
+        contoPadreId,
         _utente,
       ],
     );
@@ -1030,6 +1040,8 @@ class Archivio {
       },
       regole: await regole(),
       contantiPerSpazio: await _contantiPerSpazio(),
+      sottoconti: await sottoconti.elenco(),
+      regoleSottoconti: await sottoconti.regole(),
     );
     final collegati = await scadenze.collegaImport(piano);
     final daScrivere = ritocca == null ? piano : ritocca(piano);
@@ -1160,7 +1172,16 @@ class Archivio {
   /// Nuovo valore di un bene, un investimento o un prestito: un giroconto
   /// senza controparte con la differenza dal saldo di quel giorno, cosi' non
   /// conta ne' come spesa ne' come entrata. Null se il valore e' gia' quello.
-  Future<String?> aggiornaValore(String accountId, {required int valoreCent, required DateTime data}) {
+  ///
+  /// Per un conto deposito ([interessi]) la differenza in piu' e' un'entrata
+  /// "Interessi"; quella in meno, o con [descrizione], resta una correzione.
+  Future<String?> aggiornaValore(
+    String accountId, {
+    required int valoreCent,
+    required DateTime data,
+    String? descrizione,
+    bool interessi = false,
+  }) {
     final utente = _utente;
     return db.writeTransaction((tx) async {
       final r = await tx.get(
@@ -1181,19 +1202,30 @@ class Archivio {
       if (differenza == 0) return null;
       final info = await _infoConto(tx.getAll, accountId);
       final id = _uuid.v4();
+      final comeInteressi = interessi && differenza > 0;
       await _inserisci(tx.execute, 'transactions', {
         'id': id,
         'space_id': info.spaceId,
         'account_id': accountId,
-        'tipo': 'giroconto',
+        'tipo': comeInteressi ? 'entrata' : 'giroconto',
         'stato': 'registrato',
         'data': _data(data),
         'importo_cent': differenza,
         'valuta': 'EUR',
         'importo_eur_cent': differenza,
-        'descrizione': descrizioneAggiornamentoValore,
+        'descrizione': comeInteressi ? 'Interessi' : (descrizione ?? descrizioneAggiornamentoValore),
+        'pagato_da': info.personale ? utente : null,
         'created_by': utente,
       });
+      if (comeInteressi) {
+        await _inserisci(tx.execute, 'transaction_splits', {
+          'id': _uuid.v4(),
+          'space_id': info.spaceId,
+          'transaction_id': id,
+          'category_id': idCategoria('entrata.patrimonio.rendimenti.interessi_sul_conto'),
+          'importo_cent': differenza,
+        });
+      }
       return id;
     });
   }
@@ -1353,7 +1385,7 @@ class Archivio {
   Future<DatiConto> datiConto(String id) async {
     final r = await db.get(
       'SELECT nome, tipo, istituto, COALESCE(saldo_iniziale_cent, 0) AS saldo, data_saldo_iniziale, '
-      'COALESCE(archiviato, 0) AS archiviato, '
+      'COALESCE(archiviato, 0) AS archiviato, conto_padre_id, '
       '(SELECT COUNT(*) FROM transactions t WHERE t.account_id = accounts.id AND t.deleted_at IS NULL) '
       'AS movimenti FROM accounts WHERE id = ?',
       [id],
@@ -1366,6 +1398,7 @@ class Archivio {
       dataSaldoIniziale: DateTime.tryParse('${r['data_saldo_iniziale']}') ?? DateTime.now(),
       archiviato: r['archiviato'] == 1,
       movimenti: r['movimenti'] as int,
+      contoPadreId: r['conto_padre_id'] as String?,
     );
   }
 
@@ -1376,11 +1409,15 @@ class Archivio {
     String? istituto,
     required int saldoInizialeCent,
     required DateTime dataSaldoIniziale,
+    String? contoPadreId,
   }) => db.execute(
-    'UPDATE accounts SET nome = ?, tipo = ?, istituto = ?, saldo_iniziale_cent = ?, data_saldo_iniziale = ? '
-    'WHERE id = ?',
-    [nome, tipo, istituto, saldoInizialeCent, _data(dataSaldoIniziale), id],
+    'UPDATE accounts SET nome = ?, tipo = ?, istituto = ?, saldo_iniziale_cent = ?, data_saldo_iniziale = ?, '
+    'conto_padre_id = ? WHERE id = ?',
+    [nome, tipo, istituto, saldoInizialeCent, _data(dataSaldoIniziale), _padre(id, contoPadreId), id],
   );
+
+  /// Un conto non puo' essere il conto principale di se stesso.
+  static String? _padre(String id, String? contoPadreId) => contoPadreId == id ? null : contoPadreId;
 
   Future<void> archiviaConto(String id, {required bool archiviato}) =>
       db.execute('UPDATE accounts SET archiviato = ? WHERE id = ?', [archiviato ? 1 : 0, id]);
@@ -1442,33 +1479,37 @@ class Archivio {
   /// conti propri o in contanti), senza categoria e fuori dai totali di spese ed
   /// entrate. Con [trasferimento] false torna uscita o entrata secondo il segno,
   /// da categorizzare.
-  Future<void> segnaTrasferimento(VoceMovimento m, {required bool trasferimento}) =>
-      db.writeTransaction((tx) async {
-        final adesso = DateTime.now().toUtc().toIso8601String();
-        await tx.execute(
-          'UPDATE transaction_splits SET deleted_at = ? WHERE transaction_id = ? AND deleted_at IS NULL',
-          [adesso, m.id],
-        );
-        if (trasferimento) {
-          await tx.execute("UPDATE transactions SET tipo = 'giroconto' WHERE id = ?", [m.id]);
-          return;
-        }
-        final entrata = m.importoCent > 0;
-        await tx.execute('UPDATE transactions SET tipo = ?, giroconto_id = NULL WHERE id = ?', [
-          entrata ? 'entrata' : 'uscita',
+  Future<void> segnaTrasferimento(VoceMovimento m, {required bool trasferimento}) async {
+    final scollega = trasferimento ? null : await sottoconti.scollegamento(m);
+    return db.writeTransaction((tx) async {
+      final adesso = DateTime.now().toUtc().toIso8601String();
+      await tx.execute(
+        'UPDATE transaction_splits SET deleted_at = ? WHERE transaction_id = ? AND deleted_at IS NULL',
+        [adesso, m.id],
+      );
+      if (trasferimento) {
+        await tx.execute("UPDATE transactions SET tipo = 'giroconto' WHERE id = ?", [m.id]);
+        return;
+      }
+      // un trasferimento col conto deposito: sparisce anche la sua gamba nel deposito
+      await scollega?.call(tx.execute);
+      final entrata = m.importoCent > 0;
+      await tx.execute('UPDATE transactions SET tipo = ?, giroconto_id = NULL WHERE id = ?', [
+        entrata ? 'entrata' : 'uscita',
+        m.id,
+      ]);
+      await tx.execute(
+        'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) VALUES (?, ?, ?, ?, ?)',
+        [
+          _uuid.v4(),
+          m.spaceId,
           m.id,
-        ]);
-        await tx.execute(
-          'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) VALUES (?, ?, ?, ?, ?)',
-          [
-            _uuid.v4(),
-            m.spaceId,
-            m.id,
-            idCategoria(entrata ? CategoriePredefinite.entrataVaria : CategoriePredefinite.daCategorizzare),
-            m.importoCent,
-          ],
-        );
-      });
+          idCategoria(entrata ? CategoriePredefinite.entrataVaria : CategoriePredefinite.daCategorizzare),
+          m.importoCent,
+        ],
+      );
+    });
+  }
 
   /// Assegna una categoria a un movimento con una sola riga di categoria
   /// (o senza: in quel caso la crea).

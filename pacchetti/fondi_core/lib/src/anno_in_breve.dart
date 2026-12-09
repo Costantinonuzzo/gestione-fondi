@@ -87,8 +87,19 @@ class AnnoInBreve {
 
   bool get vuoto => mesiConDati == 0;
 
-  /// Rimasto in media al mese, e allo stesso ritmo nei 12 mesi dopo.
-  int get risparmioMensileCent => mesiConDati == 0 ? 0 : resoconto.risparmio.attualeCent ~/ mesiConDati;
+  /// Rimasto in media al mese, e allo stesso ritmo nei 12 mesi dopo. Il mese in
+  /// corso conta solo dopo che sono arrivate le entrate: prima ha solo le spese.
+  int get risparmioMensileCent {
+    final o = dati.oggi;
+    final mesi = [
+      for (final (m, t) in resoconto.mesi)
+        if ((t.entrateCent != 0 || t.usciteCent != 0) &&
+            !(m.year == o.year && m.month == o.month && t.entrateCent == 0))
+          t.risparmioCent,
+    ];
+    return mesi.isEmpty ? 0 : mesi.fold<int>(0, (a, b) => a + b) ~/ mesi.length;
+  }
+
   int get prossimoAnnoCent => risparmioMensileCent * 12;
 
   int? get variazionePatrimonioCent => dati.patrimonioInizioCent == null || dati.patrimonioFineCent == null

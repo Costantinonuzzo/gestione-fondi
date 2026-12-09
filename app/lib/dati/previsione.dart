@@ -1,6 +1,7 @@
 import 'package:fondi_core/fondi_core.dart';
 
 import 'archivio.dart';
+import 'viaggi.dart';
 
 String _data(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -51,7 +52,17 @@ class ArchivioPrevisione {
   /// Le previsioni della sezione scelta: tutte, o solo quella del suo spazio.
   Stream<List<PrevisioneSpazio>> osserva() => archivio.perSezione(
     (tipo) => archivio.db
-        .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'recurrences', 'spaces'})
+        .watch(
+          'SELECT 1',
+          triggerOnTables: const {
+            'accounts',
+            'transactions',
+            'recurrences',
+            'spaces',
+            'trips',
+            'transaction_tags',
+          },
+        )
         .asyncMap((_) => calcola())
         .map((elenco) => soloSezione(elenco, tipo)),
   );
@@ -68,7 +79,17 @@ class ArchivioPrevisione {
   /// Previsione fino ad [al] (di solito il calendario dei prossimi mesi) per la sezione scelta.
   Stream<PrevisioneSpazio?> fino(DateTime al) => archivio.perSezione(
     (tipo) => archivio.db
-        .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'recurrences', 'spaces'})
+        .watch(
+          'SELECT 1',
+          triggerOnTables: const {
+            'accounts',
+            'transactions',
+            'recurrences',
+            'spaces',
+            'trips',
+            'transaction_tags',
+          },
+        )
         .asyncMap((_) => calcola(al: al))
         .map((elenco) => soloSezione(elenco, tipo).firstOrNull),
   );
@@ -89,6 +110,8 @@ class ArchivioPrevisione {
     if (spazi.isEmpty) return const [];
     final andamento = await archivio.patrimonio.calcola(dal: inizioMese, al: oggi, soloLiquidi: true);
     final scadenze = await archivio.scadenze.elenco();
+    // quello che resta del budget dei viaggi in arrivo, il giorno della partenza
+    final viaggi = await ArchivioViaggi(archivio, oggi: _adesso).previsti();
     final variabili = await archivio.db.getAll(
       '''
       SELECT space_id, data, importo_cent AS importo
@@ -142,7 +165,11 @@ class ArchivioPrevisione {
           al: fine,
           saldoOggiCent: saldoOggi,
           spesaGiornalieraCent: spesaGiornalieraMedia(movimenti: movimenti, oggi: oggi, primoGiorno: primo),
-          scadenze: [for (final s in mie) s.prevista],
+          scadenze: [
+            for (final s in mie) s.prevista,
+            for (final v in viaggi)
+              if (spaceId == null || v.viaggio.spaceId == spaceId) v.prevista,
+          ],
         ),
         giorniMese: giorniMese,
         realeMese: [for (var i = 0; i < giorniMese.length; i++) i < reale.length ? reale[i] : null],

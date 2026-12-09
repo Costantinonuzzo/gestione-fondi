@@ -313,11 +313,7 @@ class _Interessi extends StatelessWidget {
     final ricevuto = c.tassoRicevuto;
     final i = tasso == null
         ? null
-        : InteressiAnno(
-            saldoCent: c.saldoOggiCent,
-            tassoLordo: tasso,
-            conBollo: tipiDeposito.contains(c.tipo),
-          );
+        : InteressiAnno(saldoCent: c.saldoOggiCent, tassoLordo: tasso, conBollo: c.bolloProporzionale);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),

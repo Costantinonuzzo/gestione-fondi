@@ -52,6 +52,15 @@ String euroCompatto(int centesimi) {
   return '${euro.round()} €';
 }
 
+/// Etichette dell'asse dei valori: compatte (12k €) finche' restano diverse
+/// fra loro, altrimenti in euro interi (10.050 €) per scale strette.
+List<String> etichetteAsse(List<int> valori) {
+  final compatte = [for (final v in valori) euroCompatto(v)];
+  if (compatte.toSet().length == compatte.length) return compatte;
+  final f = NumberFormat('#,##0', 'it_IT');
+  return [for (final v in valori) '${f.format(v / 100)} €'];
+}
+
 class VoceBarra {
   const VoceBarra({
     required this.etichetta,
@@ -449,6 +458,7 @@ class _LineeSaldiState extends State<LineeSaldi> {
       );
     }
     final (inizio, passo, linee) = scalaValori(valori.reduce(math.min), valori.reduce(math.max));
+    final asse = etichetteAsse([for (var k = 0; k <= linee; k++) inizio + passo * k]);
 
     Widget legenda(SerieLinea s) => Row(
       mainAxisSize: MainAxisSize.min,
@@ -524,10 +534,10 @@ class _LineeSaldiState extends State<LineeSaldi> {
                           left: 0,
                           width: _sinistra - 6,
                           top: y(inizio + passo * k) - 8,
-                          child: Text(
-                            euroCompatto(inizio + passo * k),
-                            textAlign: TextAlign.right,
-                            style: testo.labelSmall,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(asse[k], maxLines: 1, style: testo.labelSmall),
                           ),
                         ),
                       for (final (k, etichetta) in etichette)

@@ -7,7 +7,9 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/scadenze.dart';
 import '../dati/servizi.dart';
+import '../dati/viaggi.dart';
 import 'scadenze.dart' show apriEditorScadenza;
+import 'viaggi.dart' show apriViaggio;
 
 /// Quanto mettere da parte ogni mese per le spese che non arrivano ogni mese
 /// (bollo, assicurazione, TARI) e per le spese previste una volta sola.
@@ -21,7 +23,9 @@ class DaMettereDaParte extends StatefulWidget {
 class _DaMettereDaParteState extends State<DaMettereDaParte> {
   StreamSubscription<List<Scadenza>>? _ascoltoScadenze;
   StreamSubscription<List<Conto>>? _ascoltoConti;
+  StreamSubscription<List<ViaggioPrevisto>>? _ascoltoViaggi;
   List<Scadenza>? _scadenze;
+  List<ViaggioPrevisto> _viaggi = const [];
   List<Conto> _conti = const [];
   String? _conto;
   bool _contoLetto = false;
@@ -36,6 +40,12 @@ class _DaMettereDaParteState extends State<DaMettereDaParte> {
     _ascoltoConti ??= archivio.conti().listen((c) {
       if (mounted) setState(() => _conti = c);
     });
+    _ascoltoViaggi ??= archivio.db
+        .watch('SELECT 1', triggerOnTables: const {'trips', 'transactions', 'transaction_tags', 'tags'})
+        .asyncMap((_) => archivio.viaggi.previsti())
+        .listen((v) {
+          if (mounted) setState(() => _viaggi = v);
+        });
     if (!_contoLetto) {
       _contoLetto = true;
       unawaited(
@@ -50,6 +60,7 @@ class _DaMettereDaParteState extends State<DaMettereDaParte> {
   void dispose() {
     _ascoltoScadenze?.cancel();
     _ascoltoConti?.cancel();
+    _ascoltoViaggi?.cancel();
     super.dispose();
   }
 
@@ -81,8 +92,14 @@ class _DaMettereDaParteState extends State<DaMettereDaParte> {
   }
 
   Widget _contenuto(Archivio archivio, List<Scadenza> scadenze) {
-    final a = archivio.accantonamenti.calcola(scadenze);
+    final a = archivio.accantonamenti.calcola(scadenze, viaggi: _viaggi);
     final perId = {for (final s in scadenze) s.id: s};
+    final viaggi = {for (final v in _viaggi) v.id: v.viaggio.id};
+    void apri(VoceAccantonamento v) {
+      final viaggio = viaggi[v.spesa.id];
+      viaggio != null ? apriViaggio(context, viaggio) : _apri(perId[v.spesa.id]);
+    }
+
     final previste = [
       for (final v in a.voci)
         if (v.spesa.unaTantum) v,
@@ -112,14 +129,15 @@ class _DaMettereDaParteState extends State<DaMettereDaParte> {
           voci: previste,
           vuoto:
               'Vacanza, regali di Natale, tagliando: aggiungile con "Spesa prevista". '
-              'Entrano anche nel calendario e nella previsione del saldo.',
-          onTap: (v) => _apri(perId[v.spesa.id]),
+              'Entrano anche nel calendario e nella previsione del saldo. Ci sono anche i viaggi '
+              'con un budget, per quello che resta da spendere.',
+          onTap: apri,
         ),
         _Gruppo(
           titolo: 'Spese annuali e periodiche',
           voci: periodiche,
           vuoto: 'Nessuna scadenza ogni 3 mesi o più: aggiungi bollo, assicurazione e TARI in Scadenze.',
-          onTap: (v) => _apri(perId[v.spesa.id]),
+          onTap: apri,
         ),
       ],
     );

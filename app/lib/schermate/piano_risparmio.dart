@@ -136,7 +136,7 @@ class _PianoRisparmioVistaState extends State<PianoRisparmioVista> {
                       onTap: () => apriSimulatore(context),
                     ),
                   ),
-                  _Calcolo(p),
+                  _Calcolo(p, manuali: piani.abitualiManuali),
                 ],
               ),
             ),
@@ -476,8 +476,9 @@ class _DaSpendere extends StatelessWidget {
 
 /// I numeri da cui parte il piano, per capire perche' cambia da un mese all'altro.
 class _Calcolo extends StatelessWidget {
-  const _Calcolo(this.p);
+  const _Calcolo(this.p, {required this.manuali});
   final PianoRisparmio p;
+  final bool manuali;
 
   @override
   Widget build(BuildContext context) {
@@ -520,6 +521,18 @@ class _Calcolo extends StatelessWidget {
                   ? 'Di solito ${euro(d.entrateAbitualiCent)}: ${euro(p.extraCent)} in più, '
                         'di cui il ${_percento(p.intensita.quotaExtra)} va da parte.'
                   : 'Arrivate e attese dalle scadenze; di solito ${euro(d.entrateAbitualiCent)}.',
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => apriEntrateAbituali(context, d.entrateAbitualiCent, manuali: manuali),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: Text(
+                  manuali
+                      ? '${euro(d.entrateAbitualiCent)} in un mese normale: le hai scritte tu'
+                      : 'Non tornano? Scrivi le entrate di un mese normale',
+                ),
+              ),
             ),
             riga(
               'Spese necessarie al mese',
@@ -740,4 +753,90 @@ class _SpostaRisparmiState extends State<_SpostaRisparmi> {
       ],
     );
   }
+}
+
+/// Le entrate di un mese normale scritte a mano: servono quando i mesi nell'app
+/// sono pochi o diversi tra loro (lavoro nuovo, banca collegata da poco).
+/// true se sono cambiate.
+Future<bool> apriEntrateAbituali(BuildContext context, int attualeCent, {required bool manuali}) async {
+  final archivio = Servizi.of(context).archivio;
+  final scelta = await showDialog<(bool, int?)>(
+    context: context,
+    builder: (context) => _EntrateAbituali(attualeCent: attualeCent, manuali: manuali),
+  );
+  if (scelta == null) return false;
+  await archivio.pianoRisparmio.scriviEntrateAbituali(scelta.$2);
+  return true;
+}
+
+/// Dialogo delle entrate di un mese normale: (true, importo) o (true, null) per
+/// tornare al calcolo automatico; null se annullato.
+class _EntrateAbituali extends StatefulWidget {
+  const _EntrateAbituali({required this.attualeCent, required this.manuali});
+  final int attualeCent;
+  final bool manuali;
+
+  @override
+  State<_EntrateAbituali> createState() => _EntrateAbitualiState();
+}
+
+class _EntrateAbitualiState extends State<_EntrateAbituali> {
+  late final _campo = TextEditingController(text: formattaEuro(widget.attualeCent, simbolo: '').trim());
+  String? _errore;
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    super.dispose();
+  }
+
+  void _salva() {
+    final int cent;
+    try {
+      cent = centesimiDaTesto(_campo.text).abs();
+      if (cent == 0) throw const FormatException();
+    } on FormatException {
+      return setState(() => _errore = 'Importo non valido');
+    }
+    Navigator.pop(context, (true, cent));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Entrate di un mese normale'),
+    content: SizedBox(
+      width: 440,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Tutto quello che entra in un mese normale sui conti dell\'app: stipendio, versamenti '
+            'sul conto comune, altre entrate fisse. Senza tredicesima, premi o rimborsi.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _campo,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: 'Importo al mese (€)', errorText: _errore),
+            onSubmitted: (_) => _salva(),
+          ),
+          if (widget.manuali) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Le hai scritte tu: il piano non le ricalcola dai movimenti finché non scegli "Calcola tu".',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      if (widget.manuali)
+        TextButton(onPressed: () => Navigator.pop(context, (true, null)), child: const Text('Calcola tu')),
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+      FilledButton(onPressed: _salva, child: const Text('Salva')),
+    ],
+  );
 }

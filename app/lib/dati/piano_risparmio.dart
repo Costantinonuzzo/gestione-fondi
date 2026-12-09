@@ -4,6 +4,7 @@ import 'accantonamenti.dart';
 import 'archivio.dart';
 import 'piani.dart';
 import 'scadenze.dart';
+import 'viaggi.dart';
 
 String _data(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -22,9 +23,13 @@ class PianiRisparmio {
     required this.perIntensita,
     required this.datiSufficienti,
     this.stipendioIl,
+    this.abitualiManuali = false,
   });
 
   final IntensitaRisparmio scelta;
+
+  /// Le entrate di un mese normale le ha scritte la persona (non calcolate).
+  final bool abitualiManuali;
   final Map<IntensitaRisparmio, PianoRisparmio> perIntensita;
 
   /// Almeno un mese intero con entrate e spese.
@@ -60,6 +65,8 @@ class ArchivioPianoRisparmio {
           'goals',
           'goal_contributions',
           'impostazioni',
+          'trips',
+          'transaction_tags',
         },
       )
       .asyncMap((_) => calcola());
@@ -70,6 +77,7 @@ class ArchivioPianoRisparmio {
       scelta: await intensita(),
       datiSufficienti: sufficienti,
       stipendioIl: await stipendioDelMese(dati.entrateAbitualiCent),
+      abitualiManuali: await entrateAbitualiScritte() != null,
       perIntensita: {for (final i in IntensitaRisparmio.values) i: calcolaPianoRisparmio(dati, intensita: i)},
     );
   }
@@ -143,6 +151,25 @@ class ArchivioPianoRisparmio {
     await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [_chiave, i.name]);
   });
 
+  static const _chiaveAbituali = 'entrate_abituali';
+
+  /// Entrate di un mese normale scritte dalla persona (null = calcolate dall'app).
+  Future<int?> entrateAbitualiScritte() async {
+    final v = (await archivio.db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [
+      _chiaveAbituali,
+    ]))?['valore'];
+    final cent = int.tryParse('${v ?? ''}');
+    return cent != null && cent > 0 ? cent : null;
+  }
+
+  /// Scrive le entrate di un mese normale (null = torna al calcolo automatico).
+  Future<void> scriviEntrateAbituali(int? cent) => archivio.db.writeTransaction((tx) async {
+    await tx.execute('DELETE FROM impostazioni WHERE id = ?', [_chiaveAbituali]);
+    if (cent != null && cent > 0) {
+      await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [_chiaveAbituali, '$cent']);
+    }
+  });
+
   /// I dati del mese in corso e se bastano per un piano.
   Future<(DatiPianoRisparmio, bool)> leggiDati() async {
     final adesso = oggi();
@@ -153,7 +180,8 @@ class ArchivioPianoRisparmio {
     final db = archivio.db;
 
     final scadenze = await ArchivioScadenze(db, utenteId: archivio.utenteId, oggi: oggi).elenco();
-    final accantonamenti = ArchivioAccantonamenti(archivio, oggi: oggi).calcola(scadenze);
+    final viaggi = await ArchivioViaggi(archivio, oggi: oggi).previsti();
+    final accantonamenti = ArchivioAccantonamenti(archivio, oggi: oggi).calcola(scadenze, viaggi: viaggi);
 
     // entrate abituali: mediana dei mesi interi con entrate (una tredicesima non la sposta)
     final totali = {
@@ -170,15 +198,28 @@ class ArchivioPianoRisparmio {
         x['mese'] as String: totaliDaRiga(x),
     };
     final chiaveMese = _data(mese).substring(0, 7);
-    final passate = [
+    // il primo mese con movimenti, se comincia a meta' (banca collegata o estratto
+    // importato da quel giorno), ha solo una parte delle entrate: non conta
+    final primo = DateTime.tryParse(
+      '${(await db.get("SELECT MIN(data) AS primo FROM transactions WHERE deleted_at IS NULL AND stato = 'registrato'"))['primo'] ?? ''}',
+    );
+    final meseParziale = primo != null && primo.day > 3 ? _data(primo).substring(0, 7) : null;
+    var passate = [
       for (final e in totali.entries)
-        if (e.key != chiaveMese && e.value.entrateCent > 0) e.value.entrateCent,
-    ]..sort();
-    final abituali = passate.isEmpty
+        if (e.key != chiaveMese && e.value.entrateCent > 0) (e.key, e.value.entrateCent),
+    ];
+    if (passate.length > 1) passate = [...passate.where((p) => p.$1 != meseParziale)];
+    final importi = [for (final p in passate) p.$2]..sort();
+    // con almeno 6 mesi la mediana (una tredicesima non la sposta); con meno mesi
+    // la media, come in Analisi: la mediana di 2-3 mesi diversi tra loro inganna
+    final calcolate = importi.isEmpty
         ? 0
-        : passate.length.isOdd
-        ? passate[passate.length ~/ 2]
-        : (passate[passate.length ~/ 2 - 1] + passate[passate.length ~/ 2]) ~/ 2;
+        : importi.length < 6
+        ? importi.fold<int>(0, (t, v) => t + v) ~/ importi.length
+        : importi.length.isOdd
+        ? importi[importi.length ~/ 2]
+        : (importi[importi.length ~/ 2 - 1] + importi[importi.length ~/ 2]) ~/ 2;
+    final abituali = await entrateAbitualiScritte() ?? calcolate;
 
     // entrate del mese: arrivate piu' quelle fisse ancora attese (non quelle in ritardo,
     // che spesso sono gia' arrivate senza essere collegate)

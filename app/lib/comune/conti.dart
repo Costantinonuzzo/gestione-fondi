@@ -2,7 +2,9 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dati/archivio.dart';
+import '../dati/interessi_deposito.dart';
 import '../dati/servizi.dart';
+import '../dati/sottoconti.dart';
 import 'formati.dart';
 
 /// Tipi di conto (enum account_kind del database) con il nome mostrato.
@@ -27,11 +29,17 @@ String? aiutoSaldo(String tipo) => switch (tipo) {
 };
 
 /// Chiede il nuovo valore di un bene, un investimento o un prestito e lo registra.
+///
+/// Con [deposito] e' il saldo di un conto deposito o di un salvadanaio da
+/// allineare a quello della banca: senza [interessiAutomatici] la differenza
+/// in piu' sono interessi.
 Future<void> aggiornaValoreConto(
   BuildContext context, {
   required String accountId,
   required String nome,
   required int saldoCent,
+  bool deposito = false,
+  bool interessiAutomatici = false,
 }) async {
   final archivio = Servizi.of(context).archivio;
   final messaggi = ScaffoldMessenger.of(context);
@@ -43,7 +51,7 @@ Future<void> aggiornaValoreConto(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, aggiorna) => AlertDialog(
-        title: Text('Valore di $nome'),
+        title: Text(deposito ? 'Saldo di $nome' : 'Valore di $nome'),
         content: SizedBox(
           width: 400,
           child: Column(
@@ -55,8 +63,10 @@ Future<void> aggiornaValoreConto(
                 autofocus: true,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 decoration: InputDecoration(
-                  labelText: 'Nuovo valore (€)',
-                  helperText: 'Ora ${euro(saldoCent)}. I debiti col meno.',
+                  labelText: deposito ? 'Saldo in banca (€)' : 'Nuovo valore (€)',
+                  helperText: deposito
+                      ? 'Nell\'app ora ${euro(saldoCent)}.'
+                      : 'Ora ${euro(saldoCent)}. I debiti col meno.',
                   helperMaxLines: 2,
                   errorText: errore,
                 ),
@@ -80,8 +90,14 @@ Future<void> aggiornaValoreConto(
                 ],
               ),
               Text(
-                'La differenza diventa un movimento "$descrizioneAggiornamentoValore": '
-                'non conta né come spesa né come entrata.',
+                !deposito
+                    ? 'La differenza diventa un movimento "$descrizioneAggiornamentoValore": '
+                          'non conta né come spesa né come entrata.'
+                    : interessiAutomatici
+                    ? 'Gli interessi li calcola già l\'app: la differenza diventa una correzione del saldo, '
+                          'che non conta né come spesa né come entrata.'
+                    : 'La differenza in più diventa un\'entrata "Interessi"; quella in meno una correzione '
+                          'che non conta come spesa.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -110,9 +126,12 @@ Future<void> aggiornaValoreConto(
       accountId,
       valoreCent: centesimiDaTesto(valore.text),
       data: giorno,
+      descrizione: deposito ? 'Allineamento al saldo della banca' : null,
+      interessi: deposito && !interessiAutomatici,
     );
+    final cosa = deposito ? 'Saldo' : 'Valore';
     messaggi.showSnackBar(
-      SnackBar(content: Text(id == null ? 'Il valore era già questo' : 'Valore di $nome aggiornato')),
+      SnackBar(content: Text(id == null ? '$cosa era già questo' : '$cosa di $nome aggiornato')),
     );
   } on ArgumentError catch (e) {
     messaggi.showSnackBar(SnackBar(content: Text('${e.message}')));
@@ -137,6 +156,10 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
   var tipo = 'corrente';
   var spazio = spazi.first.id;
   String? errore;
+  final principali = await _contiPrincipali(archivio);
+  String? padre;
+  PianoRevolut? piano;
+  if (!context.mounted) return;
 
   final ok = await showDialog<bool>(
     context: context,
@@ -175,8 +198,39 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
                 items: [
                   for (final e in tipiConto.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
                 ],
-                onChanged: (v) => aggiorna(() => tipo = v ?? tipo),
+                onChanged: (v) => aggiorna(() {
+                  tipo = v ?? tipo;
+                  // proposta: il conto della stessa banca nello stesso spazio
+                  padre ??= principali
+                      .where(
+                        (c) =>
+                            c.spaceId == spazio &&
+                            (c.istituto ?? '').trim().toLowerCase() == istituto.text.trim().toLowerCase(),
+                      )
+                      .firstOrNull
+                      ?.id;
+                }),
               ),
+              if (ArchivioSottoconti.tipi.contains(tipo) && principali.isNotEmpty)
+                _SceltaPadre(principali: principali, iniziale: padre, onChanged: (v) => padre = v),
+              if (tipo == 'risparmio') ...[
+                const SizedBox(height: 8),
+                DropdownButtonFormField<PianoRevolut?>(
+                  isExpanded: true,
+                  initialValue: piano,
+                  decoration: const InputDecoration(
+                    labelText: 'Interessi',
+                    helperText: 'Calcolati ogni giorno come Revolut, con il tasso del tuo piano.',
+                    helperMaxLines: 2,
+                  ),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Non calcolarli')),
+                    for (final p in PianoRevolut.values)
+                      DropdownMenuItem(value: p, child: Text('Come Revolut, piano ${p.nome}')),
+                  ],
+                  onChanged: (v) => piano = v,
+                ),
+              ],
               const SizedBox(height: 8),
               TextField(
                 controller: istituto,
@@ -215,12 +269,55 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
     ),
   );
   if (ok != true) return;
-  await archivio.creaConto(
+  final sottoconto = ArchivioSottoconti.tipi.contains(tipo);
+  final id = await archivio.creaConto(
     spaceId: spazio,
     nome: nome.text.trim(),
     tipo: tipo,
     istituto: istituto.text.trim().isEmpty ? null : istituto.text.trim(),
     saldoInizialeCent: centesimiDaTesto(saldo.text),
+    contoPadreId: sottoconto ? padre : null,
+  );
+  final scelto = piano;
+  if (tipo == 'risparmio' && scelto != null) {
+    await archivio.interessiDeposito.salva(id, ImpostazioniInteressi(piano: scelto));
+  }
+  if (sottoconto && padre != null) await archivio.sottoconti.collegaPassati();
+}
+
+/// Conti che possono riempire un conto deposito o un salvadanaio.
+Future<List<Conto>> _contiPrincipali(Archivio archivio, {String? escluso}) async => [
+  for (final c in await archivio.conti().first)
+    if (ArchivioSottoconti.tipiPrincipali.contains(c.tipo) && c.id != escluso) c,
+];
+
+/// Il conto principale da cui si riempie un conto deposito o un salvadanaio.
+class _SceltaPadre extends StatelessWidget {
+  const _SceltaPadre({required this.principali, required this.iniziale, required this.onChanged});
+  final List<Conto> principali;
+  final String? iniziale;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: DropdownButtonFormField<String?>(
+      isExpanded: true,
+      initialValue: principali.any((c) => c.id == iniziale) ? iniziale : null,
+      decoration: const InputDecoration(
+        labelText: 'Si riempie dal conto',
+        helperText:
+            'Per un conto che la banca non fa leggere all\'app (es. il conto deposito Revolut): '
+            'i trasferimenti letti da questo conto aggiornano anche il suo saldo.',
+        helperMaxLines: 3,
+      ),
+      items: [
+        const DropdownMenuItem(value: null, child: Text('Nessuno: lo aggiorno io')),
+        for (final c in principali)
+          DropdownMenuItem(value: c.id, child: Text('${c.nome}${c.spazioCondiviso ? ' (condiviso)' : ''}')),
+      ],
+      onChanged: onChanged,
+    ),
   );
 }
 
@@ -237,6 +334,9 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
   var tipo = tipiConto.containsKey(dati.tipo) ? dati.tipo : 'corrente';
   var giorno = dati.dataSaldoIniziale;
   String? errore;
+  final principali = await _contiPrincipali(archivio, escluso: conto.id);
+  var padre = dati.contoPadreId;
+  if (!context.mounted) return;
 
   final azione = await showDialog<String>(
     context: context,
@@ -262,8 +362,10 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
                   items: [
                     for (final e in tipiConto.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
                   ],
-                  onChanged: (v) => tipo = v ?? tipo,
+                  onChanged: (v) => aggiorna(() => tipo = v ?? tipo),
                 ),
+                if (ArchivioSottoconti.tipi.contains(tipo) && principali.isNotEmpty)
+                  _SceltaPadre(principali: principali, iniziale: padre, onChanged: (v) => padre = v),
                 const SizedBox(height: 8),
                 TextField(
                   controller: istituto,
@@ -321,6 +423,18 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
                         icon: const Icon(Icons.edit_note),
                         label: const Text('Aggiorna valore'),
                       ),
+                    if (ArchivioSottoconti.tipi.contains(dati.tipo) && !dati.archiviato)
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.pop(context, 'saldo'),
+                        icon: const Icon(Icons.edit_note),
+                        label: const Text('Aggiorna saldo'),
+                      ),
+                    if (dati.tipo == 'risparmio' && !dati.archiviato)
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.pop(context, 'interessi'),
+                        icon: const Icon(Icons.percent),
+                        label: const Text('Interessi'),
+                      ),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.pop(context, dati.archiviato ? 'riprendi' : 'archivia'),
                       icon: Icon(dati.archiviato ? Icons.unarchive_outlined : Icons.archive_outlined),
@@ -373,11 +487,44 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
         istituto: istituto.text.trim().isEmpty ? null : istituto.text.trim(),
         saldoInizialeCent: centesimiDaTesto(saldo.text),
         dataSaldoIniziale: giorno,
+        contoPadreId: ArchivioSottoconti.tipi.contains(tipo) ? padre : null,
       );
-      messaggi.showSnackBar(const SnackBar(content: Text('Conto aggiornato')));
+      final collegati = ArchivioSottoconti.tipi.contains(tipo) && padre != null
+          ? await archivio.sottoconti.collegaPassati()
+          : 0;
+      messaggi.showSnackBar(
+        SnackBar(
+          content: Text(
+            collegati == 0
+                ? 'Conto aggiornato'
+                : 'Conto aggiornato: collegati $collegati trasferimenti dal conto principale',
+          ),
+        ),
+      );
     case 'valore':
       if (context.mounted) {
         await aggiornaValoreConto(context, accountId: conto.id, nome: dati.nome, saldoCent: conto.saldoCent);
+      }
+    case 'saldo':
+      final automatici = await archivio.interessiDeposito.impostazioni(conto.id) != null;
+      if (context.mounted) {
+        await aggiornaValoreConto(
+          context,
+          accountId: conto.id,
+          nome: dati.nome,
+          saldoCent: conto.saldoCent,
+          deposito: true,
+          interessiAutomatici: automatici,
+        );
+      }
+    case 'interessi':
+      if (context.mounted) {
+        await apriInteressiDeposito(
+          context,
+          contoId: conto.id,
+          nome: dati.nome,
+          cointestato: conto.spazioCondiviso,
+        );
       }
     case 'su' || 'giu':
       await archivio.spostaConto(conto.id, su: azione == 'su');
@@ -403,4 +550,142 @@ String formattaImportoSemplice(int centesimi) {
   final segno = centesimi < 0 ? '-' : '';
   final a = centesimi.abs();
   return '$segno${a ~/ 100},${(a % 100).toString().padLeft(2, '0')}';
+}
+
+/// Come calcolare gli interessi di un conto deposito: il piano Revolut (o un
+/// tasso scritto a mano). L'app li calcola ogni giorno come la banca.
+Future<void> apriInteressiDeposito(
+  BuildContext context, {
+  required String contoId,
+  required String nome,
+  required bool cointestato,
+}) async {
+  final archivio = Servizi.of(context).archivio;
+  final messaggi = ScaffoldMessenger.of(context);
+  final attuali = await archivio.interessiDeposito.impostazioni(contoId);
+  if (!context.mounted) return;
+  final scelta = await showDialog<(ImpostazioniInteressi?,)>(
+    context: context,
+    builder: (_) => _Interessi(nome: nome, cointestato: cointestato, attuali: attuali),
+  );
+  if (scelta == null) return;
+  await archivio.interessiDeposito.salva(contoId, scelta.$1);
+  messaggi.showSnackBar(
+    SnackBar(
+      content: Text(
+        scelta.$1 == null
+            ? 'Interessi di $nome non più calcolati'
+            : 'Interessi di $nome calcolati ogni giorno: ${scelta.$1!.descrizione(cointestato: cointestato)}',
+      ),
+    ),
+  );
+}
+
+class _Interessi extends StatefulWidget {
+  const _Interessi({required this.nome, required this.cointestato, required this.attuali});
+  final String nome;
+  final bool cointestato;
+  final ImpostazioniInteressi? attuali;
+
+  @override
+  State<_Interessi> createState() => _InteressiState();
+}
+
+class _InteressiState extends State<_Interessi> {
+  late PianoRevolut? _piano = widget.attuali?.piano;
+  late final _tasso = TextEditingController(
+    text: widget.attuali?.tassoLordo?.toString().replaceAll('.', ',') ?? '',
+  );
+  String? _errore;
+
+  @override
+  void dispose() {
+    _tasso.dispose();
+    super.dispose();
+  }
+
+  void _salva() {
+    final piano = _piano;
+    if (piano == null) return Navigator.pop(context, (null,));
+    double? tasso;
+    final testo = _tasso.text.trim().replaceAll('%', '').replaceAll(',', '.');
+    if (testo.isNotEmpty) {
+      tasso = double.tryParse(testo);
+      if (tasso == null || tasso < 0 || tasso > 20) {
+        return setState(() => _errore = 'Scrivi un tasso come 2,5');
+      }
+    }
+    Navigator.pop(context, (ImpostazioniInteressi(piano: piano, tassoLordo: tasso),));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final piccolo = Theme.of(context).textTheme.bodySmall;
+    return AlertDialog(
+      title: Text('Interessi di ${widget.nome}'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<PianoRevolut?>(
+                isExpanded: true,
+                initialValue: _piano,
+                decoration: const InputDecoration(labelText: 'Il tuo piano Revolut'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Non calcolarli')),
+                  for (final p in PianoRevolut.values)
+                    DropdownMenuItem(
+                      value: p,
+                      child: Text(
+                        ImpostazioniInteressi(piano: p).descrizione(cointestato: widget.cointestato),
+                      ),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _piano = v),
+              ),
+              if (_piano != null) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _tasso,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Tasso lordo diverso (%)',
+                    hintText: 'vuoto = quello del piano',
+                    helperText:
+                        'Solo se Revolut ti mostra un altro tasso, per esempio la promozione per i nuovi '
+                        'clienti (3,50% sui primi 15.000 € per 4 mesi) o un tasso cambiato.',
+                    helperMaxLines: 3,
+                    errorText: _errore,
+                  ),
+                  onSubmitted: (_) => _salva(),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                'Come fa Revolut: ogni giorno sul saldo di fine giornata, tasso lordo diviso i giorni '
+                'dell\'anno; il giorno dopo arriva l\'accredito al netto della ritenuta del 26%, solo '
+                'quando arriva a 0,01 € (prima si accumula). Nell\'app è un\'entrata al mese, '
+                '"Interessi di dicembre", che cresce ogni giorno. Tassi del foglio informativo '
+                'Revolut del $tassiRevolutAggiornatiAl: sono variabili, se cambiano scrivi qui il nuovo tasso.',
+                style: piccolo,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Sul conto deposito Revolut non si paga lo 0,20% di bollo: conta insieme al conto '
+                'principale per i 34,20 € sopra i 5.000 € di giacenza media.',
+                style: piccolo,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+        FilledButton(onPressed: _salva, child: const Text('Salva')),
+      ],
+    );
+  }
 }

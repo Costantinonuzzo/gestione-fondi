@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -77,6 +78,7 @@ class Registro {
   @visibleForTesting
   static void azzera() {
     _file = null;
+    _ultimaRete = null;
     _voci.clear();
     _righeNelFile = 0;
   }
@@ -91,10 +93,27 @@ class Registro {
   }
 
   static void errore(String messaggio, [Object? errore, StackTrace? pila]) =>
-      _aggiungi(true, messaggio, errore, pila);
+      _conRete(messaggio, errore) ? null : _aggiungi(true, messaggio, errore, pila);
 
   static void avviso(String messaggio, [Object? errore, StackTrace? pila]) =>
-      _aggiungi(false, messaggio, errore, pila);
+      _conRete(messaggio, errore) ? null : _aggiungi(false, messaggio, errore, pila);
+
+  /// Ogni quanto annotare che manca la connessione (senza rete l'app riprova
+  /// di continuo: 300 righe uguali nasconderebbero gli errori veri).
+  static const pausaRete = Duration(minutes: 30);
+  static DateTime? _ultimaRete;
+
+  /// Gli errori di rete diventano un solo avviso ogni [pausaRete]: l'app
+  /// funziona anche senza internet e si rimette in pari da sola.
+  static bool _conRete(String messaggio, Object? errore) {
+    if (errore == null || !erroreDiRete(errore)) return false;
+    final adesso = DateTime.now();
+    final ultima = _ultimaRete;
+    if (ultima != null && adesso.difference(ultima) < pausaRete) return true;
+    _ultimaRete = adesso;
+    _aggiungi(false, 'Senza connessione: $messaggio', errore, null);
+    return true;
+  }
 
   static void _aggiungi(bool grave, String messaggio, Object? errore, StackTrace? pila) {
     final dettagli = [
@@ -161,4 +180,21 @@ class Registro {
       ],
     ].join('\n');
   }
+}
+
+/// Internet assente o server irraggiungibile (non e' un guasto dell'app).
+bool erroreDiRete(Object errore) {
+  if (errore is SocketException || errore is TimeoutException || errore is HttpException) return true;
+  final testo = '${errore.runtimeType} $errore';
+  return const [
+    'SocketException',
+    'Failed host lookup',
+    'ClientException',
+    'AuthRetryableFetchException',
+    'Connection refused',
+    'Connection reset',
+    'Connection closed',
+    'Network is unreachable',
+    'HandshakeException',
+  ].any(testo.contains);
 }

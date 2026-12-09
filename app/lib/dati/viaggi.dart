@@ -29,6 +29,49 @@ class MovimentoDaAggiungere {
   final int importoCent;
 }
 
+/// Un viaggio ancora da fare (o in corso) e quanto resta del suo budget.
+class ViaggioPrevisto {
+  const ViaggioPrevisto({
+    required this.viaggio,
+    required this.restanteCent,
+    required this.giorno,
+    this.creato,
+  });
+  final Viaggio viaggio;
+  final int restanteCent;
+
+  /// Quando si conta la spesa: la partenza, o oggi se il viaggio e' gia' cominciato.
+  final DateTime giorno;
+  final DateTime? creato;
+
+  /// Id con cui compare tra le spese previste (non e' una scadenza).
+  String get id => 'viaggio:${viaggio.id}';
+  String get nome => 'Viaggio: ${viaggio.nome}';
+
+  /// Una volta sola, il giorno [giorno].
+  Frequenza get frequenza => Frequenza(UnitaFrequenza.anno, giorno: giorno.day, mese: giorno.month);
+
+  SpesaDaAccantonare get daAccantonare => SpesaDaAccantonare(
+    id: id,
+    nome: nome,
+    importoCent: restanteCent,
+    frequenza: frequenza,
+    inizio: giorno,
+    fine: giorno,
+    prossima: giorno,
+    creata: creato,
+  );
+
+  ScadenzaPrevista get prevista => ScadenzaPrevista(
+    id: id,
+    nome: nome,
+    importoCent: -restanteCent,
+    frequenza: frequenza,
+    inizio: giorno,
+    fine: giorno,
+  );
+}
+
 /// Viaggi ed eventi: le spese sono i movimenti con un'etichetta che ha il
 /// nome dell'etichetta del viaggio (in qualunque spazio: anche quelle pagate
 /// col conto personale durante un viaggio di coppia).
@@ -123,6 +166,31 @@ class ArchivioViaggi {
   }
 
   Future<RiepilogoViaggio> riepilogo(Viaggio v) async => RiepilogoViaggio(v, await _spese(v), oggi: oggi());
+
+  /// Viaggi non ancora finiti con un budget: quanto resta da spendere, come
+  /// spesa prevista (entra nella previsione del saldo, in "Da mettere da parte"
+  /// e nel piano di risparmio). Il giorno e' la partenza, o oggi se e' in corso.
+  Future<List<ViaggioPrevisto>> previsti() async {
+    final o = oggi();
+    final g = DateTime(o.year, o.month, o.day);
+    final risultato = <ViaggioPrevisto>[];
+    for (final x in await archivio.db.getAll('$_sql AND v.budget_cent > 0 AND v.al >= ?', [_data(g)])) {
+      final v = _leggi(x);
+      if (v == null) continue;
+      final restante = v.budgetCent! - (await riepilogo(v)).totaleCent;
+      if (restante <= 0) continue;
+      final dal = DateTime(v.dal.year, v.dal.month, v.dal.day);
+      risultato.add(
+        ViaggioPrevisto(
+          viaggio: v,
+          restanteCent: restante,
+          giorno: dal.isBefore(g) ? g : dal,
+          creato: DateTime.tryParse(x['created_at'] as String? ?? '')?.toLocal(),
+        ),
+      );
+    }
+    return risultato;
+  }
 
   /// Il riepilogo, aggiornato a ogni movimento o etichetta.
   Stream<RiepilogoViaggio> osservaRiepilogo(Viaggio v) => archivio.db

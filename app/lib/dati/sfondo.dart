@@ -16,6 +16,7 @@ import 'archivio.dart';
 import 'avvisi.dart';
 import 'banca.dart';
 import 'coppia.dart';
+import 'interessi_deposito.dart';
 import 'notifiche.dart';
 import 'schema.dart';
 import 'sincronizzazione.dart';
@@ -127,6 +128,7 @@ Future<void> lavoroInSfondo() async {
     await banca.aggiornaTutti(ogni: intervalloSfondo - const Duration(minutes: 30));
 
     await DivisioneAutomatica(archivio).applica();
+    await InteressiAutomatici(archivio).applica();
     final avvisi = GestoreAvvisi(archivio, NotificheDiSistema(), pronto: () => true);
     await avvisi.controlla();
     await AggiornaWidget(archivio).aggiorna();

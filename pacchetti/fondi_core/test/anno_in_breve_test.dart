@@ -48,6 +48,21 @@ void main() {
     expect(a.risparmioMensileCent, (80000 + 20000 + 220000) ~/ 3);
     expect(a.prossimoAnnoCent, a.risparmioMensileCent * 12);
     expect(a.variazionePatrimonioCent, 290000);
+
+    // a inizio dicembre, prima dello stipendio, il mese ha solo spese: non abbassa il ritmo
+    final inizio = calcolaAnnoInBreve(
+      DatiAnnoInBreve(
+        resoconto: resocontoAnno(
+          2026,
+          totali: {...totali, '2026-12': const TotaliAnalisi(0, 6000)},
+          categorie: categorie,
+        ),
+        oggi: DateTime(2026, 12, 9),
+        spese: const [],
+      ),
+    );
+    expect(inizio.mesiConDati, 3);
+    expect(inizio.risparmioMensileCent, (80000 + 20000) ~/ 2);
     expect(a.vuoto, isFalse);
   });
 

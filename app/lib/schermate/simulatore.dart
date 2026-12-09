@@ -5,6 +5,7 @@ import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
 import '../dati/servizi.dart';
+import 'piano_risparmio.dart';
 
 const _cifre = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 
@@ -35,7 +36,7 @@ class SimulatoreVista extends StatefulWidget {
 }
 
 class _SimulatoreVistaState extends State<SimulatoreVista> {
-  Future<(DatiPianoRisparmio, bool, IntensitaRisparmio)>? _dati;
+  Future<(DatiPianoRisparmio, bool, IntensitaRisparmio, bool)>? _dati;
 
   // limiti dei cursori, in centesimi
   static const _entrateMax = 200000;
@@ -51,11 +52,22 @@ class _SimulatoreVistaState extends State<SimulatoreVista> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _dati ??= () async {
-      final piano = Servizi.of(context).archivio.pianoRisparmio;
-      final (dati, sufficienti) = await piano.leggiDati();
-      return (dati, sufficienti, await piano.intensita());
-    }();
+    _dati ??= _leggi();
+  }
+
+  Future<(DatiPianoRisparmio, bool, IntensitaRisparmio, bool)> _leggi() async {
+    final piano = Servizi.of(context).archivio.pianoRisparmio;
+    final (dati, sufficienti) = await piano.leggiDati();
+    return (dati, sufficienti, await piano.intensita(), await piano.entrateAbitualiScritte() != null);
+  }
+
+  Future<void> _correggiEntrate(int attualeCent, bool manuali) async {
+    if (await apriEntrateAbituali(context, attualeCent, manuali: manuali) && mounted) {
+      final dati = _leggi();
+      setState(() {
+        _dati = dati;
+      });
+    }
   }
 
   IpotesiSe get _ipotesi => IpotesiSe(
@@ -79,7 +91,7 @@ class _SimulatoreVistaState extends State<SimulatoreVista> {
       builder: (context, s) {
         final valore = s.data;
         if (valore == null) return const Center(child: CircularProgressIndicator());
-        final (dati, sufficienti, intensita) = valore;
+        final (dati, sufficienti, intensita, manuali) = valore;
         if (!sufficienti) {
           return const Center(
             child: Padding(
@@ -146,6 +158,18 @@ class _SimulatoreVistaState extends State<SimulatoreVista> {
                               divisions: 80,
                               label: _conSegno(_entrate),
                               onChanged: (v) => setState(() => _entrate = v.round()),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => _correggiEntrate(normali, manuali),
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              label: Text(
+                                manuali
+                                    ? 'Le entrate di un mese normale le hai scritte tu: cambia'
+                                    : 'Non tornano? Scrivi le entrate di un mese normale',
+                              ),
                             ),
                           ),
                           _Cursore(

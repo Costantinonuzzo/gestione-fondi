@@ -22,6 +22,7 @@ import 'package:gestione_fondi/dati/detraibili.dart';
 import 'package:gestione_fondi/dati/flusso.dart';
 import 'package:gestione_fondi/dati/garanzie.dart';
 import 'package:gestione_fondi/dati/giacenze.dart';
+import 'package:gestione_fondi/dati/interessi_deposito.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
@@ -153,6 +154,8 @@ class FonteFinta implements FonteVersioni {
         : VersioneDisponibile(n, Uri.parse('https://github.com/esempio/releases/tag/build-$n'));
   }
 }
+
+var movimentiCorrenti = <VoceMovimento>[];
 
 void main() {
   late Directory cartella;
@@ -2776,6 +2779,30 @@ void main() {
     },
   );
 
+  test('registro degli errori: senza internet un solo avviso, non un errore a ogni tentativo', () {
+    addTearDown(Registro.azzera);
+    Registro.azzera();
+    for (var i = 0; i < 40; i++) {
+      Registro.errore(
+        'Errore imprevisto',
+        const SocketException("Failed host lookup: 'esempio.supabase.co'"),
+        StackTrace.current,
+      );
+      Registro.errore(
+        'Aggiornamento dalla banca non riuscito',
+        Exception('ClientException: Connection refused'),
+      );
+    }
+    expect(Registro.voci.map((v) => (v.messaggio, v.grave)), [
+      ('Senza connessione: Errore imprevisto', false),
+    ]);
+    expect(Registro.erroriRecenti(), 0);
+    expect(erroreDiRete(StateError('Bad state: nessuno spazio')), isFalse);
+    // gli errori veri restano errori
+    Registro.errore('Errore imprevisto', StateError('qualcosa si e\' rotto'));
+    expect(Registro.erroriRecenti(), 1);
+  });
+
   test(
     'registro degli errori: righe salvate su file, riletta all\'avvio, rapporto, limite e svuota',
     () async {
@@ -3328,6 +3355,238 @@ void main() {
     expect(conTasso.tassoLordo, 2.5);
     await giacenze.impostaTasso(deposito, null);
     expect((await giacenze.calcola(2026)).conti.firstWhere((c) => c.id == deposito).tassoLordo, isNull);
+
+    // il conto deposito Revolut e' un sottoconto del corrente: niente 0,20%, conta con lui per i 34,20 €
+    await db.execute('UPDATE accounts SET conto_padre_id = ? WHERE id = ?', [corrente, deposito]);
+    final insieme = await giacenze.calcola(2025);
+    expect(insieme.bolli.single.proporzionale, isFalse);
+    expect(insieme.bolli.single.banca, 'Revolut');
+    expect(insieme.bolli.single.conti, unorderedEquals(['Revolut', 'Conto deposito']));
+    expect(insieme.bolloCent, 3420);
+    expect(insieme.conti.firstWhere((c) => c.id == deposito).bolloProporzionale, isFalse);
+  });
+
+  test('conto deposito: andamento del saldo, previsione a un anno e interessi mese per mese', () async {
+    final personale = await spazioPersonale();
+    final deposito = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Deposito',
+      tipo: 'risparmio',
+      saldoInizialeCent: 1000000,
+      dataSaldoIniziale: DateTime(2026, 11, 20),
+    );
+    await archivio.creaMovimento(
+      accountId: deposito,
+      entrata: true,
+      importoCent: 100000,
+      data: DateTime(2026, 12, 5),
+      descrizione: 'Versamento',
+    );
+    final interessi = ArchivioInteressiDeposito(archivio, oggi: () => DateTime(2026, 12, 20, 15));
+
+    // senza interessi: solo il saldo fino a oggi
+    var a = (await interessi.andamento(deposito))!;
+    expect(a.impostazioni, isNull);
+    expect(a.giorni.first, DateTime(2026, 11, 20));
+    expect(a.giorni.last, DateTime(2026, 12, 20));
+    expect(a.saldi.first, 1000000);
+    expect(a.saldi[a.giorni.indexOf(DateTime(2026, 12, 4))], 1000000);
+    expect(a.saldi[a.giorni.indexOf(DateTime(2026, 12, 5))], 1100000);
+    expect(a.saldoCent, 1100000);
+    expect(a.previsti, isEmpty);
+    expect(a.mesi, isEmpty);
+    expect(a.nettiInUnAnnoCent, isNull);
+
+    // come Revolut, piano Metal
+    await interessi.salva(deposito, const ImpostazioniInteressi(piano: PianoRevolut.metal));
+    a = (await interessi.andamento(deposito))!;
+    final registrati = {
+      for (final r in await db.getAll(
+        "SELECT data, importo_cent FROM transactions WHERE account_id = ? AND tipo = 'entrata' "
+        "AND deleted_at IS NULL AND descrizione LIKE 'Interessi di%'",
+        [deposito],
+      ))
+        (r['data'] as String).substring(0, 7): r['importo_cent'] as int,
+    };
+    expect(registrati.keys, {'2026-11', '2026-12'});
+    expect([for (final m in a.mesi) m.mese], [DateTime(2026, 11), DateTime(2026, 12)]);
+    expect([for (final m in a.mesi) m.nettiCent], [registrati['2026-11'], registrati['2026-12']]);
+    for (final m in a.mesi) {
+      expect(m.ritenutaCent, (m.lordiCent! * 0.26).floor());
+    }
+    expect(a.saldoCent, 1100000 + registrati['2026-11']! + registrati['2026-12']!);
+    expect(a.nettiAnnoCent, registrati['2026-11']! + registrati['2026-12']!);
+    expect(a.giorni, hasLength(31 + 365));
+    expect(a.saldi[30], a.saldoCent);
+    expect(a.saldi[31], isNull);
+    expect(a.previsti[29], isNull);
+    expect(a.previsti[30], a.saldoCent);
+    expect(a.giorni.last, DateTime(2027, 12, 20));
+    // 11.000 € al 2,50% lordo, al netto del 26%: circa 203,50 € in un anno
+    expect(a.nettiInUnAnnoCent, inInclusiveRange(20350, 20600));
+    expect(a.previsti.last, a.saldoCent + a.nettiInUnAnnoCent!);
+
+    // un salvadanaio senza interessi: niente previsione
+    final salvadanaio = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Vacanze',
+      tipo: 'salvadanaio',
+      saldoInizialeCent: 5000,
+      dataSaldoIniziale: DateTime(2026, 12, 20),
+    );
+    a = (await interessi.andamento(salvadanaio))!;
+    expect(a.giorni, [DateTime(2026, 12, 20)]);
+    expect(a.previsti, isEmpty);
+    expect(await interessi.andamento('nessuno'), isNull);
+  });
+
+  test('conto deposito Revolut: trasferimenti dal conto principale, testo imparato, interessi come la banca', () async {
+    final personale = await spazioPersonale();
+    final revolut = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 500000,
+      dataSaldoIniziale: DateTime(2026, 12, 1),
+    );
+    final deposito = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Conto deposito',
+      tipo: 'risparmio',
+      saldoInizialeCent: 1000000,
+      dataSaldoIniziale: DateTime(2026, 12, 1),
+      contoPadreId: revolut,
+    );
+    expect((await archivio.datiConto(deposito)).contoPadreId, revolut);
+    Map<String, dynamic> tx(String ref, String importo, String data, String info, {bool entrata = false}) => {
+      'entry_reference': ref,
+      'transaction_amount': {'currency': 'EUR', 'amount': importo},
+      'credit_debit_indicator': entrata ? 'CRDT' : 'DBIT',
+      'status': 'BOOK',
+      'booking_date': data,
+      'remittance_information': [info],
+    };
+    Future<int> saldo(String id) async =>
+        (await archivio.conti().first).firstWhere((c) => c.id == id).saldoCent;
+
+    await archivio.importaDaBanca(
+      esito: leggiMovimentiBanca([
+        tx('a', '300.00', '2026-12-05', 'Al conto deposito'),
+        tx('b', '12.00', '2026-12-05', 'Bar Sport'),
+        tx('c', '200.00', '2026-12-06', 'Trasferimento verso EUR Flessibile'),
+      ]),
+      accountId: revolut,
+      nomeBanca: 'Revolut',
+    );
+    expect(await saldo(deposito), 1000000 + 30000);
+    expect(await saldo(revolut), 500000 - 30000 - 1200 - 20000);
+    expect((await archivio.totaliMese(DateTime(2026, 12)).first).usciteCent, 1200 + 20000);
+
+    // un testo che l'app non conosce: lo si segna una volta dalla scheda del movimento
+    VoceMovimento voce(String descrizione) =>
+        movimentiCorrenti.firstWhere((m) => m.descrizione == descrizione && m.accountId == revolut);
+    movimentiCorrenti = await archivio.movimenti().first;
+    final sottoconto = (await archivio.sottoconti.elenco(contoPadreId: revolut)).single;
+    expect(sottoconto.nome, 'Conto deposito');
+    expect(
+      await archivio.sottoconti.segnaTrasferimento(voce('Trasferimento verso EUR Flessibile'), sottoconto),
+      0,
+    );
+    expect(await saldo(deposito), 1000000 + 30000 + 20000);
+    expect((await archivio.totaliMese(DateTime(2026, 12)).first).usciteCent, 1200);
+    movimentiCorrenti = await archivio.movimenti().first;
+    expect(
+      await archivio.sottoconti.nomeAltraGamba(voce('Trasferimento verso EUR Flessibile')),
+      'Conto deposito',
+    );
+
+    // i prossimi con lo stesso testo vanno da soli
+    await archivio.importaDaBanca(
+      esito: leggiMovimentiBanca([
+        tx('d', '100.00', '2026-12-08', 'Trasferimento verso EUR Flessibile'),
+        tx('e', '50.00', '2026-12-09', 'Dal conto deposito', entrata: true),
+      ]),
+      accountId: revolut,
+      nomeBanca: 'Revolut',
+    );
+    expect(await saldo(deposito), 1000000 + 30000 + 20000 + 10000 - 5000);
+
+    // "non e' un trasferimento": sparisce la gamba nel deposito e la regola
+    movimentiCorrenti = await archivio.movimenti().first;
+    final ultimo = movimentiCorrenti.firstWhere(
+      (m) =>
+          m.descrizione == 'Trasferimento verso EUR Flessibile' &&
+          m.data == DateTime(2026, 12, 8) &&
+          m.accountId == revolut,
+    );
+    await archivio.segnaTrasferimento(ultimo, trasferimento: false);
+    expect(await saldo(deposito), 1000000 + 30000 + 20000 - 5000);
+    expect(await archivio.sottoconti.regole(), isEmpty);
+
+    // interessi come Revolut, piano Metal: ogni giorno sul saldo di fine giornata
+    final interessi = ArchivioInteressiDeposito(archivio, oggi: () => DateTime(2026, 12, 10));
+    expect(await interessi.aggiorna(), 0, reason: 'senza impostazioni niente interessi');
+    await db.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [
+      'interessi_deposito:$deposito',
+      const ImpostazioniInteressi(piano: PianoRevolut.metal).comeTesto(),
+    ]);
+    expect(await interessi.aggiorna(), 1);
+    final riga = await db.get(
+      'SELECT t.id, t.tipo, t.data, t.importo_cent, t.descrizione, t.note, s.category_id FROM transactions t '
+      'JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL '
+      'WHERE t.account_id = ? AND t.deleted_at IS NULL AND t.tipo = ?',
+      [deposito, 'entrata'],
+    );
+    expect(riga['id'], ArchivioInteressiDeposito.idMese(deposito, 2026, 12));
+    expect(riga['descrizione'], 'Interessi di dicembre 2026');
+    expect(riga['data'], '2026-12-10'); // accredito di ieri, arrivato oggi
+    expect(riga['category_id'], idCategoria('entrata.patrimonio.rendimenti.interessi_sul_conto'));
+    expect(riga['note'], startsWith(ArchivioInteressiDeposito.firma));
+    // 9 giorni su circa 10.400 € al 2,50% lordo: circa 6,4 € lordi, 4,7 € netti
+    expect(riga['importo_cent'] as int, inInclusiveRange(460, 480));
+    expect(await interessi.aggiorna(), 0, reason: 'niente da cambiare');
+    // il giorno dopo l'entrata del mese cresce
+    final domani = ArchivioInteressiDeposito(archivio, oggi: () => DateTime(2026, 12, 11));
+    expect(await domani.aggiorna(), 1);
+    expect(
+      (await db.get('SELECT importo_cent FROM transactions WHERE id = ?', [riga['id']]))['importo_cent']
+          as int,
+      greaterThan(riga['importo_cent'] as int),
+    );
+    // "Aggiorna saldo" con gli interessi gia' calcolati: una correzione, non altri interessi
+    await archivio.aggiornaValore(
+      deposito,
+      valoreCent: await saldo(deposito) + 3,
+      data: DateTime(2026, 12, 11),
+      descrizione: 'Allineamento al saldo della banca',
+    );
+    expect(
+      (await db.getAll("SELECT 1 FROM transactions WHERE account_id = ? AND tipo = 'entrata'", [
+        deposito,
+      ])).length,
+      1,
+    );
+    // senza interessi automatici la differenza in piu' e' un'entrata "Interessi"
+    await domani.salva(deposito, null);
+    expect(
+      await db.getAll(
+        "SELECT 1 FROM transactions WHERE account_id = ? AND tipo = 'entrata' AND deleted_at IS NULL",
+        [deposito],
+      ),
+      isEmpty,
+    );
+    await archivio.aggiornaValore(
+      deposito,
+      valoreCent: await saldo(deposito) + 470,
+      data: DateTime(2026, 12, 11),
+      interessi: true,
+    );
+    final manuali = await db.get(
+      "SELECT descrizione, importo_cent FROM transactions WHERE account_id = ? AND tipo = 'entrata' "
+      'AND deleted_at IS NULL',
+      [deposito],
+    );
+    expect((manuali['descrizione'], manuali['importo_cent']), ('Interessi', 470));
   });
 
   test('tredicesima: proposta dallo stipendio di dicembre e riconosciuta nello stesso bonifico', () async {
@@ -3991,6 +4250,94 @@ void main() {
       // un obiettivo per il fondo emergenza sostituisce la quota del fondo
       await piani.salvaObiettivo(spaceId: spazio, nome: 'Fondo emergenze', importoCent: 500000);
       expect((await archivioPiano.leggiDati()).$1.fondoComeObiettivo, isTrue);
+    },
+  );
+
+  test(
+    'piano di risparmio: primo mese a meta\' escluso, entrate scritte a mano, viaggi tra le spese previste',
+    () async {
+      final spazio = await spazioPersonale();
+      final conto = await archivio.creaConto(
+        spaceId: spazio,
+        nome: 'Revolut',
+        tipo: 'corrente',
+        saldoInizialeCent: 300000,
+        dataSaldoIniziale: DateTime(2026, 9, 15),
+      );
+      Future<String> movimento(DateTime data, int cent) => archivio.creaMovimento(
+        accountId: conto,
+        entrata: cent > 0,
+        importoCent: cent.abs(),
+        data: data,
+        descrizione: 'prova',
+      );
+      // banca collegata dal 15 settembre: settembre ha solo una parte delle entrate
+      await movimento(DateTime(2026, 9, 15), 50000);
+      await movimento(DateTime(2026, 10, 27), 180000);
+      await movimento(DateTime(2026, 11, 27), 260000);
+      await movimento(DateTime(2026, 11, 28), -20000);
+      final oggi = DateTime(2026, 12, 10);
+      final archivioPiano = ArchivioPianoRisparmio(archivio, oggi: () => oggi);
+
+      // con meno di 6 mesi la media dei mesi interi (settembre no)
+      expect((await archivioPiano.leggiDati()).$1.entrateAbitualiCent, (180000 + 260000) ~/ 2);
+      expect((await archivioPiano.calcola()).abitualiManuali, isFalse);
+
+      // scritte a mano
+      await archivioPiano.scriviEntrateAbituali(200000);
+      expect(await archivioPiano.entrateAbitualiScritte(), 200000);
+      expect((await archivioPiano.leggiDati()).$1.entrateAbitualiCent, 200000);
+      expect((await archivioPiano.calcola()).abitualiManuali, isTrue);
+      await archivioPiano.scriviEntrateAbituali(null);
+      expect(await archivioPiano.entrateAbitualiScritte(), isNull);
+      expect((await archivioPiano.leggiDati()).$1.entrateAbitualiCent, (180000 + 260000) ~/ 2);
+
+      // un viaggio con budget: quanto resta conta come spesa prevista il giorno della partenza
+      final viaggi = ArchivioViaggi(archivio, oggi: () => oggi);
+      final firenze = await viaggi.crea(
+        spaceId: spazio,
+        nome: 'Firenze',
+        dal: DateTime(2026, 12, 19),
+        al: DateTime(2026, 12, 21),
+        budgetCent: 60000,
+      );
+      await viaggi.crea(
+        spaceId: spazio,
+        nome: 'Senza budget',
+        dal: DateTime(2027, 1, 5),
+        al: DateTime(2027, 1, 6),
+      );
+      await viaggi.crea(
+        spaceId: spazio,
+        nome: 'Gia\' fatto',
+        dal: DateTime(2026, 11, 1),
+        al: DateTime(2026, 11, 3),
+        budgetCent: 50000,
+      );
+      final albergo = await movimento(DateTime(2026, 12, 5), -15000);
+      final v = (await viaggi.elenco()).firstWhere((v) => v.id == firenze);
+      await viaggi.aggiungiMovimento(v, transactionId: albergo, spaceId: spazio);
+      final previsto = (await viaggi.previsti()).single;
+      expect(previsto.nome, 'Viaggio: Firenze');
+      expect(previsto.restanteCent, 45000);
+      expect(previsto.giorno, DateTime(2026, 12, 19));
+
+      final scadenze = await ArchivioScadenze(db, utenteId: () => utente, oggi: () => oggi).elenco();
+      final acc = ArchivioAccantonamenti(
+        archivio,
+        oggi: () => oggi,
+      ).calcola(scadenze, viaggi: await viaggi.previsti());
+      expect(acc.voci.single.spesa.nome, 'Viaggio: Firenze');
+      expect(acc.mensileCent, 45000);
+      expect((await archivioPiano.leggiDati()).$1.accantonamentiCent, 45000);
+
+      final previsione = (await ArchivioPrevisione(
+        archivio,
+        orologio: () => DateTime(2026, 12, 10, 10),
+      ).calcola()).first.previsione;
+      final voce = previsione.voci.singleWhere((v) => v.nome == 'Viaggio: Firenze');
+      expect(voce.importoCent, -45000);
+      expect(voce.data, DateTime(2026, 12, 19));
     },
   );
 }

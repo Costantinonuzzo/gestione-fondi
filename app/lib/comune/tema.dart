@@ -196,6 +196,9 @@ abstract final class TemaApp {
           color: s.onSurfaceVariant,
         ),
       ),
+      // la traccia delle barre (budget, viaggi, obiettivi) resta neutra: con il viola
+      // del tema scuro una barra a zero sembrava piena
+      progressIndicatorTheme: ProgressIndicatorThemeData(linearTrackColor: s.surfaceContainerHighest),
       tabBarTheme: TabBarThemeData(
         // scheda scelta come pillola viola pastello
         indicator: BoxDecoration(color: s.secondaryContainer, borderRadius: BorderRadius.circular(99)),
@@ -209,6 +212,8 @@ abstract final class TemaApp {
         splashBorderRadius: BorderRadius.circular(99),
       ),
       inputDecorationTheme: InputDecorationThemeData(
+        // le note sotto i campi vanno a capo invece di essere tagliate
+        helperMaxLines: 3,
         filled: true,
         fillColor: scuro ? s.surfaceContainerHigh : s.surfaceContainerLow,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

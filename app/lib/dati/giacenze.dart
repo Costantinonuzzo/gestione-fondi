@@ -18,6 +18,7 @@ class GiacenzaConto {
     required this.saldoOggiCent,
     this.istituto,
     this.tassoLordo,
+    this.contoPadreId,
   });
 
   final String id;
@@ -36,6 +37,13 @@ class GiacenzaConto {
 
   /// Tasso lordo annuo inserito (in percentuale), se c'e'.
   final double? tassoLordo;
+
+  /// Conto principale di un sottoconto (il conto deposito Revolut del conto
+  /// personale): per il bollo conta insieme al conto principale.
+  final String? contoPadreId;
+
+  /// Bollo dello 0,20%: solo i conti deposito a se', non i sottoconti di un conto.
+  bool get bolloProporzionale => tipiDeposito.contains(tipo) && contoPadreId == null;
 
   bool get deposito => tipiDeposito.contains(tipo) || tipo == 'salvadanaio';
 
@@ -105,7 +113,7 @@ class ArchivioGiacenze {
     final righe = await archivio.db.getAll(
       '''
       SELECT a.id, a.nome, a.tipo, a.istituto, s.tipo AS tipo_spazio, COALESCE(a.archiviato, 0) AS archiviato,
-             COALESCE(a.saldo_iniziale_cent, 0) AS saldo, a.data_saldo_iniziale
+             COALESCE(a.saldo_iniziale_cent, 0) AS saldo, a.data_saldo_iniziale, a.conto_padre_id
       FROM accounts a JOIN spaces s ON s.id = a.space_id
       WHERE a.deleted_at IS NULL AND s.deleted_at IS NULL AND a.tipo IN ($segnaposto)
       ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
@@ -177,6 +185,7 @@ class ArchivioGiacenze {
         if (c['archiviato'] == 1) c['id'] as String,
     };
     final istituti = {for (final c in righe) c['id'] as String: c['istituto'] as String?};
+    final padri = {for (final c in righe) c['id'] as String: c['conto_padre_id'] as String?};
 
     final elenco = <GiacenzaConto>[];
     for (final c in conti) {
@@ -200,6 +209,7 @@ class ArchivioGiacenze {
           interessiCent: interessi[c.id] ?? 0,
           saldoOggiCent: saldiOggi[c.id] ?? (g.saldoFineCent ?? 0),
           tassoLordo: tassi[c.id],
+          contoPadreId: padri[c.id],
         ),
       );
     }
@@ -208,12 +218,22 @@ class ArchivioGiacenze {
 
   /// Bollo per banca: i conti correnti e i salvadanai della stessa banca e
   /// intestazione si sommano per la soglia dei 5.000 €; i conti deposito
-  /// pagano lo 0,20%.
+  /// pagano lo 0,20%. Un sottoconto (il conto deposito Revolut, senza IBAN
+  /// suo) conta insieme al suo conto principale, come fa la banca.
   static List<BolloBanca> bolliPerBanca(List<GiacenzaConto> conti) {
     final gruppi = <String, List<GiacenzaConto>>{};
     final out = <BolloBanca>[];
+    final perId = {for (final c in conti) c.id: c};
+    String chiave(GiacenzaConto c) {
+      final banca = (c.istituto ?? '').trim().toLowerCase();
+      return '${c.condiviso}|${banca.isEmpty ? c.id : banca}';
+    }
+
     for (final c in conti) {
-      if (tipiDeposito.contains(c.tipo)) {
+      final padre = perId[c.contoPadreId];
+      if (c.contoPadreId != null) {
+        (gruppi[chiave(padre ?? c)] ??= []).add(c);
+      } else if (tipiDeposito.contains(c.tipo)) {
         out.add(
           BolloBanca(
             banca: c.istituto ?? c.nome,
@@ -225,16 +245,16 @@ class ArchivioGiacenze {
           ),
         );
       } else if (tipiBolloFisso.contains(c.tipo)) {
-        final banca = (c.istituto ?? '').trim().toLowerCase();
-        (gruppi['${c.condiviso}|${banca.isEmpty ? c.id : banca}'] ??= []).add(c);
+        (gruppi[chiave(c)] ??= []).add(c);
       }
     }
     for (final g in gruppi.values) {
       final media = g.fold<int>(0, (t, c) => t + c.giacenza.giacenzaMediaCent);
+      final primo = g.firstWhere((c) => c.contoPadreId == null, orElse: () => g.first);
       out.add(
         BolloBanca(
-          banca: g.first.istituto ?? g.first.nome,
-          condiviso: g.first.condiviso,
+          banca: primo.istituto ?? primo.nome,
+          condiviso: primo.condiviso,
           conti: [for (final c in g) c.nome],
           giacenzaMediaCent: media,
           bolloCent: bolloContiCorrenti(media),

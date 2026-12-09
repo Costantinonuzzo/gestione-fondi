@@ -15,11 +15,13 @@ import '../comune/tema.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import '../dati/sottoconti.dart' show ArchivioSottoconti;
 import 'amici.dart';
 import 'anno_in_breve.dart';
 import 'garanzie.dart';
 import 'giacenze.dart';
 import 'consigli.dart';
+import 'conto_deposito.dart';
 import 'coppia.dart';
 import 'detraibili.dart';
 import 'dettaglio_categoria.dart';
@@ -888,7 +890,9 @@ class _ElencoContiState extends State<_ElencoConti> {
             for (final c in elenco)
               Card(
                 child: ListTile(
-                  onTap: () => apriConto(context, c),
+                  onTap: () => ArchivioSottoconti.tipi.contains(c.tipo)
+                      ? apriContoDeposito(context, c.id)
+                      : apriConto(context, c),
                   contentPadding: const EdgeInsets.fromLTRB(14, 4, 16, 4),
                   leading: IconaModulo(
                     iconaConto(c.tipo),

@@ -30,6 +30,77 @@ Future<void> apriMovimento(BuildContext context, VoceMovimento m, AlberoCategori
   );
 }
 
+/// Trasferimenti col conto deposito o col salvadanaio legati a questo conto:
+/// un tocco crea l'altra gamba e insegna il testo per i prossimi.
+class _ConSottoconto extends StatefulWidget {
+  const _ConSottoconto({required this.m});
+  final VoceMovimento m;
+
+  @override
+  State<_ConSottoconto> createState() => _ConSottocontoState();
+}
+
+class _ConSottocontoState extends State<_ConSottoconto> {
+  Future<(List<Sottoconto>, String?)>? _dati;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sottoconti = Servizi.of(context).archivio.sottoconti;
+    _dati ??= () async {
+      final elenco = await sottoconti.elenco(contoPadreId: widget.m.accountId);
+      return (elenco, await sottoconti.nomeAltraGamba(widget.m));
+    }();
+  }
+
+  Future<void> _segna(Sottoconto s) async {
+    final archivio = Servizi.of(context).archivio;
+    final messaggi = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    try {
+      final altri = await archivio.sottoconti.segnaTrasferimento(widget.m, s);
+      messaggi.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Trasferimento con ${s.nome}: aggiornato anche il suo saldo. '
+            '${altri == 0 ? 'I prossimi uguali andranno da soli.' : 'Collegati anche altri $altri movimenti uguali.'}',
+          ),
+        ),
+      );
+    } on StateError catch (e) {
+      messaggi.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _dati,
+    builder: (context, s) {
+      final (sottoconti, altro) = s.data ?? (const <Sottoconto>[], null);
+      if (altro != null) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text('Trasferimento con $altro: il suo saldo si aggiorna da solo.'),
+        );
+      }
+      if (widget.m.girocontoId != null) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final x in sottoconti)
+            TextButton.icon(
+              onPressed: () => _segna(x),
+              icon: const Icon(Icons.savings_outlined),
+              label: Text(
+                widget.m.importoCent < 0 ? 'È un versamento su ${x.nome}' : 'È un prelievo da ${x.nome}',
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
 class _Dettaglio extends StatelessWidget {
   const _Dettaglio({required this.m, required this.albero});
   final VoceMovimento m;
@@ -119,6 +190,7 @@ class _Dettaglio extends StatelessWidget {
                 ),
               ),
             ),
+          if (m.tipo != 'rimborso') _ConSottoconto(m: m),
           if (m.manuale)
             Wrap(
               spacing: 8,

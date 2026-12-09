@@ -1,7 +1,9 @@
 name: Test e build
 
 on:
+  # solo i rami: il tag della release (build-N) non deve far ripartire tutto
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -71,9 +73,15 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+      # alcune immagini Windows di GitHub non hanno unzip, che serve a flutter-action
+      - name: unzip per flutter-action
+        shell: pwsh
+        working-directory: .
+        run: if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
       - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:

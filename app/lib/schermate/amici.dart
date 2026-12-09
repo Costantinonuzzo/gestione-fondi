@@ -110,7 +110,7 @@ class _PaginaAmiciState extends State<PaginaAmici> {
                   padding: EdgeInsets.all(24),
                   child: Text(
                     'Nessun conto in sospeso.\nHai pagato la cena per tutti o anticipato un biglietto? '
-                    'Hai fatto un reso o aspetti il rimborso di una nota spese? Segnalo qui: l\'app te lo '
+                    'Hai fatto un reso o aspetti il rimborso di una nota spese? Segnalalo qui: l\'app te lo '
                     'ricorda nel giorno che scegli e riconosce i soldi quando arrivano.',
                     textAlign: TextAlign.center,
                   ),
@@ -622,6 +622,7 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
                     helperText: _verso == _Verso.rimborso
                         ? 'Il nome come appare nel bonifico: così l\'app lo riconosce quando arriva'
                         : null,
+                    helperMaxLines: 3,
                   ),
                 ),
               ),

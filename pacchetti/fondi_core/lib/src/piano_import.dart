@@ -5,6 +5,7 @@ library;
 import 'package:uuid/uuid.dart';
 
 import 'regole.dart';
+import 'sottoconti.dart';
 import 'revolut.dart';
 
 const _uuid = Uuid();
@@ -94,8 +95,13 @@ PianoImport pianificaImport({
   String Function()? nuovoId,
   String formato = 'revolut_csv',
   Map<String, String> contantiPerSpazio = const {},
+  Iterable<Sottoconto> sottoconti = const [],
+  Iterable<RegolaSottoconto> regoleSottoconti = const [],
 }) {
   final id = nuovoId ?? () => _uuid.v4();
+  // un sottoconto che riceve gia' i suoi movimenti da questo import non va riempito due volte
+  final importati = {for (final d in destinazioni.values) d.accountId};
+  final daRiempire = [for (final s in sottoconti) if (!importati.contains(s.accountId)) s];
   final batchPerConto = <String, Map<String, Object?>>{};
   final movimenti = <RigaMovimento>[];
   var giaPresenti = 0, senzaConto = 0, daRegole = 0;
@@ -132,7 +138,18 @@ PianoImport pianificaImport({
     final contanti = !m.eCommissione && m.riga.tipoRevolut == 'ATM' && m.importoCent < 0
         ? contantiPerSpazio[dest.spaceId]
         : null;
-    final tipo = contanti != null ? TipoMovimento.giroconto : m.tipo;
+    // trasferimento col conto deposito o col salvadanaio, che la banca non fa leggere
+    final sottoconto = contanti != null || m.eCommissione
+        ? null
+        : sottocontoDelMovimento(
+            accountId: dest.accountId,
+            data: m.data,
+            descrizione: m.descrizione,
+            controparte: m.controparte,
+            sottoconti: daRiempire,
+            regole: regoleSottoconti,
+          );
+    final tipo = contanti != null || sottoconto != null ? TipoMovimento.giroconto : m.tipo;
     final valori = <String, Object?>{
       'id': txId,
       'space_id': dest.spaceId,
@@ -197,6 +214,26 @@ PianoImport pianificaImport({
         'descrizione': 'Prelievo: ${valori['descrizione']}',
         'giroconto_id': giroconto,
         'pagato_da': valori['pagato_da'],
+        'created_by': utenteId,
+      }, const []));
+    }
+    if (sottoconto != null) {
+      final giroconto = id();
+      valori['giroconto_id'] = giroconto;
+      movimenti.add(RigaMovimento({
+        'id': id(),
+        'space_id': sottoconto.spaceId,
+        'account_id': sottoconto.accountId,
+        'tipo': TipoMovimento.giroconto.name,
+        'stato': 'registrato',
+        'data': _data(m.data),
+        'importo_cent': -m.importoCent,
+        'valuta': m.valuta,
+        'importo_eur_cent': -m.importoCent,
+        'descrizione': valori['descrizione'],
+        'note': valori['note'],
+        'giroconto_id': giroconto,
+        'pagato_da': sottoconto.personale ? utenteId : null,
         'created_by': utenteId,
       }, const []));
     }

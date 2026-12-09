@@ -8,7 +8,10 @@ import 'package:gestione_fondi/dati/aggiornamenti.dart';
 import 'package:gestione_fondi/dati/archivio.dart';
 import 'package:gestione_fondi/dati/banca.dart';
 import 'package:gestione_fondi/dati/blocco.dart';
+import 'package:gestione_fondi/comune/conti.dart';
+import 'package:gestione_fondi/comune/grafici.dart';
 import 'package:gestione_fondi/dati/coppia.dart';
+import 'package:gestione_fondi/dati/interessi_deposito.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/lettura_scontrini.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
@@ -33,6 +36,7 @@ import 'package:gestione_fondi/schermate/anno_in_breve.dart';
 import 'package:gestione_fondi/schermate/accesso.dart';
 import 'package:gestione_fondi/schermate/aggiornamento.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
+import 'package:gestione_fondi/schermate/conto_deposito.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/flusso.dart';
 import 'package:gestione_fondi/schermate/importa_estratto.dart';
@@ -2061,9 +2065,7 @@ void main() {
       await tester.tap(find.byKey(const Key('sostituisci_tutto')));
       await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Sostituisci'));
-      for (var i = 0; i < 4 && find.byType(SnackBar).evaluate().isEmpty; i++) {
-        await attendi(tester);
-      }
+      await aspetta(tester, find.textContaining('12 movimenti dell\'estratto tolti'));
       expect(find.textContaining('12 movimenti dell\'estratto tolti'), findsOneWidget);
       expect(find.textContaining('2 movimenti nuovi dalla banca'), findsWidgets);
       await attendi(tester);
@@ -2563,6 +2565,153 @@ void main() {
     },
   );
 
+  testWidgets(
+    'conto deposito: si riempie dal conto Revolut e calcola gli interessi come la banca',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      late List<Spazio> spazi;
+      late String revolut;
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        revolut = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Revolut cointestato',
+          tipo: 'corrente',
+          istituto: 'Revolut',
+        );
+        spazi = await archivio.spazi().first;
+      });
+      await tester.pumpWidget(
+        app(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Column(
+                children: [
+                  TextButton(onPressed: () => aggiungiConto(context, spazi), child: const Text('nuovo')),
+                  TextButton(
+                    onPressed: () async {
+                      final c = (await archivio.conti().first).firstWhere((c) => c.nome == 'Deposito');
+                      if (context.mounted) {
+                        await apriInteressiDeposito(context, contoId: c.id, nome: c.nome, cointestato: true);
+                      }
+                    },
+                    child: const Text('interessi'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('nuovo'));
+      await aspetta(tester, find.text('Nuovo conto'));
+      await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Deposito');
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Tipo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Conto deposito').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Si riempie dal conto'), findsOneWidget);
+      expect(find.text('Revolut cointestato (condiviso)'), findsOneWidget, reason: 'proposto: stessa banca');
+      await tester.tap(find.text('Non calcolarli'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Come Revolut, piano Metal').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Saldo di oggi (€)'), '1000');
+      await tester.tap(find.text('Crea'));
+      await aspettaCheSparisca(tester, find.text('Nuovo conto'));
+      final (padre, impostazioni) = (await tester.runAsync(() async {
+        final c = await db.get("SELECT id, conto_padre_id FROM accounts WHERE nome = 'Deposito'");
+        return (
+          c['conto_padre_id'] as String?,
+          await archivio.interessiDeposito.impostazioni(c['id'] as String),
+        );
+      }))!;
+      expect(padre, revolut);
+      expect(impostazioni?.piano, PianoRevolut.metal);
+      expect(impostazioni?.tassoLordo, isNull);
+
+      // le impostazioni degli interessi: piano e tasso di una promozione
+      await tester.tap(find.text('interessi'));
+      await aspetta(tester, find.text('Interessi di Deposito'));
+      expect(find.text('Metal cointestato, 2,50% lordo'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Tasso lordo diverso (%)'), '3,5');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.textContaining('calcolati ogni giorno: 3,50% lordo'));
+      final dopo = await tester.runAsync(
+        () async => archivio.interessiDeposito.impostazioni(
+          (await db.get("SELECT id FROM accounts WHERE nome = 'Deposito'"))['id'] as String,
+        ),
+      );
+      expect(dopo?.tassoLordo, 3.5);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'conto deposito: pagina con andamento, saldo previsto e interessi mese per mese',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final adesso = DateTime.now();
+      late String deposito;
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        deposito = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Deposito',
+          tipo: 'risparmio',
+          saldoInizialeCent: 1000000,
+          dataSaldoIniziale: DateTime(adesso.year, adesso.month, adesso.day - 40),
+        );
+        await archivio.interessiDeposito.salva(
+          deposito,
+          const ImpostazioniInteressi(piano: PianoRevolut.metal),
+        );
+      });
+
+      await tester.pumpWidget(app(home: PaginaContoDeposito(contoId: deposito)));
+      await aspetta(tester, find.text('Andamento del saldo'));
+      expect(find.text('Saldo di oggi'), findsOneWidget);
+      expect(find.text('Interessi netti nel ${adesso.year}'), findsOneWidget);
+      expect(find.text('In un anno con questo saldo'), findsOneWidget);
+      expect(find.text('Metal cointestato, 2,50% lordo'), findsOneWidget);
+      expect(find.text('Se lo lasci così'), findsOneWidget, reason: 'legenda della previsione');
+      expect(find.byType(LineeSaldi), findsOneWidget);
+      expect(find.text('Interessi mese per mese'), findsOneWidget);
+      expect(find.byType(ColonneMensili), findsOneWidget);
+      expect(
+        find.text(
+          '${nomeMese(adesso.month)[0].toUpperCase()}${nomeMese(adesso.month).substring(1)} ${adesso.year}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('ritenuta 26%'), findsWidgets);
+
+      // senza interessi: invito a calcolarli
+      await tester.runAsync(() => archivio.interessiDeposito.salva(deposito, null));
+      await aspetta(tester, find.text('Gli interessi non sono calcolati'));
+      expect(find.text('Se lo lasci così'), findsNothing);
+      await tester.tap(find.text('Calcola'));
+      await aspetta(tester, find.text('Interessi di Deposito'));
+      await tester.tap(find.text('Annulla'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Modifica conto'));
+      await aspetta(tester, find.text('Si riempie dal conto'));
+      await tester.tap(find.text('Annulla'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await chiudi(tester);
+    },
+  );
+
   testWidgets('il tuo anno: copertina, momenti e anno dopo', timeout: const Timeout(Duration(seconds: 90)), (
     tester,
   ) async {
@@ -2678,6 +2827,17 @@ void main() {
       await tester.tap(find.text('Azzera'));
       await tester.pump();
       expect(find.text('Ogni mese ti restano'), findsOneWidget);
+
+      // le entrate di un mese normale scritte a mano
+      const correggi = 'Non tornano? Scrivi le entrate di un mese normale';
+      await tester.ensureVisible(find.text(correggi));
+      await tester.tap(find.text(correggi));
+      await aspetta(tester, find.text('Entrate di un mese normale'));
+      await tester.enterText(find.widgetWithText(TextField, 'Importo al mese (€)'), '2500');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Le entrate di un mese normale le hai scritte tu: cambia'));
+      expect(find.text('1.700,00 €'), findsWidgets);
+      expect(await tester.runAsync(() => archivio.pianoRisparmio.entrateAbitualiScritte()), 250000);
       await chiudi(tester);
     },
   );
