@@ -378,7 +378,7 @@ class _Strumenti extends StatelessWidget {
           Icons.people_alt_outlined,
           c.pesca,
           () => apriAmici(context),
-          spiegazione: 'Soldi con gli amici',
+          spiegazione: 'Soldi con gli amici e rimborsi attesi',
         ),
         Scorciatoia(
           'Garanzie',

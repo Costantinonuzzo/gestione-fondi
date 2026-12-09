@@ -93,4 +93,39 @@ void main() {
     expect(p.obiettivoCent, 0);
     expect(p.consiglio, contains('Servono le entrate'));
   });
+
+  test('prima i risparmi: avviso all\'arrivo dello stipendio e promemoria se il piano resta indietro', () {
+    final piano = calcolaPianoRisparmio(dati(messo: 10000));
+    final subito =
+        avvisiPianoRisparmio(piano, stipendio: DateTime(2026, 12, 8), oggi: DateTime(2026, 12, 10));
+    expect(subito.single.chiave, 'risparmi:2026-12');
+    expect(subito.single.tipo, TipoAvviso.primaIRisparmi);
+    expect(subito.single.testo, contains('Sposta 560,00 €'));
+    expect(subito.single.testo, contains('piano di dicembre'));
+
+    // una settimana dopo, ancora meno di meta': promemoria
+    final dopo = avvisiPianoRisparmio(piano, stipendio: DateTime(2026, 12, 1), oggi: DateTime(2026, 12, 10));
+    expect(dopo.single.chiave, 'risparmi:2026-12:promemoria');
+    // gia' a meta' o fatto: niente
+    expect(
+      avvisiPianoRisparmio(
+        calcolaPianoRisparmio(dati(messo: 40000)),
+        stipendio: DateTime(2026, 12, 1),
+        oggi: DateTime(2026, 12, 10),
+      ),
+      isEmpty,
+    );
+    expect(
+      avvisiPianoRisparmio(
+        calcolaPianoRisparmio(dati(messo: 70000)),
+        stipendio: DateTime(2026, 12, 8),
+        oggi: DateTime(2026, 12, 10),
+      ),
+      isEmpty,
+    );
+    // stipendio non ancora arrivato, o del mese prima
+    expect(avvisiPianoRisparmio(piano, oggi: DateTime(2026, 12, 10)), isEmpty);
+    expect(avvisiPianoRisparmio(piano, stipendio: DateTime(2026, 11, 27), oggi: DateTime(2026, 12, 10)),
+        isEmpty);
+  });
 }

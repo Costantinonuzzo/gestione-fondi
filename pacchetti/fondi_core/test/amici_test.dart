@@ -53,4 +53,62 @@ void main() {
     expect(avvisi.first.testo, startsWith('Per Cena del 5/12.'));
     expect(avvisi.last.titolo, 'Devi ancora ${formattaEuro(2500)} a Sara');
   });
+
+  test('rimborsi attesi: motivo nella descrizione, separati dagli amici, avviso se in ritardo', () {
+    expect(descrizioneRimborso(MotivoRimborso.reso, ' Scarpe '), 'Reso · Scarpe');
+    expect(descrizioneRimborso(MotivoRimborso.notaSpese, ''), 'Nota spese');
+    final reso = p('r', 'Amazon', 5990, descrizione: 'Reso · Scarpe', promemoria: DateTime(2026, 12, 19));
+    expect(reso.motivo, MotivoRimborso.reso);
+    expect(reso.dettaglio, 'Scarpe');
+    expect(p('n', 'Azienda Esempio', 12000, descrizione: 'Nota spese').dettaglio, isNull);
+    // una cena non e' un rimborso, e nemmeno un debito con lo stesso testo
+    expect(p('c', 'Luca', 4000, descrizione: 'Resort al mare').rimborso, isFalse);
+    expect(p('d', 'Luca', -4000, descrizione: 'Reso · Scarpe').rimborso, isFalse);
+
+    final s = situazioneAmici([reso, p('1', 'Luca', 4000, descrizione: 'Cena')]);
+    expect(s.persone.single.persona, 'Luca');
+    expect(s.rimborsi.single.id, 'r');
+    expect(s.rimborsiCent, 5990);
+    expect(s.tiDevonoCent, 4000);
+
+    final avvisi = avvisiAmici([reso], oggi: DateTime(2026, 12, 20));
+    expect(avvisi.single.titolo, 'Il rimborso da Amazon non è ancora arrivato');
+    expect(avvisi.single.testo, startsWith('Reso · Scarpe del 5/12'));
+  });
+
+  test('restituzioni riconosciute dal nome nella descrizione dell\'entrata', () {
+    EntrataRecente e(String id, int giorno, int cent, String descrizione) =>
+        EntrataRecente(id: id, data: DateTime(2026, 12, giorno), importoCent: cent, descrizione: descrizione);
+    final prestiti = [
+      p('luca', 'Luca Bianchi', 4000, descrizione: 'Cena'),
+      p('amazon', 'Amazon', 5990, descrizione: 'Reso · Scarpe'),
+      p('sara', 'Sara', 3000, data: DateTime(2026, 12, 10)),
+      p('azienda', 'Azienda Esempio SpA', 12000, descrizione: 'Nota spese'),
+    ];
+    final r = trovaRestituzioni(prestiti, [
+      e('t1', 6, 4000, 'Pagamento da LUCA BIANCHI'),
+      e('t2', 7, 5990, 'AMAZON EU SARL rimborso'),
+      e('t3', 7, 3000, 'Bonifico da SARA ROSSI'), // prima del prestito
+      e('t4', 8, 99000, 'AZIENDA ESEMPIO SPA STIPENDIO'), // troppo grande
+      e('t5', 9, 2000, 'Ricarica da Mario'), // nessun nome
+      e('t6', 9, 12000, 'AZIENDA ESEMPIO SPA RIMBORSO SPESE'),
+      e('t7', 9, 1000, 'Pagamento da LUCA BIANCHI'), // gia' preso il prestito di Luca
+    ], escluse: {
+      't6'
+    });
+    expect(r.map((x) => (x.prestito.id, x.entrata.id)), [('luca', 't1'), ('amazon', 't2')]);
+    expect(r.first.importoCent, 4000);
+    final avvisi = avvisiRestituzioni(r);
+    expect(avvisi.first.chiave, 'restituzione:luca:t1');
+    expect(avvisi.first.titolo, 'Luca Bianchi ti ha restituito i soldi?');
+    expect(avvisi.last.titolo, 'È arrivato il rimborso da Amazon?');
+    // senza escluse la nota spese viene riconosciuta (spa da sola non basta, esempio si')
+    expect(
+      trovaRestituzioni(prestiti, [e('t6', 9, 12000, 'AZIENDA ESEMPIO SPA RIMBORSO SPESE')])
+          .single
+          .prestito
+          .id,
+      'azienda',
+    );
+  });
 }

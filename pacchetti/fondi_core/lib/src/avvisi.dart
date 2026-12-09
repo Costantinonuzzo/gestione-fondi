@@ -22,6 +22,7 @@ enum TipoAvviso {
   riepilogoSettimana,
   promemoriaAmico,
   garanzia,
+  primaIRisparmi,
 }
 
 class Avviso {
@@ -101,6 +102,7 @@ class SoglieAvvisi {
     this.riepilogoSettimana = true,
     this.amici = true,
     this.garanzie = true,
+    this.risparmi = true,
   });
 
   final bool nuoviMovimenti;
@@ -124,6 +126,9 @@ class SoglieAvvisi {
 
   /// Garanzie dei prodotti che stanno per scadere.
   final bool garanzie;
+
+  /// All'arrivo dello stipendio, quanto mettere da parte secondo il piano.
+  final bool risparmi;
 }
 
 /// Sotto questo importo due pagamenti uguali sono normali (caffe', parcheggio...).

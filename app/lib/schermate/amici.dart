@@ -45,11 +45,12 @@ class _RiquadroAmiciState extends State<RiquadroAmici> {
           titolo: [
             if (situazione.tiDevonoCent > 0) 'Ti devono ${euro(situazione.tiDevonoCent)}',
             if (situazione.deviCent > 0) 'devi ${euro(situazione.deviCent)}',
-          ].join(' · '),
-          sottotitolo: situazione.persone
-              .take(3)
-              .map((p) => '${p.persona} ${euro(p.restanteCent.abs())}')
-              .join(' · '),
+            if (situazione.rimborsiCent > 0) 'rimborsi attesi ${euro(situazione.rimborsiCent)}',
+          ].join(' · ').replaceFirstMapped(RegExp('^[a-z]'), (m) => m[0]!.toUpperCase()),
+          sottotitolo: [
+            for (final p in situazione.persone.take(3)) '${p.persona} ${euro(p.restanteCent.abs())}',
+            for (final r in situazione.rimborsi.take(3)) '${r.persona} ${euro(r.restanteCent)}',
+          ].take(3).join(' · '),
           onTap: () => apriAmici(context),
         );
       },
@@ -67,18 +68,20 @@ class PaginaAmici extends StatefulWidget {
 
 class _PaginaAmiciState extends State<PaginaAmici> {
   Stream<List<Prestito>>? _prestiti;
+  Stream<List<Restituzione>>? _restituzioni;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _prestiti ??= Servizi.of(context).archivio.amici.prestiti();
+    _restituzioni ??= Servizi.of(context).archivio.amici.osservaRestituzioni();
   }
 
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Soldi con gli amici')),
+      appBar: AppBar(title: const Text('Amici e rimborsi')),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'amici',
         onPressed: () => apriNuovoPrestito(context),
@@ -98,12 +101,17 @@ class _PaginaAmiciState extends State<PaginaAmici> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
+              StreamBuilder<List<Restituzione>>(
+                stream: _restituzioni,
+                builder: (context, r) => _Restituzioni(r.data ?? const []),
+              ),
               if (situazione.vuota)
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
                     'Nessun conto in sospeso.\nHai pagato la cena per tutti o anticipato un biglietto? '
-                    'Segna chi ti deve quanto: l\'app te lo ricorda nel giorno che scegli.',
+                    'Hai fatto un reso o aspetti il rimborso di una nota spese? Segnalo qui: l\'app te lo '
+                    'ricorda nel giorno che scegli e riconosce i soldi quando arrivano.',
                     textAlign: TextAlign.center,
                   ),
                 )
@@ -114,8 +122,10 @@ class _PaginaAmiciState extends State<PaginaAmici> {
                   children: [
                     _Totale('Ti devono', situazione.tiDevonoCent),
                     _Totale('Devi tu', situazione.deviCent),
+                    if (situazione.rimborsi.isNotEmpty) _Totale('Rimborsi attesi', situazione.rimborsiCent),
                   ],
                 ),
+              if (situazione.rimborsi.isNotEmpty) _SchedaRimborsi(situazione.rimborsi),
               for (final persona in situazione.persone) _SchedaPersona(persona),
               if (chiusi.isNotEmpty)
                 ExpansionTile(
@@ -170,6 +180,90 @@ class _Totale extends StatelessWidget {
   }
 }
 
+/// I rimborsi attesi (resi, note spese, assicurazione), dal piu' vecchio.
+class _SchedaRimborsi extends StatelessWidget {
+  const _SchedaRimborsi(this.rimborsi);
+  final List<Prestito> rimborsi;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Rimborsi attesi', style: testo.titleMedium),
+            for (final p in rimborsi) _RigaPrestito(p),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Entrate che sembrano restituzioni o rimborsi: si confermano con un tocco.
+class _Restituzioni extends StatelessWidget {
+  const _Restituzioni(this.elenco);
+  final List<Restituzione> elenco;
+
+  @override
+  Widget build(BuildContext context) {
+    if (elenco.isEmpty) return const SizedBox.shrink();
+    final testo = Theme.of(context).textTheme;
+    final amici = Servizi.of(context).archivio.amici;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.mark_email_unread_outlined, color: ColoriApp.of(context).positivo),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Forse sono arrivati', style: testo.titleMedium)),
+              ],
+            ),
+            for (final r in elenco)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${r.prestito.persona.trim()}: ${euro(r.entrata.importoCent)} il ${data(r.entrata.data)}',
+                      style: testo.bodyLarge,
+                    ),
+                    Text(
+                      '${r.entrata.descrizione} · per ${r.prestito.descrizione ?? 'il prestito del ${data(r.prestito.data)}'}',
+                      style: testo.bodySmall,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: () => amici.confermaRestituzione(r),
+                          child: Text(
+                            r.prestito.rimborso ? 'Sì, è il rimborso' : 'Sì, segna come restituiti',
+                          ),
+                        ),
+                        TextButton(onPressed: () => amici.scartaRestituzione(r), child: const Text('No')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SchedaPersona extends StatelessWidget {
   const _SchedaPersona(this.persona);
   final SaldoAmico persona;
@@ -214,11 +308,23 @@ class _RigaPrestito extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
+    final oggi = DateTime.now();
+    final inRitardo =
+        p.promemoria != null && p.promemoria!.isBefore(DateTime(oggi.year, oggi.month, oggi.day));
     final dettagli = [
+      if (p.rimborso && p.dettaglio != null) p.dettaglio!,
       data(p.data),
       if (p.restituitoCent > 0) 'già tornati ${euro(p.restituitoCent)} su ${euro(p.importoCent.abs())}',
-      if (p.promemoria != null) 'promemoria ${_giorno.format(p.promemoria!)}',
+      if (p.promemoria != null)
+        p.rimborso
+            ? (inRitardo
+                  ? 'in ritardo dal ${_giorno.format(p.promemoria!)}'
+                  : 'atteso entro il ${_giorno.format(p.promemoria!)}')
+            : 'promemoria ${_giorno.format(p.promemoria!)}',
     ].join(' · ');
+    final titolo = p.rimborso
+        ? '${p.persona.trim()} · ${p.motivo!.etichetta}'
+        : (p.descrizione ?? (p.tiDeve ? 'Ti deve' : 'Gli devi'));
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Row(
@@ -227,8 +333,13 @@ class _RigaPrestito extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(p.descrizione ?? (p.tiDeve ? 'Ti deve' : 'Gli devi')),
-                Text(dettagli, style: testo.bodySmall),
+                Text(titolo),
+                Text(
+                  dettagli,
+                  style: testo.bodySmall?.copyWith(
+                    color: p.rimborso && inRitardo ? Theme.of(context).colorScheme.error : null,
+                  ),
+                ),
               ],
             ),
           ),
@@ -244,7 +355,13 @@ class _RigaPrestito extends StatelessWidget {
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'tutto',
-                child: Text(p.tiDeve ? 'Me li ha dati tutti' : 'Li ho dati tutti'),
+                child: Text(
+                  p.rimborso
+                      ? 'È arrivato tutto'
+                      : p.tiDeve
+                      ? 'Me li ha dati tutti'
+                      : 'Li ho dati tutti',
+                ),
               ),
               const PopupMenuItem(value: 'parte', child: Text('Ne è tornata una parte')),
               const PopupMenuItem(value: 'promemoria', child: Text('Promemoria')),
@@ -323,19 +440,27 @@ Future<void> _elimina(BuildContext context, Prestito p) async {
   if (ok == true) await archivio.amici.elimina(p.id);
 }
 
-/// Nuova voce: chi ti deve (o a chi devi) quanto. Dalla scheda di un
-/// movimento parte gia' con descrizione, data e meta' dell'importo.
-Future<bool> apriNuovoPrestito(BuildContext context, {VoceMovimento? movimento}) async {
+/// Nuova voce: chi ti deve (o a chi devi) quanto, o un rimborso atteso. Dalla
+/// scheda di un movimento parte gia' con descrizione, data e meta' dell'importo
+/// (tutto l'importo per un rimborso).
+Future<bool> apriNuovoPrestito(
+  BuildContext context, {
+  VoceMovimento? movimento,
+  bool rimborso = false,
+}) async {
   final esito = await showDialog<bool>(
     context: context,
-    builder: (_) => _NuovoPrestito(movimento: movimento),
+    builder: (_) => _NuovoPrestito(movimento: movimento, rimborso: rimborso),
   );
   return esito ?? false;
 }
 
+enum _Verso { miDeve, gliDevo, rimborso }
+
 class _NuovoPrestito extends StatefulWidget {
-  const _NuovoPrestito({this.movimento});
+  const _NuovoPrestito({this.movimento, this.rimborso = false});
   final VoceMovimento? movimento;
+  final bool rimborso;
 
   @override
   State<_NuovoPrestito> createState() => _NuovoPrestitoState();
@@ -343,17 +468,47 @@ class _NuovoPrestito extends StatefulWidget {
 
 class _NuovoPrestitoState extends State<_NuovoPrestito> {
   late final VoceMovimento? m = widget.movimento;
-  late bool _tiDeve = m == null || m!.importoCent < 0;
-  final _persona = TextEditingController();
+  late _Verso _verso = widget.rimborso
+      ? _Verso.rimborso
+      : m == null || m!.importoCent < 0
+      ? _Verso.miDeve
+      : _Verso.gliDevo;
+  bool get _tiDeve => _verso != _Verso.gliDevo;
+  var _motivo = MotivoRimborso.reso;
+  late final _persona = TextEditingController(text: widget.rimborso ? _negozio(m?.descrizione) : '');
   late final _importo = TextEditingController(
-    text: m == null ? '' : formattaEuro(m!.importoCent.abs() ~/ 2, simbolo: '').trim(),
+    text: m == null
+        ? ''
+        : formattaEuro(
+            widget.rimborso ? m!.importoCent.abs() : m!.importoCent.abs() ~/ 2,
+            simbolo: '',
+          ).trim(),
   );
-  late final _descrizione = TextEditingController(text: m?.descrizione ?? '');
+  late final _descrizione = TextEditingController(text: widget.rimborso ? '' : m?.descrizione ?? '');
   late DateTime _data = m?.data ?? DateTime.now();
-  DateTime? _promemoria = () {
+  late DateTime? _promemoria = _dataAttesa(widget.rimborso ? _motivo.giorniAttesa : 7);
+  var _promemoriaScelto = false;
+
+  static DateTime _dataAttesa(int giorni) {
     final o = DateTime.now();
-    return DateTime(o.year, o.month, o.day + 7);
-  }();
+    return DateTime(o.year, o.month, o.day + giorni);
+  }
+
+  /// Il negozio dalla descrizione del movimento: le prime parole, senza numeri.
+  static String _negozio(String? descrizione) {
+    final parole = (descrizione ?? '').trim().split(RegExp(r'\s+')).where((w) => !RegExp(r'\d').hasMatch(w));
+    return parole.take(2).join(' ');
+  }
+
+  void _cambiaVerso(_Verso v) => setState(() {
+    _verso = v;
+    if (!_promemoriaScelto) _promemoria = _dataAttesa(v == _Verso.rimborso ? _motivo.giorniAttesa : 7);
+  });
+
+  void _cambiaMotivo(MotivoRimborso v) => setState(() {
+    _motivo = v;
+    if (!_promemoriaScelto) _promemoria = _dataAttesa(v.giorniAttesa);
+  });
   List<String> _nomi = const [];
   List<Spazio> _spazi = const [];
   String? _spazio;
@@ -395,7 +550,9 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
       persona: _persona.text,
       importoCent: _tiDeve ? cent : -cent,
       data: _data,
-      descrizione: _descrizione.text,
+      descrizione: _verso == _Verso.rimborso
+          ? descrizioneRimborso(_motivo, _descrizione.text)
+          : _descrizione.text,
       transactionId: m?.id,
       promemoria: _promemoria,
     );
@@ -405,7 +562,7 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Soldi con un amico'),
+      title: Text(_verso == _Verso.rimborso ? 'Rimborso atteso' : 'Soldi con un amico'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -418,15 +575,32 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(_errore!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ),
-              SegmentedButton<bool>(
+              SegmentedButton<_Verso>(
+                showSelectedIcon: false,
                 segments: const [
-                  ButtonSegment(value: true, label: Text('Mi deve')),
-                  ButtonSegment(value: false, label: Text('Gli devo')),
+                  ButtonSegment(value: _Verso.miDeve, label: Text('Mi deve')),
+                  ButtonSegment(value: _Verso.gliDevo, label: Text('Gli devo')),
+                  ButtonSegment(value: _Verso.rimborso, label: Text('Rimborso')),
                 ],
-                selected: {_tiDeve},
-                onSelectionChanged: (v) => setState(() => _tiDeve = v.first),
+                selected: {_verso},
+                onSelectionChanged: (v) => _cambiaVerso(v.first),
               ),
               const SizedBox(height: 12),
+              if (_verso == _Verso.rimborso) ...[
+                DropdownButtonFormField<MotivoRimborso>(
+                  isExpanded: true,
+                  initialValue: _motivo,
+                  decoration: const InputDecoration(labelText: 'Motivo'),
+                  items: [
+                    for (final v in MotivoRimborso.values)
+                      DropdownMenuItem(value: v, child: Text(v.etichetta)),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) _cambiaMotivo(v);
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
               Autocomplete<String>(
                 optionsBuilder: (v) =>
                     _nomi.where((n) => v.text.isNotEmpty && n.toLowerCase().startsWith(v.text.toLowerCase())),
@@ -435,7 +609,15 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
                   controller: controller,
                   focusNode: focus,
                   onChanged: (t) => _persona.text = t,
-                  decoration: const InputDecoration(labelText: 'Chi', hintText: 'es. Luca'),
+                  decoration: InputDecoration(
+                    labelText: _verso == _Verso.rimborso ? 'Da chi' : 'Chi',
+                    hintText: _verso == _Verso.rimborso
+                        ? 'es. il negozio, l\'azienda, l\'assicurazione'
+                        : 'es. Luca',
+                    helperText: _verso == _Verso.rimborso
+                        ? 'Il nome come appare nel bonifico: così l\'app lo riconosce quando arriva'
+                        : null,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -447,9 +629,11 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
               const SizedBox(height: 12),
               TextField(
                 controller: _descrizione,
-                decoration: const InputDecoration(
-                  labelText: 'Per cosa',
-                  hintText: 'es. Cena, biglietti concerto',
+                decoration: InputDecoration(
+                  labelText: _verso == _Verso.rimborso ? 'Dettaglio' : 'Per cosa',
+                  hintText: _verso == _Verso.rimborso
+                      ? 'es. scarpe, trasferta di novembre'
+                      : 'es. Cena, biglietti concerto',
                 ),
               ),
               const SizedBox(height: 12),
@@ -480,10 +664,15 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
                     helpText: 'Quando ricordartelo',
                     cancelText: 'Nessun promemoria',
                   );
-                  setState(() => _promemoria = d);
+                  setState(() {
+                    _promemoria = d;
+                    _promemoriaScelto = true;
+                  });
                 },
                 child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Promemoria'),
+                  decoration: InputDecoration(
+                    labelText: _verso == _Verso.rimborso ? 'Avvisami se non arriva entro il' : 'Promemoria',
+                  ),
                   child: Text(_promemoria == null ? 'Nessuno' : data(_promemoria!)),
                 ),
               ),

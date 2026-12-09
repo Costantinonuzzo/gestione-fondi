@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 
 import 'archivio.dart';
 import 'notifiche.dart';
+import 'piano_risparmio.dart';
 import 'registro.dart';
 import 'viaggi.dart';
 
@@ -23,6 +24,7 @@ class ArchivioAvvisi {
   static const _settimana = 'avvisi_settimana';
   static const _amici = 'avvisi_amici';
   static const _garanzie = 'avvisi_garanzie';
+  static const _risparmi = 'avvisi_risparmi';
   static const _inizio = 'avvisi_inizio';
   static const _sfondo = 'banca_in_sfondo';
 
@@ -53,6 +55,7 @@ class ArchivioAvvisi {
       riepilogoSettimana: await _leggi(_settimana) != '0',
       amici: await _leggi(_amici) != '0',
       garanzie: await _leggi(_garanzie) != '0',
+      risparmi: await _leggi(_risparmi) != '0',
     );
   }
 
@@ -66,6 +69,7 @@ class ArchivioAvvisi {
     await _scrivi(_settimana, s.riepilogoSettimana ? '1' : '0');
     await _scrivi(_amici, s.amici ? '1' : '0');
     await _scrivi(_garanzie, s.garanzie ? '1' : '0');
+    await _scrivi(_risparmi, s.risparmi ? '1' : '0');
   }
 
   /// Riepiloghi dei viaggi in corso o finiti da al massimo una settimana (per gli avvisi del budget).
@@ -354,8 +358,10 @@ class GestoreAvvisi {
         if (soglie.resocontoCoppia) ?await avvisi.resocontoCoppia(),
         if (soglie.riepilogoSettimana) ?await avvisi.riepilogoSettimana(),
         if (soglie.amici) ...avvisiAmici(await archivio.amici.elenco(), oggi: avvisi.oggi()),
+        if (soglie.amici) ...avvisiRestituzioni(await archivio.amici.restituzioni()),
         if (soglie.garanzie) ...avvisiGaranzie(await archivio.garanzie.elenco(), oggi: avvisi.oggi()),
         if (soglie.budget) ...avvisiViaggi(await avvisi.viaggiDaControllare()),
+        if (soglie.risparmi) ...await ArchivioPianoRisparmio(archivio, oggi: avvisi.oggi).avvisi(),
       ];
       final p = archivio.promemoria;
       final gia = await p.giaMostrati(elenco.map((a) => 'avviso:${a.chiave}'));

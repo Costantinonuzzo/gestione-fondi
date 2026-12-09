@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
+import '../dati/archivio.dart';
 import '../dati/piano_risparmio.dart';
 import '../dati/servizi.dart';
 
@@ -227,6 +229,14 @@ class _Obiettivo extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+          if (!p.raggiunto && p.mancanteCent > 0) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => apriSpostaRisparmi(context, p.mancanteCent),
+              icon: const Icon(Icons.move_down_rounded),
+              label: Text('Sposta ${euro(p.mancanteCent)} sui risparmi'),
             ),
           ],
           const SizedBox(height: 12),
@@ -530,6 +540,186 @@ class _Calcolo extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+const _tipiDa = {'corrente', 'carta_prepagata', 'contanti', 'wallet'};
+const _tipiRisparmi = {'risparmio', 'salvadanaio', 'investimenti'};
+
+/// Spostare la quota del piano dal conto di tutti i giorni a un conto di
+/// risparmio: registrato qui se i due conti sono a mano, altrimenti con
+/// l'importo pronto da copiare per la banca (il movimento vero arriva da solo).
+Future<void> apriSpostaRisparmi(BuildContext context, int importoCent) =>
+    showDialog<void>(context: context, builder: (_) => _SpostaRisparmi(importoCent));
+
+class _SpostaRisparmi extends StatefulWidget {
+  const _SpostaRisparmi(this.importoCent);
+  final int importoCent;
+
+  @override
+  State<_SpostaRisparmi> createState() => _SpostaRisparmiState();
+}
+
+class _SpostaRisparmiState extends State<_SpostaRisparmi> {
+  late final _importo = TextEditingController(text: formattaEuro(widget.importoCent, simbolo: '').trim());
+  List<Conto>? _conti;
+  Set<String> _dallaBanca = const {};
+  String? _da;
+  String? _a;
+  String? _errore;
+  bool _inCorso = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_conti == null) _carica();
+  }
+
+  Future<void> _carica() async {
+    final archivio = Servizi.of(context).archivio;
+    final conti = await archivio.conti().first;
+    final banca = await archivio.pianoRisparmio.contiDallaBanca();
+    final (da, a) = await archivio.pianoRisparmio.contiScelti();
+    if (!mounted) return;
+    final origini = conti.where((c) => _tipiDa.contains(c.tipo)).toList();
+    final risparmi = conti.where((c) => _tipiRisparmi.contains(c.tipo)).toList();
+    setState(() {
+      _conti = conti;
+      _dallaBanca = banca;
+      _da = origini.any((c) => c.id == da) ? da : origini.firstOrNull?.id;
+      _a = risparmi.any((c) => c.id == a) ? a : risparmi.firstOrNull?.id;
+    });
+  }
+
+  @override
+  void dispose() {
+    _importo.dispose();
+    super.dispose();
+  }
+
+  int? _centesimi() {
+    try {
+      final c = centesimiDaTesto(_importo.text);
+      return c > 0 ? c : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> _registra() async {
+    final cent = _centesimi();
+    if (cent == null) {
+      setState(() => _errore = 'Scrivi un importo, ad esempio 250 o 250,50');
+      return;
+    }
+    final archivio = Servizi.of(context).archivio;
+    final messaggi = ScaffoldMessenger.of(context);
+    final navigatore = Navigator.of(context);
+    setState(() => _inCorso = true);
+    await archivio.pianoRisparmio.ricordaConti(_da!, _a!);
+    await archivio.creaTrasferimento(
+      daContoId: _da!,
+      aContoId: _a!,
+      importoCent: cent,
+      data: DateTime.now(),
+      descrizione: 'Piano di risparmio',
+    );
+    navigatore.pop();
+    messaggi.showSnackBar(SnackBar(content: Text('Spostati ${euro(cent)} sui risparmi')));
+  }
+
+  Future<void> _copia() async {
+    final cent = _centesimi() ?? widget.importoCent;
+    final messaggi = ScaffoldMessenger.of(context);
+    final navigatore = Navigator.of(context);
+    if (_da != null && _a != null) {
+      await Servizi.of(context).archivio.pianoRisparmio.ricordaConti(_da!, _a!);
+    }
+    await Clipboard.setData(ClipboardData(text: formattaEuro(cent, simbolo: '').trim()));
+    navigatore.pop();
+    messaggi.showSnackBar(const SnackBar(content: Text('Importo copiato: incollalo nell\'app della banca')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conti = _conti;
+    final testo = Theme.of(context).textTheme;
+    if (conti == null) {
+      return const AlertDialog(
+        content: SizedBox(height: 80, child: Center(child: CircularProgressIndicator())),
+      );
+    }
+    final origini = conti.where((c) => _tipiDa.contains(c.tipo)).toList();
+    final risparmi = conti.where((c) => _tipiRisparmi.contains(c.tipo)).toList();
+    final senzaConti = origini.isEmpty || risparmi.isEmpty;
+    final banca = !senzaConti && (_dallaBanca.contains(_da) || _dallaBanca.contains(_a));
+    DropdownButtonFormField<String> scelta(
+      String etichetta,
+      List<Conto> elenco,
+      String? valore,
+      ValueChanged<String?> cambia,
+    ) => DropdownButtonFormField<String>(
+      isExpanded: true,
+      initialValue: valore,
+      decoration: InputDecoration(labelText: etichetta),
+      items: [
+        for (final c in elenco)
+          DropdownMenuItem(
+            value: c.id,
+            child: Text('${c.nome} · ${euro(c.saldoCent)}', overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: cambia,
+    );
+    return AlertDialog(
+      title: const Text('Sposta sui risparmi'),
+      content: SizedBox(
+        width: 420,
+        child: senzaConti
+            ? const Text(
+                'Per spostare i risparmi serve un conto di risparmio tra i conti dell\'app '
+                '(salvadanaio, conto deposito o investimenti). Puoi anche spostarli in banca: il piano '
+                'li conta se finiscono su un conto di risparmio o nella categoria Risparmio e investimenti.',
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  scelta('Da', origini, _da, (v) => setState(() => _da = v)),
+                  const SizedBox(height: 12),
+                  scelta('Verso', risparmi, _a, (v) => setState(() => _a = v)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _importo,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(labelText: 'Importo (€)', errorText: _errore),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    banca
+                        ? 'Questi conti si aggiornano dalla banca: fai il trasferimento nell\'app della '
+                              'banca. Appena arriva qui, il piano si aggiorna da solo.'
+                        : 'Il trasferimento viene segnato tra i movimenti dei due conti.',
+                    style: testo.bodySmall,
+                  ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Chiudi')),
+        if (!senzaConti)
+          banca
+              ? FilledButton.icon(
+                  onPressed: _copia,
+                  icon: const Icon(Icons.copy_rounded),
+                  label: const Text('Copia l\'importo'),
+                )
+              : FilledButton(
+                  onPressed: _inCorso || _da == null || _a == null ? null : _registra,
+                  child: const Text('Registra il trasferimento'),
+                ),
+      ],
     );
   }
 }

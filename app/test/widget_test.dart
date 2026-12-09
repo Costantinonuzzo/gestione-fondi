@@ -1455,16 +1455,17 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      late final String conto;
       await tester.runAsync(() async {
         final coppia = await archivio.creaSpazioCondiviso('Coppia');
-        await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
+        conto = await archivio.creaConto(spaceId: coppia, nome: 'Cointestato', tipo: 'corrente');
       });
 
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
       await attendi(tester);
-      await tester.tap(find.byTooltip('Soldi con gli amici'));
+      await tester.tap(find.byTooltip('Amici e rimborsi'));
       await aspetta(tester, find.textContaining('Nessun conto in sospeso'));
 
       await tester.tap(find.text('Aggiungi'));
@@ -1481,6 +1482,36 @@ void main() {
       await tester.tap(find.text('Me li ha dati tutti'));
       await aspetta(tester, find.text('Sistemati (1)'));
       expect(find.textContaining('Nessun conto in sospeso'), findsOneWidget);
+
+      // un reso: rimborso atteso, riconosciuto quando arriva il bonifico
+      await tester.tap(find.text('Aggiungi'));
+      await aspetta(tester, find.text('Soldi con un amico'));
+      await tester.tap(find.text('Rimborso'));
+      await attendi(tester);
+      expect(find.text('Rimborso atteso'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Da chi'), 'Amazon');
+      await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '59,90');
+      await tester.enterText(find.widgetWithText(TextField, 'Dettaglio'), 'Scarpe');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Amazon · Reso'));
+      expect(find.text('Rimborsi attesi'), findsNWidgets(2)); // totale e scheda
+      expect(find.textContaining('Scarpe'), findsOneWidget);
+
+      await tester.runAsync(
+        () => archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          importoCent: 5990,
+          data: DateTime.now(),
+          descrizione: 'AMAZON EU SARL rimborso',
+        ),
+      );
+      await aspetta(tester, find.text('Forse sono arrivati'));
+      expect(find.textContaining('Amazon: 59,90 €'), findsOneWidget);
+      await tester.tap(find.text('Sì, è il rimborso'));
+      await aspetta(tester, find.text('Sistemati (2)'));
+      expect(find.text('Forse sono arrivati'), findsNothing);
+      expect(find.text('Amazon · Reso'), findsNothing);
       await chiudi(tester);
     },
   );
@@ -2470,6 +2501,7 @@ void main() {
           tipo: 'corrente',
           dataSaldoIniziale: DateTime(adesso.year, adesso.month - 2),
         );
+        await archivio.creaConto(spaceId: coppia, nome: 'Salvadanaio', tipo: 'salvadanaio');
         // due mesi interi: 2.000 € di entrate e 800 € di spese senza categoria (necessarie)
         for (final m in [adesso.month - 2, adesso.month - 1]) {
           await archivio.creaMovimento(
@@ -2502,6 +2534,15 @@ void main() {
       expect(find.text('Fondo emergenza (6 mesi)'), findsOneWidget);
       expect(find.textContaining('restano 480,00 €'), findsOneWidget);
 
+      // prima i risparmi: due conti a mano, il trasferimento si segna qui
+      await tester.tap(find.text('Sposta 720,00 € sui risparmi'));
+      await aspetta(tester, find.text('Registra il trasferimento'));
+      expect(find.text('Salvadanaio · 0,00 €'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '200');
+      await tester.tap(find.text('Registra il trasferimento'));
+      await aspetta(tester, find.textContaining('Già messi da parte 200,00 €'));
+      expect(find.text('Già messi da parte 200,00 € · mancano 520,00 €'), findsOneWidget);
+
       await tester.tap(find.text('Equilibrato'));
       await aspetta(tester, find.text('Intensità equilibrato'));
       expect(find.text('Intensità equilibrato'), findsOneWidget);
@@ -2516,6 +2557,7 @@ void main() {
       await tester.tap(find.text('Cruscotto').first);
       await aspetta(tester, find.textContaining('Piano di risparmio: 480,00 €'));
       expect(find.text('Piano di risparmio: 480,00 € da mettere da parte'), findsOneWidget);
+      expect(find.textContaining('Fatti 200,00 € · mancano 280,00 €'), findsOneWidget);
       await chiudi(tester);
     },
   );

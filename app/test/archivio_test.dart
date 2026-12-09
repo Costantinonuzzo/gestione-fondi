@@ -3969,6 +3969,12 @@ void main() {
       await archivioPiano.scegliIntensita(IntensitaRisparmio.equilibrato);
       expect((await archivioPiano.calcola()).scelta, IntensitaRisparmio.equilibrato);
 
+      // stipendio arrivato il primo del mese: a 9 giorni il piano e' ancora indietro
+      final conStipendio = await archivioPiano.calcola();
+      expect(conStipendio.stipendioIl, DateTime(2026, 12, 1));
+      expect((await archivioPiano.avvisi()).single.chiave, 'risparmi:2026-12:promemoria');
+      expect(await archivioPiano.contiDallaBanca(), isEmpty);
+
       // un obiettivo per il fondo emergenza sostituisce la quota del fondo
       await piani.salvaObiettivo(spaceId: spazio, nome: 'Fondo emergenze', importoCent: 500000);
       expect((await archivioPiano.leggiDati()).$1.fondoComeObiettivo, isTrue);

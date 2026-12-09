@@ -238,7 +238,7 @@ class _MovimentiState extends State<Movimenti> {
               title: const Text('Movimenti'),
               actions: [
                 IconButton(
-                  tooltip: 'Soldi con gli amici',
+                  tooltip: 'Amici e rimborsi',
                   onPressed: () => apriAmici(context),
                   icon: const Icon(Icons.people_alt_outlined),
                 ),

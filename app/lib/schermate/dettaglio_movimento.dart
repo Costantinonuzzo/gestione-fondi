@@ -141,12 +141,28 @@ class _Dettaglio extends StatelessWidget {
                   final messaggi = ScaffoldMessenger.of(context);
                   if (await apriNuovoPrestito(context, movimento: m)) {
                     messaggi.showSnackBar(
-                      const SnackBar(content: Text('Segnato in Movimenti > Soldi con gli amici')),
+                      const SnackBar(content: Text('Segnato in Movimenti > Amici e rimborsi')),
                     );
                   }
                 },
                 icon: const Icon(Icons.people_alt_outlined),
                 label: const Text('Qualcuno ti deve una parte'),
+              ),
+            ),
+          if (!m.giroconto && m.importoCent < 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () async {
+                  final messaggi = ScaffoldMessenger.of(context);
+                  if (await apriNuovoPrestito(context, movimento: m, rimborso: true)) {
+                    messaggi.showSnackBar(
+                      const SnackBar(content: Text('Segnato in Movimenti > Amici e rimborsi')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.assignment_return_outlined),
+                label: const Text('Aspetto un rimborso (reso, nota spese...)'),
               ),
             ),
           if (!m.giroconto && m.importoCent < 0) SezioneGaranzia(m: m),

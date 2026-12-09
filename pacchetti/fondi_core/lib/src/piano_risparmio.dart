@@ -5,7 +5,10 @@
 /// stretti l'obiettivo scende, senza chiedere soldi che servono per vivere.
 library;
 
+import 'avvisi.dart';
 import 'denaro.dart';
+import 'giorni.dart';
+import 'ricorrenze.dart' show nomeMese;
 
 /// Quanto spingere sul risparmio.
 enum IntensitaRisparmio {
@@ -252,4 +255,41 @@ PianoRisparmio calcolaPianoRisparmio(DatiPianoRisparmio d,
     quote: quote,
     liberoPerDesideriCent: _max(0, entrate - d.necessitaCent - obiettivo),
   );
+}
+
+/// Giorni dopo lo stipendio in cui, se il piano e' ancora indietro, arriva un promemoria.
+const giorniPromemoriaRisparmi = 7;
+
+/// "Prima i risparmi": appena arriva lo stipendio, quanto spostare sui
+/// risparmi secondo il piano; dopo [giorniPromemoriaRisparmi] giorni, se non
+/// e' stata messa da parte almeno meta', un promemoria. Niente se il piano
+/// e' gia' fatto o non chiede nulla.
+List<Avviso> avvisiPianoRisparmio(PianoRisparmio piano, {DateTime? stipendio, required DateTime oggi}) {
+  final m = piano.dati.mese;
+  if (stipendio == null || stipendio.year != m.year || stipendio.month != m.month) return const [];
+  if (piano.obiettivoCent <= 0 || piano.raggiunto) return const [];
+  final chiave = 'risparmi:${m.year}-${m.month.toString().padLeft(2, '0')}';
+  final mese = nomeMese(m.month);
+  final giorni = giorniTra(stipendio, oggi);
+  if (giorni < giorniPromemoriaRisparmi) {
+    return [
+      Avviso(
+        chiave: chiave,
+        tipo: TipoAvviso.primaIRisparmi,
+        titolo: 'Stipendio arrivato: prima i risparmi',
+        testo: 'Sposta ${formattaEuro(piano.mancanteCent)} sui risparmi adesso: è il piano di $mese '
+            '(${formattaEuro(piano.obiettivoCent)} in tutto). Quello che resta è da spendere.',
+      ),
+    ];
+  }
+  if (piano.avanzamento >= 0.5) return const [];
+  return [
+    Avviso(
+      chiave: '$chiave:promemoria',
+      tipo: TipoAvviso.primaIRisparmi,
+      titolo: 'Il piano di risparmio è indietro',
+      testo: 'Mancano ${formattaEuro(piano.mancanteCent)} al piano di $mese: spostali ora, '
+          'prima che finiscano nelle spese di tutti i giorni.',
+    ),
+  ];
 }

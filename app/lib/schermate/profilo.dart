@@ -581,6 +581,7 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
     bool? settimana,
     bool? amici,
     bool? garanzie,
+    bool? risparmi,
   }) async {
     final servizi = Servizi.of(context);
     final s = _soglie!;
@@ -595,6 +596,7 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
         riepilogoSettimana: settimana ?? s.riepilogoSettimana,
         amici: amici ?? s.amici,
         garanzie: garanzie ?? s.garanzie,
+        risparmi: risparmi ?? s.risparmi,
       ),
     );
     await servizi.avvisi?.canale.chiediPermesso();
@@ -679,8 +681,11 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
           ),
           SwitchListTile(
             secondary: const Icon(Icons.people_alt_outlined),
-            title: const Text('Soldi con gli amici'),
-            subtitle: const Text('Il giorno del promemoria: chi ti deve ancora qualcosa (o a chi devi tu)'),
+            title: const Text('Amici e rimborsi'),
+            subtitle: const Text(
+              'Il giorno del promemoria chi ti deve ancora qualcosa, i rimborsi in ritardo '
+              'e i soldi che sembrano tornati',
+            ),
             value: s.amici,
             onChanged: (v) => _cambia(amici: v),
           ),
@@ -690,6 +695,15 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
             subtitle: const Text('Un mese prima che scada la garanzia di un prodotto comprato'),
             value: s.garanzie,
             onChanged: (v) => _cambia(garanzie: v),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.savings_outlined),
+            title: const Text('Prima i risparmi'),
+            subtitle: const Text(
+              'Quando arriva lo stipendio: quanto spostare sui risparmi secondo il piano del mese',
+            ),
+            value: s.risparmi,
+            onChanged: (v) => _cambia(risparmi: v),
           ),
           if (LavoroInSfondo.supportato)
             SwitchListTile(

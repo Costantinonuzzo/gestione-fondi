@@ -17,13 +17,21 @@ const _tipiDaParte = {'risparmio', 'salvadanaio', 'investimenti'};
 
 /// Il piano del mese per ogni intensita', con quella scelta su questo dispositivo.
 class PianiRisparmio {
-  const PianiRisparmio({required this.scelta, required this.perIntensita, required this.datiSufficienti});
+  const PianiRisparmio({
+    required this.scelta,
+    required this.perIntensita,
+    required this.datiSufficienti,
+    this.stipendioIl,
+  });
 
   final IntensitaRisparmio scelta;
   final Map<IntensitaRisparmio, PianoRisparmio> perIntensita;
 
   /// Almeno un mese intero con entrate e spese.
   final bool datiSufficienti;
+
+  /// Giorno in cui e' arrivato lo stipendio questo mese (null se non ancora).
+  final DateTime? stipendioIl;
 
   PianoRisparmio get piano => perIntensita[scelta]!;
 }
@@ -61,9 +69,68 @@ class ArchivioPianoRisparmio {
     return PianiRisparmio(
       scelta: await intensita(),
       datiSufficienti: sufficienti,
+      stipendioIl: await stipendioDelMese(dati.entrateAbitualiCent),
       perIntensita: {for (final i in IntensitaRisparmio.values) i: calcolaPianoRisparmio(dati, intensita: i)},
     );
   }
+
+  /// Primo giorno del mese con lo stipendio: un'entrata collegata a una scadenza
+  /// "stipendio", nella categoria del lavoro o grande almeno meta' delle entrate abituali.
+  Future<DateTime?> stipendioDelMese(int entrateAbitualiCent) async {
+    final adesso = oggi();
+    final r = await archivio.db.get(
+      '''
+      SELECT MIN(t.data) AS data FROM transactions t
+      LEFT JOIN recurrences r ON r.id = t.recurrence_id
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'entrata'
+        AND t.data >= ? AND t.data < ?
+        AND (r.tipo = 'stipendio' OR c.chiave LIKE 'entrata.lavoro.%' OR t.importo_cent >= ?)
+    ''',
+      [
+        _data(DateTime(adesso.year, adesso.month)),
+        _data(DateTime(adesso.year, adesso.month + 1)),
+        entrateAbitualiCent > 0 ? (entrateAbitualiCent + 1) ~/ 2 : 1 << 52,
+      ],
+    );
+    return DateTime.tryParse(r['data'] as String? ?? '');
+  }
+
+  /// Avvisi "prima i risparmi" del mese in corso.
+  Future<List<Avviso>> avvisi() async {
+    final p = await calcola();
+    if (!p.datiSufficienti) return const [];
+    return avvisiPianoRisparmio(p.piano, stipendio: p.stipendioIl, oggi: oggi());
+  }
+
+  /// Conti che si aggiornano dalla banca o dagli estratti: un trasferimento
+  /// segnato a mano finirebbe doppio quando arriva quello vero.
+  Future<Set<String>> contiDallaBanca() async => {
+    for (final r in await archivio.db.getAll(
+      'SELECT DISTINCT account_id FROM transactions '
+      'WHERE deleted_at IS NULL AND (import_hash IS NOT NULL OR import_batch_id IS NOT NULL)',
+    ))
+      r['account_id'] as String,
+  };
+
+  static const _contoDa = 'piano_conto_da';
+  static const _contoA = 'piano_conto_risparmi';
+
+  /// Ultimi conti scelti per spostare i risparmi (da, verso).
+  Future<(String?, String?)> contiScelti() async {
+    Future<String?> leggi(String k) async =>
+        (await archivio.db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [k]))?['valore']
+            as String?;
+    return (await leggi(_contoDa), await leggi(_contoA));
+  }
+
+  Future<void> ricordaConti(String da, String a) => archivio.db.writeTransaction((tx) async {
+    for (final (k, v) in [(_contoDa, da), (_contoA, a)]) {
+      await tx.execute('DELETE FROM impostazioni WHERE id = ?', [k]);
+      await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [k, v]);
+    }
+  });
 
   /// Intensita' scelta (di default la piu' forte).
   Future<IntensitaRisparmio> intensita() async => IntensitaRisparmio.daNome(

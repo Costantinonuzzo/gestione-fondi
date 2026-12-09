@@ -101,6 +101,68 @@ class ArchivioAmici {
     [quando == null ? null : _data(quando), DateTime.now().toUtc().toIso8601String(), id],
   );
 
+  static const _viste = 'restituzioni_viste';
+
+  /// Entrate gia' confermate o scartate come restituzioni (su questo dispositivo).
+  Future<Set<String>> _entrateViste() async {
+    final r = await archivio.db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [_viste]);
+    final v = r?['valore'] as String? ?? '';
+    return {
+      for (final x in v.split(','))
+        if (x.isNotEmpty) x,
+    };
+  }
+
+  Future<void> _segnaVista(String id) async {
+    final viste = [...await _entrateViste(), id];
+    // bastano le ultime: le entrate vecchie escono comunque dalla finestra
+    final tenute = viste.length > 300 ? viste.sublist(viste.length - 300) : viste;
+    await archivio.db.writeTransaction((tx) async {
+      await tx.execute('DELETE FROM impostazioni WHERE id = ?', [_viste]);
+      await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [_viste, tenute.join(',')]);
+    });
+  }
+
+  /// Entrate che sembrano restituzioni dei prestiti aperti (ultimi 90 giorni).
+  Future<List<Restituzione>> restituzioni() async {
+    final prestiti = await elenco();
+    if (!prestiti.any((p) => p.aperto && p.tiDeve)) return const [];
+    final o = DateTime.now();
+    final r = await archivio.db.getAll(
+      '''
+      SELECT id, data, importo_cent, COALESCE(descrizione, '') || ' ' || COALESCE(note, '') AS testo
+      FROM transactions
+      WHERE deleted_at IS NULL AND stato = 'registrato' AND tipo IN ('entrata', 'rimborso')
+        AND importo_cent > 0 AND data >= ?
+      ''',
+      [_data(DateTime(o.year, o.month, o.day - 90))],
+    );
+    return trovaRestituzioni(prestiti, [
+      for (final x in r)
+        if (DateTime.tryParse(x['data'] as String? ?? '') case final DateTime d)
+          EntrataRecente(
+            id: x['id'] as String,
+            data: d,
+            importoCent: x['importo_cent'] as int,
+            descrizione: (x['testo'] as String).trim(),
+          ),
+    ], escluse: await _entrateViste());
+  }
+
+  /// Si aggiornano quando arrivano movimenti o cambiano i prestiti.
+  Stream<List<Restituzione>> osservaRestituzioni() => archivio.db
+      .watch('SELECT 1', triggerOnTables: const {'transactions', 'friend_loans', 'impostazioni'})
+      .asyncMap((_) => restituzioni());
+
+  /// L'entrata e' davvero la restituzione: si segna come tornata.
+  Future<void> confermaRestituzione(Restituzione r) async {
+    await _segnaVista(r.entrata.id);
+    await restituito(r.prestito, cent: r.importoCent, il: r.entrata.data);
+  }
+
+  /// Non e' una restituzione: non viene piu' proposta.
+  Future<void> scartaRestituzione(Restituzione r) => _segnaVista(r.entrata.id);
+
   Future<void> elimina(String id) => archivio.db.execute(
     'UPDATE friend_loans SET deleted_at = ? WHERE id = ?',
     [DateTime.now().toUtc().toIso8601String(), id],
