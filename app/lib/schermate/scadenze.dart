@@ -32,6 +32,7 @@ class Scadenze extends StatefulWidget {
 class _ScadenzeState extends State<Scadenze> {
   Stream<List<Scadenza>>? _scadenze;
   Future<List<RicorrenzaProposta>>? _proposte;
+  Future<List<ProposteMensilita>>? _mensilita;
 
   @override
   void didChangeDependencies() {
@@ -39,12 +40,16 @@ class _ScadenzeState extends State<Scadenze> {
     final archivio = Servizi.of(context).archivio;
     _scadenze ??= archivio.scadenze.scadenze();
     _proposte ??= archivio.scadenze.proposte();
+    _mensilita ??= archivio.scadenze.proposteMensilita();
   }
 
   void _aggiornaProposte() {
-    final proposte = Servizi.of(context).archivio.scadenze.proposte();
+    final scadenze = Servizi.of(context).archivio.scadenze;
+    final proposte = scadenze.proposte();
+    final mensilita = scadenze.proposteMensilita();
     setState(() {
       _proposte = proposte;
+      _mensilita = mensilita;
     });
   }
 
@@ -117,6 +122,20 @@ class _ScadenzeState extends State<Scadenze> {
               _Riepilogo(elenco),
               const RiquadroAbbonamenti(),
               _PerSettore(elenco),
+              FutureBuilder<List<ProposteMensilita>>(
+                future: _mensilita,
+                builder: (context, p) => p.data == null || p.data!.isEmpty
+                    ? const SizedBox.shrink()
+                    : _ProposteMensilita(
+                        p.data!,
+                        onAggiungi: (x) => _apri(proposta: x),
+                        onScarta: (x) async {
+                          await Servizi.of(context).archivio.scadenze
+                              .scartaMensilita(x.stipendioId, x.mensilita.tipo);
+                          if (mounted) _aggiornaProposte();
+                        },
+                      ),
+              ),
               FutureBuilder<List<RicorrenzaProposta>>(
                 future: _proposte,
                 builder: (context, p) => p.data == null || p.data!.isEmpty
@@ -218,6 +237,57 @@ class _Proposte extends StatelessWidget {
                     Text(euro(p.importoCent)),
                     const SizedBox(width: 8),
                     TextButton(onPressed: () => onAggiungi(p), child: const Text('Aggiungi')),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tredicesima e quattordicesima da aggiungere alle entrate previste.
+class _ProposteMensilita extends StatelessWidget {
+  const _ProposteMensilita(this.proposte, {required this.onAggiungi, required this.onScarta});
+  final List<ProposteMensilita> proposte;
+  final ValueChanged<RicorrenzaProposta> onAggiungi;
+  final ValueChanged<ProposteMensilita> onScarta;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const ListTile(
+              leading: Icon(Icons.card_giftcard_outlined),
+              title: Text('Tredicesima e quattordicesima'),
+              subtitle: Text(
+                'Aggiungile alle entrate previste: la previsione e il calendario del saldo ne terranno conto.',
+              ),
+            ),
+            for (final x in proposte)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.payments_outlined),
+                title: Text('${x.mensilita.tipo.nome}: circa ${euro(x.mensilita.importoCent)}'),
+                subtitle: Text(switch (x.mensilita) {
+                  PropostaMensilita(trovata: false) =>
+                    'Non trovata nei movimenti: stimata come uno stipendio, a dicembre',
+                  PropostaMensilita(insiemeAlloStipendio: true, data: final giorno) =>
+                    'Arrivata insieme allo stipendio il ${data(giorno)}',
+                  PropostaMensilita(data: final giorno) => 'Arrivata il ${data(giorno)}',
+                }),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    TextButton(onPressed: () => onScarta(x), child: const Text('Non ce l\'ho')),
+                    TextButton(onPressed: () => onAggiungi(x.proposta), child: const Text('Aggiungi')),
                   ],
                 ),
               ),

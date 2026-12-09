@@ -20,6 +20,7 @@ import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/detraibili.dart';
 import 'package:gestione_fondi/dati/flusso.dart';
 import 'package:gestione_fondi/dati/garanzie.dart';
+import 'package:gestione_fondi/dati/giacenze.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
@@ -3256,6 +3257,125 @@ void main() {
     expect(analisi.totali[chiaveMese(mese)]!.accantonatoCent, 50000);
     final widget = await datiWidget(archivio, adesso: adesso);
     expect(widget.speso, contains(formattaEuro(30000)));
+  });
+
+  test('ISEE e bollo: giacenza media, saldo al 31 dicembre, bollo per banca, interessi', () async {
+    final personale = await spazioPersonale();
+    final corrente = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 400000,
+      dataSaldoIniziale: DateTime(2025, 1, 1),
+    );
+    await db.execute("UPDATE accounts SET istituto = 'Revolut' WHERE id = ?", [corrente]);
+    final deposito = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Conto deposito',
+      tipo: 'risparmio',
+      saldoInizialeCent: 1000000,
+      dataSaldoIniziale: DateTime(2025, 1, 1),
+    );
+    await archivio.creaConto(spaceId: personale, nome: 'Contanti', tipo: 'contanti', saldoInizialeCent: 5000);
+    // dal 1° luglio 2025 4.000 € in piu' sul corrente: media sopra i 5.000 €
+    await archivio.creaMovimento(
+      accountId: corrente,
+      entrata: true,
+      importoCent: 400000,
+      data: DateTime(2025, 7, 1),
+      descrizione: 'Bonifico',
+    );
+    await archivio.creaMovimento(
+      accountId: deposito,
+      entrata: true,
+      importoCent: 5000,
+      data: DateTime(2025, 12, 31),
+      descrizione: 'Interessi maturati',
+    );
+    final giacenze = ArchivioGiacenze(archivio, oggi: () => DateTime(2026, 12, 9));
+    final d = await giacenze.calcola(2025);
+    expect(d.conti.map((c) => c.nome), unorderedEquals(['Revolut', 'Conto deposito'])); // niente contanti
+    final r = d.conti.firstWhere((c) => c.id == corrente);
+    expect(r.giacenza.completa, isTrue);
+    expect(r.giacenza.saldoFineCent, 800000);
+    expect(r.giacenza.giacenzaMediaCent, ((181 * 400000 + 184 * 800000) / 365).round());
+    final bolloRevolut = d.bolli.firstWhere((b) => !b.proporzionale);
+    expect(bolloRevolut.bolloCent, 3420);
+    final bolloDep = d.bolli.firstWhere((b) => b.proporzionale);
+    expect(bolloDep.bolloCent, 2000); // 0,20% di 10.000 €
+    expect(d.bolloCent, 5420);
+    final dep = d.conti.firstWhere((c) => c.id == deposito);
+    expect(dep.interessiCent, 5000);
+    expect(dep.tassoRicevuto, closeTo(0.5, 0.01));
+    expect(d.anni, [2026, 2025]);
+
+    await giacenze.impostaTasso(deposito, 2.5);
+    final conTasso = (await giacenze.calcola(2026)).conti.firstWhere((c) => c.id == deposito);
+    expect(conTasso.tassoLordo, 2.5);
+    await giacenze.impostaTasso(deposito, null);
+    expect((await giacenze.calcola(2026)).conti.firstWhere((c) => c.id == deposito).tassoLordo, isNull);
+  });
+
+  test('tredicesima: proposta dallo stipendio di dicembre e riconosciuta nello stesso bonifico', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    final scadenze = ArchivioScadenze(db, utenteId: () => utente, oggi: () => DateTime(2026, 12, 9));
+    final stipendi = [
+      for (var m = 0; m < 12; m++)
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          // dicembre 2025: stipendio piu' tredicesima nello stesso bonifico
+          importoCent: m == 0 ? 350000 : 180000,
+          data: DateTime(2025, 12 + m, m == 0 ? 18 : 27),
+          descrizione: 'AZIENDA ESEMPIO SPA STIPENDIO',
+        ),
+    ];
+    final (idStipendio, _) = await scadenze.salva(
+      spaceId: personale,
+      tipo: 'stipendio',
+      nome: 'Stipendio',
+      importoCent: 180000,
+      importoStimato: false,
+      frequenza: const Frequenza(UnitaFrequenza.mese, giorno: 27),
+      inizio: DateTime(2025, 12, 27),
+      accountId: conto,
+      testo: 'azienda esempio spa stipendio',
+      movimentiDaCollegare: stipendi,
+    );
+    final proposte = await scadenze.proposteMensilita();
+    expect(proposte, hasLength(1));
+    final t = proposte.single;
+    expect(t.stipendioId, idStipendio);
+    expect(t.mensilita.tipo, MensilitaExtra.tredicesima);
+    expect(t.mensilita.insiemeAlloStipendio, isTrue);
+    expect(t.mensilita.importoCent, 170000);
+    expect(t.proposta.prossima, DateTime(2026, 12, 18));
+    expect(t.proposta.testo, isNot(contains('stipendio')));
+
+    await scadenze.salva(
+      spaceId: personale,
+      tipo: 'stipendio',
+      nome: t.proposta.nome,
+      importoCent: t.proposta.importoCent,
+      importoStimato: true,
+      frequenza: const Frequenza(UnitaFrequenza.anno),
+      inizio: DateTime(2025, 12, 18),
+      accountId: conto,
+      testo: t.proposta.testo,
+    );
+    expect(await scadenze.proposteMensilita(), isEmpty);
+    final elenco = await scadenze.elenco();
+    final tredicesima = elenco.firstWhere((s) => s.nome == 'Tredicesima');
+    // pagata dentro il bonifico di dicembre 2025: non e' in ritardo
+    expect(tredicesima.pagamenti, [DateTime(2025, 12, 18)]);
+    expect(tredicesima.importiPagati, [(DateTime(2025, 12, 18), 170000)]);
+    expect(tredicesima.stato.prossima, DateTime(2026, 12, 18));
+    final stipendio = elenco.firstWhere((s) => s.id == idStipendio);
+    expect(stipendio.importiPagati.first, (DateTime(2025, 12, 18), 180000));
+
+    // "Non ce l'ho": la quattordicesima non e' proposta, la tredicesima scartata non torna
+    await scadenze.scartaMensilita(idStipendio, MensilitaExtra.tredicesima);
   });
 
   test('soldi con gli amici: chi deve quanto, restituzioni, promemoria come avviso', () async {

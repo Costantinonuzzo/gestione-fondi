@@ -94,6 +94,9 @@ class Scadenza {
       : descriviFrequenza(frequenza, inizio);
   Settore get settore => settorePer(chiaveCategoria: chiaveCategoria, tipo: tipo, entrata: entrata);
 
+  /// La scadenza e' una tredicesima o una quattordicesima.
+  MensilitaExtra? get mensilita => mensilitaDi(this);
+
   /// La scadenza per la previsione: con l'importo stimato le bollette pesano
   /// come lo stesso periodo dell'anno prima o come gli ultimi pagamenti.
   ScadenzaPrevista get prevista => ScadenzaPrevista(
@@ -107,6 +110,20 @@ class Scadenza {
     stimato: importoStimato,
     importiPagati: importiPagati,
   );
+}
+
+/// Una mensilita' da proporre per uno stipendio, pronta per l'editor.
+typedef ProposteMensilita = ({String stipendioId, PropostaMensilita mensilita, RicorrenzaProposta proposta});
+
+/// Tredicesima o quattordicesima, dalla categoria o dal nome.
+MensilitaExtra? mensilitaDi(Scadenza s) {
+  final m = mensilitaDaCategoria(s.chiaveCategoria);
+  if (m != null) return m;
+  final n = normalizzaTesto(s.nome);
+  for (final x in MensilitaExtra.values) {
+    if (n.contains(x.name)) return x;
+  }
+  return null;
 }
 
 String _data(DateTime d) =>
@@ -182,13 +199,91 @@ class ArchivioScadenze {
   }
 
   /// Scadenze attive, lette una volta.
-  Future<List<Scadenza>> elenco() async => [for (final x in await db.getAll(_sql)) ?_leggi(x)];
+  Future<List<Scadenza>> elenco() async =>
+      _unisciMensilita([for (final x in await db.getAll(_sql)) ?_leggi(x)]);
+
+  /// Copia di [s] con altri pagamenti e lo stato ricalcolato.
+  Scadenza _conPagamenti(Scadenza s, List<DateTime> pagamenti, List<(DateTime, int)> importi) => Scadenza(
+    id: s.id,
+    spaceId: s.spaceId,
+    tipo: s.tipo,
+    nome: s.nome,
+    importoCent: s.importoCent,
+    importoStimato: s.importoStimato,
+    frequenza: s.frequenza,
+    inizio: s.inizio,
+    fine: s.fine,
+    creata: s.creata,
+    accountId: s.accountId,
+    conto: s.conto,
+    categoryId: s.categoryId,
+    chiaveCategoria: s.chiaveCategoria,
+    testo: s.testo,
+    note: s.note,
+    numeroPagamenti: pagamenti.length,
+    pagamenti: pagamenti,
+    importiPagati: importi,
+    giorniPreavviso: s.giorniPreavviso,
+    stato: statoScadenza(
+      frequenza: s.frequenza,
+      inizio: s.inizio,
+      fine: s.fine,
+      pagamenti: pagamenti,
+      oggi: oggi(),
+    ),
+  );
+
+  /// Tredicesima e quattordicesima arrivate nello stesso bonifico dello
+  /// stipendio: contano come pagate, e la parte in piu' non alza la stima
+  /// dello stipendio.
+  List<Scadenza> _unisciMensilita(List<Scadenza> elenco) {
+    final extra = [
+      for (final s in elenco)
+        if (s.entrata && s.importoCent > 0 && mensilitaDi(s) != null) s,
+    ];
+    if (extra.isEmpty) return elenco;
+    final adesso = oggi();
+    final sostituite = <String, Scadenza>{};
+    for (final m in extra) {
+      for (final st in elenco) {
+        if (st.spaceId != m.spaceId || !st.entrata || st.frequenza.unita != UnitaFrequenza.mese) continue;
+        if (!eStipendio(chiaveCategoria: st.chiaveCategoria, nome: st.nome)) continue;
+        final stipendio = sostituite[st.id] ?? st;
+        final positivi = [
+          for (final (_, v) in stipendio.importiPagati)
+            if (v > 0) v,
+        ]..sort();
+        final abituale = positivi.length >= 3 ? positivi[positivi.length ~/ 2] : stipendio.importoCent;
+        final mensilita = sostituite[m.id] ?? m;
+        final attese = [
+          for (final d in occorrenze(m.frequenza, m.inizio, dal: m.inizio, al: adesso, fine: m.fine))
+            if (!mensilita.pagamenti.any((p) => giorniTra(d, p).abs() <= 25)) d,
+        ];
+        final trovate = mensilitaNeiBonifici(
+          attese: attese,
+          mensilitaCent: m.importoCent,
+          stipendioCent: abituale,
+          pagamentiStipendio: stipendio.importiPagati,
+        );
+        if (trovate.isEmpty) continue;
+        sostituite[m.id] = _conPagamenti(mensilita, [
+          ...mensilita.pagamenti,
+          for (final (d, _) in trovate) d,
+        ], [...mensilita.importiPagati, ...trovate]..sort((a, b) => a.$1.compareTo(b.$1)));
+        final parti = {for (final (d, v) in trovate) d: v};
+        sostituite[st.id] = _conPagamenti(stipendio, stipendio.pagamenti, [
+          for (final (d, v) in stipendio.importiPagati) (d, v - (parti[d] ?? 0)),
+        ]);
+      }
+    }
+    return [for (final s in elenco) sostituite[s.id] ?? s];
+  }
 
   /// Scadenze attive ordinate per prossima data.
   Stream<List<Scadenza>> scadenze() => db
       .watch(_sql, triggerOnTables: const {'recurrences', 'transactions', 'accounts', 'categories'})
       .map((r) {
-        final elenco = [for (final x in r) ?_leggi(x)];
+        final elenco = _unisciMensilita([for (final x in r) ?_leggi(x)]);
         elenco.sort((a, b) {
           final pa = a.stato.prossima, pb = b.stato.prossima;
           if (pa == null || pb == null) return pa == null ? (pb == null ? 0 : 1) : -1;
@@ -351,6 +446,118 @@ class ArchivioScadenze {
       testiGiaCoperti: coperti,
     );
   }
+
+  static const _mensilitaScartate = 'mensilita_scartate';
+
+  /// Tredicesima e quattordicesima da aggiungere alle entrate previste, per
+  /// ogni stipendio (o pensione) che non le ha ancora.
+  Future<List<ProposteMensilita>> proposteMensilita() async {
+    final adesso = oggi();
+    final scadenze = await elenco();
+    final stipendi = [
+      for (final s in scadenze)
+        if (s.entrata &&
+            s.frequenza.unita == UnitaFrequenza.mese &&
+            eStipendio(chiaveCategoria: s.chiaveCategoria, nome: s.nome))
+          s,
+    ];
+    if (stipendi.isEmpty) return const [];
+    final scartate =
+        ((await db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [
+                      _mensilitaScartate,
+                    ]))?['valore']
+                    as String? ??
+                '')
+            .split(',')
+            .toSet();
+    final dal = DateTime(adesso.year - 1, adesso.month - 1, adesso.day);
+    final righe = await db.getAll(
+      '''
+      SELECT t.id, t.data, t.importo_cent, COALESCE(t.descrizione, '') AS descrizione, t.account_id,
+             t.space_id, t.recurrence_id, MIN(c.chiave) AS chiave
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'entrata' AND t.data >= ?
+      GROUP BY t.id
+    ''',
+      [_data(dal)],
+    );
+    final out = <ProposteMensilita>[];
+    final fatti = <String>{};
+    for (final st in stipendi) {
+      // una proposta per spazio: due stipendi nello stesso spazio (coppia) hanno ognuno la sua
+      final presenti = {
+        for (final s in scadenze)
+          if (s.spaceId == st.spaceId && s.accountId == st.accountId) ?mensilitaDi(s),
+      };
+      final entrate = [
+        for (final x in righe)
+          if (x['space_id'] == st.spaceId && x['account_id'] == st.accountId)
+            MovimentoStorico(
+              id: x['id'] as String,
+              data: DateTime.parse(x['data'] as String),
+              importoCent: x['importo_cent'] as int,
+              tipo: 'entrata',
+              descrizione: x['descrizione'] as String,
+              accountId: x['account_id'] as String,
+              spaceId: x['space_id'] as String,
+              recurrenceId: x['recurrence_id'] as String?,
+            ),
+      ];
+      final proposte = proponiMensilita(
+        stipendioCent: st.importoCent,
+        inizioStipendio: st.inizio,
+        pagamentiStipendio: st.importiPagati,
+        entrate: entrate,
+        chiaviCategorie: {
+          for (final x in righe)
+            if (x['chiave'] case final String k) x['id'] as String: k,
+        },
+        oggi: adesso,
+        giaPresenti: presenti,
+      );
+      for (final p in proposte) {
+        final chiave = '${st.id}:${p.tipo.name}';
+        if (scartate.contains(chiave) || !fatti.add(chiave)) continue;
+        var prossima = p.data;
+        while (prossima.isBefore(DateTime(adesso.year, adesso.month, adesso.day))) {
+          prossima = DateTime(prossima.year + 1, prossima.month, prossima.day);
+        }
+        out.add((
+          stipendioId: st.id,
+          mensilita: p,
+          proposta: RicorrenzaProposta(
+            nome: p.tipo.nome,
+            // mai il testo dello stipendio: i prossimi stipendi finirebbero sulla mensilita'
+            testo: p.insiemeAlloStipendio ? '' : p.tipo.name,
+            frequenza: Frequenza.annuale,
+            importoCent: p.importoCent,
+            importoVariabile: true,
+            inizio: p.data,
+            ultima: p.data,
+            prossima: prossima,
+            movimenti: p.movimenti,
+            accountId: st.accountId ?? '',
+            spaceId: st.spaceId,
+          ),
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// Non proporre piu' questa mensilita' per lo stipendio [stipendioId].
+  Future<void> scartaMensilita(String stipendioId, MensilitaExtra tipo) => db.writeTransaction((tx) async {
+    final r = await tx.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [_mensilitaScartate]);
+    final elenco = {...((r?['valore'] as String?) ?? '').split(',').where((x) => x.isNotEmpty)}
+      ..add('$stipendioId:${tipo.name}');
+    await tx.execute('DELETE FROM impostazioni WHERE id = ?', [_mensilitaScartate]);
+    await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [
+      _mensilitaScartate,
+      elenco.join(','),
+    ]);
+  });
 
   /// Collega i movimenti di un import alle scadenze dello stesso spazio
   /// (modifica le righe del piano prima che vengano scritte).

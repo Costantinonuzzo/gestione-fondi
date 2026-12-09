@@ -10,6 +10,7 @@ import 'garanzie.dart';
 import 'viaggi.dart';
 import 'avvisi.dart';
 import 'consigli.dart';
+import 'giacenze.dart';
 import 'coppia.dart';
 import 'etichette.dart';
 import 'patrimonio.dart';
@@ -334,6 +335,7 @@ class Archivio {
   late final amici = ArchivioAmici(this);
   late final garanzie = ArchivioGaranzie(this);
   late final viaggi = ArchivioViaggi(this);
+  late final giacenze = ArchivioGiacenze(this);
 
   // ---------------------------------------------------------------- sezione
 

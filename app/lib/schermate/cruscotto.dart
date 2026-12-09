@@ -17,6 +17,7 @@ import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'amici.dart';
 import 'garanzie.dart';
+import 'giacenze.dart';
 import 'consigli.dart';
 import 'coppia.dart';
 import 'detraibili.dart';
@@ -397,6 +398,13 @@ class _Strumenti extends StatelessWidget {
           c.ambra,
           () => apriDetraibili(context),
           spiegazione: 'Spese detraibili per il 730',
+        ),
+        Scorciatoia(
+          'ISEE e bollo',
+          Icons.account_balance_outlined,
+          c.viola,
+          () => apriGiacenze(context),
+          spiegazione: 'Giacenza media, saldo al 31/12, imposta di bollo e interessi',
         ),
         Scorciatoia(
           'Esporta',

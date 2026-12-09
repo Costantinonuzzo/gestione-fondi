@@ -24,6 +24,7 @@ import 'package:gestione_fondi/schermate/backup.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
 import 'package:gestione_fondi/schermate/calendario.dart';
 import 'package:gestione_fondi/schermate/coppia.dart';
+import 'package:gestione_fondi/schermate/giacenze.dart';
 import 'package:gestione_fondi/schermate/resoconto_coppia.dart';
 import 'package:gestione_fondi/schermate/detraibili.dart';
 import 'package:gestione_fondi/schermate/abbonamenti.dart';
@@ -1552,6 +1553,47 @@ void main() {
       await aspetta(tester, find.text('Valide'));
       expect(find.text('Telefono'), findsOneWidget);
       expect(find.textContaining('Valida fino al'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+  testWidgets(
+    'ISEE e bollo: giacenza e saldo per conto, tasso del conto deposito',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final anno = DateTime.now().year - 1;
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Cointestato',
+          tipo: 'corrente',
+          saldoInizialeCent: 600000,
+          dataSaldoIniziale: DateTime(anno),
+        );
+        await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Deposito',
+          tipo: 'risparmio',
+          saldoInizialeCent: 1000000,
+          dataSaldoIniziale: DateTime(anno),
+        );
+      });
+
+      await tester.pumpWidget(app(home: const PaginaGiacenze()));
+      await aspetta(tester, find.text('Per l\'ISEE ${anno + 2}'));
+      expect(find.text('Cointestato'), findsOneWidget);
+      expect(find.text('6.000,00 €'), findsWidgets);
+      await tester.tap(find.text('Inserisci il tasso'));
+      await aspetta(tester, find.text('Tasso lordo annuo (%)'));
+      await tester.enterText(find.byType(TextField), '2,5');
+      await tester.tap(find.text('Salva'));
+      await aspetta(tester, find.text('Guadagno netto'));
+      expect(find.text('165,00 €'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await chiudi(tester);
     },
   );
