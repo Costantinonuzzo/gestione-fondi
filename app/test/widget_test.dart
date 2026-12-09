@@ -29,6 +29,7 @@ import 'package:gestione_fondi/schermate/salute.dart';
 import 'package:gestione_fondi/schermate/resoconto_coppia.dart';
 import 'package:gestione_fondi/schermate/detraibili.dart';
 import 'package:gestione_fondi/schermate/abbonamenti.dart';
+import 'package:gestione_fondi/schermate/anno_in_breve.dart';
 import 'package:gestione_fondi/schermate/accesso.dart';
 import 'package:gestione_fondi/schermate/aggiornamento.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
@@ -2558,6 +2559,125 @@ void main() {
       await aspetta(tester, find.textContaining('Piano di risparmio: 480,00 €'));
       expect(find.text('Piano di risparmio: 480,00 € da mettere da parte'), findsOneWidget);
       expect(find.textContaining('Fatti 200,00 € · mancano 280,00 €'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets('il tuo anno: copertina, momenti e anno dopo', timeout: const Timeout(Duration(seconds: 90)), (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final adesso = DateTime.now();
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      final conto = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Cointestato',
+        tipo: 'corrente',
+        dataSaldoIniziale: DateTime(adesso.year, adesso.month),
+      );
+      Future<void> movimento(int giorno, int cent, String descrizione) => archivio.creaMovimento(
+        accountId: conto,
+        entrata: cent > 0,
+        importoCent: cent.abs(),
+        data: DateTime(adesso.year, adesso.month, giorno),
+        descrizione: descrizione,
+      );
+      await movimento(1, 200000, 'Stipendio');
+      for (final g in [1, 1, 1]) {
+        await movimento(g, -3000, 'ESSELUNGA 12 MILANO');
+      }
+      await movimento(1, -60000, 'OFFICINA ESEMPIO');
+    });
+
+    await tester.pumpWidget(app(home: PaginaIlTuoAnno(anno: adesso.year)));
+    await aspetta(tester, find.text('Spesa più grande'));
+    expect(find.text('1.310,00 € rimasti'), findsOneWidget);
+    expect(find.textContaining('hai tenuto il 66% delle entrate'), findsOneWidget);
+    expect(find.text('600,00 €'), findsNWidgets(2)); // spesa più grande e dove hai speso di più
+    expect(find.text('Il posto più frequentato'), findsOneWidget);
+    expect(find.text('Esselunga'), findsOneWidget);
+    expect(find.text('3 volte, 90,00 €'), findsOneWidget);
+    expect(find.text('Il tuo ${adesso.year + 1}'), findsOneWidget);
+    expect(find.textContaining('in 12 mesi ti restano'), findsOneWidget);
+    await chiudi(tester);
+  });
+
+  testWidgets(
+    'e se: un affitto più caro, una spesa grande e il part-time',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final adesso = DateTime.now();
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Cointestato',
+          tipo: 'corrente',
+          dataSaldoIniziale: DateTime(adesso.year, adesso.month - 2),
+        );
+        // due mesi interi: 2.000 € di entrate e 800 € di spese necessarie; sul conto 2.400 €
+        for (final m in [adesso.month - 2, adesso.month - 1]) {
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: true,
+            importoCent: 200000,
+            data: DateTime(adesso.year, m, 1),
+            descrizione: 'Stipendio',
+          );
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: false,
+            importoCent: 80000,
+            data: DateTime(adesso.year, m, 5),
+            descrizione: 'Spese',
+          );
+        }
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Pianifica').first);
+      await attendi(tester);
+      await tester.tap(find.text('Piano di risparmio'));
+      await aspetta(tester, find.text('Dove vanno'));
+      await tester.ensureVisible(find.text('E se…'));
+      await tester.tap(find.text('E se…'));
+      await aspetta(tester, find.text('Prova un esempio'));
+      expect(find.text('Ogni mese ti restano'), findsOneWidget);
+      expect(find.text('1.200,00 €'), findsWidgets);
+      expect(find.text('3,0 mesi'), findsOneWidget);
+      expect(find.text('Nessuna spesa classificata come desiderio negli ultimi mesi.'), findsOneWidget);
+
+      await tester.tap(find.text('Affitto +300 €'));
+      await tester.pump();
+      expect(find.text('Ogni mese ti resterebbero'), findsOneWidget);
+      expect(find.text('900,00 €'), findsWidgets);
+      expect(find.text('Oggi 1.200,00 € · -300,00 € al mese'), findsOneWidget);
+      expect(find.text('Ce la fai: in un anno metteresti da parte 10.800,00 €.'), findsOneWidget);
+
+      await tester.tap(find.text('Spesa di 3.000 €'));
+      await tester.pump();
+      expect(find.text('0,0 mesi'), findsOneWidget);
+      expect(find.textContaining('il fondo emergenza coprirebbe solo 0,0 mesi'), findsOneWidget);
+      expect(find.text('7.800,00 €'), findsOneWidget);
+
+      await tester.tap(find.text('Part-time (-30%)'));
+      await tester.pump();
+      expect(find.text('-600,00 €'), findsOneWidget);
+      expect(find.text('Oggi 1.200,00 € · -900,00 € al mese'), findsOneWidget);
+      expect(find.text('Ce la fai: in un anno metteresti da parte 600,00 €.'), findsOneWidget);
+
+      await tester.tap(find.text('Azzera'));
+      await tester.pump();
+      expect(find.text('Ogni mese ti restano'), findsOneWidget);
       await chiudi(tester);
     },
   );

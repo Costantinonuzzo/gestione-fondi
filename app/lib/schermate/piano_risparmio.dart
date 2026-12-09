@@ -9,6 +9,7 @@ import '../comune/tema.dart';
 import '../dati/archivio.dart';
 import '../dati/piano_risparmio.dart';
 import '../dati/servizi.dart';
+import 'simulatore.dart';
 
 final _formatoMese = DateFormat('MMMM', 'it_IT');
 String _nomeMese(DateTime m) {
@@ -119,7 +120,24 @@ class _PianoRisparmioVistaState extends State<PianoRisparmioVista> {
               massima: 760,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [_Obiettivo(p), _Intensita(piani), _Quote(p), _DaSpendere(p), _Calcolo(p)],
+                children: [
+                  _Obiettivo(p),
+                  _Intensita(piani),
+                  _Quote(p),
+                  _DaSpendere(p),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.alt_route_rounded),
+                      title: const Text('E se…'),
+                      subtitle: const Text(
+                        'Prova un aumento, un affitto nuovo, una rata o una spesa grande e guarda cosa cambia',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => apriSimulatore(context),
+                    ),
+                  ),
+                  _Calcolo(p),
+                ],
               ),
             ),
           ],

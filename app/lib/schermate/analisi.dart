@@ -8,6 +8,7 @@ import '../comune/grafici.dart';
 import '../comune/sezione.dart';
 import '../dati/analisi.dart';
 import '../dati/servizi.dart';
+import 'anno_in_breve.dart';
 import 'esporta.dart';
 import 'flusso.dart';
 
@@ -444,6 +445,11 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
                   avanti: _anno < widget.oggi.year ? () => _vai(1) : null,
                 ),
                 const Spacer(),
+                TextButton.icon(
+                  onPressed: () => apriIlTuoAnno(context, _anno),
+                  icon: const Icon(Icons.celebration_outlined),
+                  label: const Text('In breve'),
+                ),
                 TextButton.icon(
                   onPressed: () => _esporta(pdf: true),
                   icon: const Icon(Icons.picture_as_pdf_outlined),

@@ -11,6 +11,7 @@ export 'src/giorni.dart';
 export 'src/lettura_scontrino.dart';
 export 'src/accantonamenti.dart';
 export 'src/analisi.dart';
+export 'src/anno_in_breve.dart';
 export 'src/avvisi.dart';
 export 'src/banca.dart';
 export 'src/consigli.dart';

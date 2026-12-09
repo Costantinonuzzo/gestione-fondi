@@ -16,6 +16,7 @@ import '../configurazione.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'amici.dart';
+import 'anno_in_breve.dart';
 import 'garanzie.dart';
 import 'giacenze.dart';
 import 'consigli.dart';
@@ -26,6 +27,7 @@ import 'esporta.dart';
 import 'nuovo_movimento.dart';
 import 'patrimonio.dart';
 import 'piano_risparmio.dart';
+import 'simulatore.dart';
 import 'previsione.dart';
 import 'salute.dart';
 import 'viaggi.dart';
@@ -114,6 +116,7 @@ class _Contenuto extends StatelessWidget {
         const TitoloGruppo('In evidenza'),
         const RiquadroPrevisione(),
         // calcolati su tutti i conti: solo nella vista d'insieme
+        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroIlTuoAnno()),
         const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroPianoRisparmio()),
         const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
       ],
@@ -373,6 +376,13 @@ class _Strumenti extends StatelessWidget {
           )
         else
           Scorciatoia('Consigli', Icons.lightbulb_outline, c.viola, () => apriConsigli(context)),
+        Scorciatoia(
+          'E se…',
+          Icons.alt_route_rounded,
+          c.blu,
+          () => apriSimulatore(context),
+          spiegazione: 'Simulatore: un aumento, un affitto, una rata o una spesa grande',
+        ),
         Scorciatoia(
           'Amici',
           Icons.people_alt_outlined,

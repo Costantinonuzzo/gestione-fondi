@@ -77,6 +77,7 @@ class DatiPianoRisparmio {
     this.fondoComeObiettivo = false,
     this.messoDaParteCent = 0,
     this.desideriSpesiCent = 0,
+    this.desideriMediCent = 0,
   });
 
   /// Primo giorno del mese del piano.
@@ -107,6 +108,31 @@ class DatiPianoRisparmio {
 
   /// Spese discrezionali gia' fatte nel mese.
   final int desideriSpesiCent;
+
+  /// Spese discrezionali medie al mese (per le simulazioni).
+  final int desideriMediCent;
+
+  DatiPianoRisparmio copia({
+    int? entrateMeseCent,
+    int? entrateAbitualiCent,
+    int? necessitaCent,
+    int? liquidiCent,
+    int? desideriMediCent,
+  }) =>
+      DatiPianoRisparmio(
+        mese: mese,
+        oggi: oggi,
+        entrateMeseCent: entrateMeseCent ?? this.entrateMeseCent,
+        entrateAbitualiCent: entrateAbitualiCent ?? this.entrateAbitualiCent,
+        necessitaCent: necessitaCent ?? this.necessitaCent,
+        accantonamentiCent: accantonamentiCent,
+        liquidiCent: liquidiCent ?? this.liquidiCent,
+        obiettivi: obiettivi,
+        fondoComeObiettivo: fondoComeObiettivo,
+        messoDaParteCent: messoDaParteCent,
+        desideriSpesiCent: desideriSpesiCent,
+        desideriMediCent: desideriMediCent ?? this.desideriMediCent,
+      );
 }
 
 class PianoRisparmio {
@@ -292,4 +318,108 @@ List<Avviso> avvisiPianoRisparmio(PianoRisparmio piano, {DateTime? stipendio, re
           'prima che finiscano nelle spese di tutti i giorni.',
     ),
   ];
+}
+
+/// Le ipotesi di un "E se...": tutte rispetto a oggi.
+class IpotesiSe {
+  const IpotesiSe({
+    this.entrateCent = 0,
+    this.speseFisseCent = 0,
+    this.taglioDesideri = 0,
+    this.unaTantumCent = 0,
+  });
+
+  /// Entrate in piu' (o in meno) al mese: un aumento, un lavoro nuovo, il part-time.
+  final int entrateCent;
+
+  /// Spese necessarie in piu' (o in meno) al mese: affitto, una rata, un abbonamento.
+  final int speseFisseCent;
+
+  /// Parte dei desideri tagliata (0,2 = un quinto in meno).
+  final double taglioDesideri;
+
+  /// Una spesa grande da pagare subito, dai risparmi.
+  final int unaTantumCent;
+
+  bool get vuota => entrateCent == 0 && speseFisseCent == 0 && taglioDesideri == 0 && unaTantumCent == 0;
+}
+
+/// Un numero prima e dopo le ipotesi.
+class PrimaDopo<T extends num> {
+  const PrimaDopo(this.prima, this.dopo);
+  final T prima;
+  final T dopo;
+  num get differenza => dopo - prima;
+}
+
+class RisultatoSe {
+  const RisultatoSe({
+    required this.ipotesi,
+    required this.pianoPrima,
+    required this.pianoDopo,
+    required this.restanoAlMese,
+    required this.inUnAnno,
+    required this.mesiFondo,
+    required this.obiettiviInTempo,
+  });
+
+  final IpotesiSe ipotesi;
+  final PianoRisparmio pianoPrima;
+  final PianoRisparmio pianoDopo;
+
+  /// Quanto resta ogni mese dopo spese necessarie e desideri.
+  final PrimaDopo<int> restanoAlMese;
+
+  /// Risparmi in piu' fra 12 mesi: quello che resta, tolte le spese annuali e la spesa una tantum.
+  final PrimaDopo<int> inUnAnno;
+
+  /// Mesi di spese necessarie coperti dai soldi liquidi.
+  final PrimaDopo<double> mesiFondo;
+
+  /// Obiettivi con data che il piano riesce a coprire.
+  final PrimaDopo<int> obiettiviInTempo;
+
+  /// Il piano dopo le ipotesi chiede piu' di quello che resta ogni mese.
+  bool get pianoInSalita => pianoDopo.obiettivoCent > restanoAlMese.dopo;
+
+  /// Quanto manca al mese per seguire il piano (0 se ci si sta dentro).
+  int get mancaPerIlPiano =>
+      pianoInSalita ? pianoDopo.obiettivoCent - (restanoAlMese.dopo < 0 ? 0 : restanoAlMese.dopo) : 0;
+}
+
+/// Simula le [ipotesi] sui dati del piano di oggi con l'[intensita] scelta.
+/// Il confronto e' su un mese normale (entrate abituali, senza extra).
+RisultatoSe simulaSe(
+  DatiPianoRisparmio d,
+  IpotesiSe ipotesi, {
+  IntensitaRisparmio intensita = IntensitaRisparmio.forte,
+}) {
+  final normali = d.entrateAbitualiCent > 0 ? d.entrateAbitualiCent : d.entrateMeseCent;
+  final oggi = d.copia(entrateMeseCent: normali, entrateAbitualiCent: normali);
+  final entrateDopo = _max(0, normali + ipotesi.entrateCent);
+  final dopo = oggi.copia(
+    entrateMeseCent: entrateDopo,
+    entrateAbitualiCent: entrateDopo,
+    necessitaCent: _max(0, d.necessitaCent + ipotesi.speseFisseCent),
+    liquidiCent: d.liquidiCent - ipotesi.unaTantumCent,
+    desideriMediCent: (d.desideriMediCent * (1 - ipotesi.taglioDesideri.clamp(0, 1))).round(),
+  );
+  final prima = calcolaPianoRisparmio(oggi, intensita: intensita);
+  final simulato = calcolaPianoRisparmio(dopo, intensita: intensita);
+  int resta(DatiPianoRisparmio x) => x.entrateAbitualiCent - x.necessitaCent - x.desideriMediCent;
+  // in un anno: quello che resta tolte le spese annuali (bollo, assicurazione...) che arriveranno
+  int anno(DatiPianoRisparmio x) => (resta(x) - x.accantonamentiCent) * 12;
+  double mesi(DatiPianoRisparmio x) =>
+      x.necessitaCent <= 0 ? 0 : (x.liquidiCent < 0 ? 0 : x.liquidiCent) / x.necessitaCent;
+  int inTempo(PianoRisparmio p) =>
+      p.quote.where((q) => q.tipo == TipoQuota.obiettivo && !q.incompleta).length;
+  return RisultatoSe(
+    ipotesi: ipotesi,
+    pianoPrima: prima,
+    pianoDopo: simulato,
+    restanoAlMese: PrimaDopo(resta(oggi), resta(dopo)),
+    inUnAnno: PrimaDopo(anno(oggi), anno(dopo) - ipotesi.unaTantumCent),
+    mesiFondo: PrimaDopo(mesi(oggi), mesi(dopo)),
+    obiettiviInTempo: PrimaDopo(inTempo(prima), inTempo(simulato)),
+  );
 }

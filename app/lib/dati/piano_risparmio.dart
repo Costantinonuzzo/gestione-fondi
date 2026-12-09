@@ -200,12 +200,15 @@ class ArchivioPianoRisparmio {
     // le spese annuali che il piano accantona a parte
     final accantonate = {for (final v in accantonamenti.voci) v.spesa.id};
     final perMese = <String, int>{};
+    var desideriTotali = 0;
     final conSpese = <String>{};
     for (final x in await db.getAll(
       '''
       SELECT substr(t.data, 1, 7) AS mese, t.recurrence_id,
         -SUM(CASE WHEN c.id IS NULL OR COALESCE(c.necessita, p.necessita) IN ('essenziale', 'importante')
-          THEN COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END) AS necessarie
+          THEN COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END) AS necessarie,
+        -SUM(CASE WHEN COALESCE(c.necessita, p.necessita) = 'discrezionale'
+          THEN COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END) AS desideri
       FROM transactions t
       LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
       LEFT JOIN categories c ON c.id = s.category_id
@@ -219,11 +222,13 @@ class ArchivioPianoRisparmio {
       final m = x['mese'] as String;
       conSpese.add(m);
       if (accantonate.contains(x['recurrence_id'])) continue;
+      desideriTotali += x['desideri'] as int;
       perMese.update(m, (v) => v + (x['necessarie'] as int), ifAbsent: () => x['necessarie'] as int);
     }
     final necessita = conSpese.isEmpty
         ? 0
         : conSpese.fold<int>(0, (t, m) => t + (perMese[m] ?? 0)) ~/ conSpese.length;
+    final desideriMedi = conSpese.isEmpty ? 0 : desideriTotali ~/ conSpese.length;
 
     // fondo emergenza di oggi: conti di tutti i giorni (se in positivo) e risparmi
     final conti = await archivio.conti().first;
@@ -299,6 +304,7 @@ class ArchivioPianoRisparmio {
       fondoComeObiettivo: obiettivi.any((o) => eFondo(o.nome)),
       messoDaParteCent: versoRisparmi + (questo?.accantonatoCent ?? 0) + versamenti,
       desideriSpesiCent: desideri,
+      desideriMediCent: desideriMedi,
     );
     return (dati, abituali > 0 && conSpese.isNotEmpty);
   }

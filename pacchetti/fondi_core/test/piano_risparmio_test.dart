@@ -14,6 +14,7 @@ void main() {
     List<ObiettivoPiano> obiettivi = const [],
     int messo = 0,
     int desideri = 0,
+    int desideriMedi = 0,
   }) =>
       DatiPianoRisparmio(
         mese: dicembre,
@@ -26,6 +27,7 @@ void main() {
         obiettivi: obiettivi,
         messoDaParteCent: messo,
         desideriSpesiCent: desideri,
+        desideriMediCent: desideriMedi,
       );
 
   test('mese normale: con l\'intensita\' piu\' forte si mette da parte di piu\'', () {
@@ -127,5 +129,46 @@ void main() {
     expect(avvisiPianoRisparmio(piano, oggi: DateTime(2026, 12, 10)), isEmpty);
     expect(avvisiPianoRisparmio(piano, stipendio: DateTime(2026, 11, 27), oggi: DateTime(2026, 12, 10)),
         isEmpty);
+  });
+
+  group('e se...', () {
+    final auto = ObiettivoPiano(nome: 'Auto', alMeseCent: 30000, scadenza: DateTime(2027, 12));
+    // un mese normale anche se a dicembre e' arrivata la tredicesima
+    final oggi = dati(entrate: 300000, desideriMedi: 40000, obiettivi: [auto]);
+
+    test('senza ipotesi non cambia nulla', () {
+      final r = simulaSe(oggi, const IpotesiSe());
+      expect(const IpotesiSe().vuota, isTrue);
+      expect(r.pianoPrima.entrateCent, 200000);
+      expect(r.pianoPrima.obiettivoCent, r.pianoDopo.obiettivoCent);
+      expect(r.restanoAlMese.prima, 70000); // 2.000 - 900 - 400 di desideri
+      expect(r.restanoAlMese.differenza, 0);
+      expect(r.inUnAnno.prima, 720000); // (700 - 100 di spese annuali) x 12
+      expect(r.mesiFondo.prima, 5);
+      expect(r.obiettiviInTempo.prima, 1);
+      expect(r.pianoInSalita, isFalse);
+    });
+
+    test('un affitto piu\' caro e una spesa grande: piano in salita e obiettivo a rischio', () {
+      final r = simulaSe(oggi, const IpotesiSe(speseFisseCent: 50000, unaTantumCent: 200000));
+      expect(r.restanoAlMese.dopo, 20000);
+      expect(r.inUnAnno.dopo, -80000); // 100 x 12 - 2.000
+      expect(r.mesiFondo.dopo, closeTo(1.79, 0.01));
+      expect(r.pianoDopo.obiettivoCent, 60000);
+      expect(r.obiettiviInTempo.dopo, 0);
+      expect(r.pianoDopo.obiettiviScoperti.single.nome, 'Auto');
+      expect(r.pianoInSalita, isTrue);
+      expect(r.mancaPerIlPiano, 40000);
+    });
+
+    test('un aumento e meno desideri: resta di piu\' e il piano ci sta', () {
+      final r = simulaSe(oggi, const IpotesiSe(entrateCent: 30000, taglioDesideri: 0.25),
+          intensita: IntensitaRisparmio.equilibrato);
+      expect(r.restanoAlMese.dopo, 110000); // 2.300 - 900 - 300
+      expect(r.restanoAlMese.differenza, 40000);
+      expect(r.pianoDopo.obiettivoCent, greaterThan(r.pianoPrima.obiettivoCent));
+      expect(r.pianoInSalita, isFalse);
+      expect(r.mancaPerIlPiano, 0);
+    });
   });
 }
