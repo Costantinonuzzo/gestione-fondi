@@ -24,6 +24,7 @@ export 'src/mensilita.dart';
 export 'src/patrimonio.dart';
 export 'src/piani.dart';
 export 'src/piano_import.dart';
+export 'src/piano_risparmio.dart';
 export 'src/previsione.dart';
 export 'src/promemoria.dart';
 export 'src/regole.dart';

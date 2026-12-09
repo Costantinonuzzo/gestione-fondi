@@ -24,6 +24,7 @@ import 'package:gestione_fondi/dati/giacenze.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
 import 'package:gestione_fondi/dati/piani.dart';
+import 'package:gestione_fondi/dati/piano_risparmio.dart';
 import 'package:gestione_fondi/dati/previsione.dart';
 import 'package:gestione_fondi/dati/registro.dart';
 import 'package:gestione_fondi/dati/promemoria.dart';
@@ -3834,6 +3835,145 @@ void main() {
     await garanzie.elimina(elenco.single.id);
     expect(await garanzie.elenco(), isEmpty);
   });
+
+  test(
+    'piano di risparmio: entrate vere e attese, spese necessarie senza le annuali, gia\' messo da parte',
+    () async {
+      final spazio = await spazioPersonale();
+      final conto = await archivio.creaConto(
+        spaceId: spazio,
+        nome: 'Revolut',
+        tipo: 'corrente',
+        dataSaldoIniziale: DateTime(2026, 6, 1),
+      );
+      final salvadanaio = await archivio.creaConto(
+        spaceId: spazio,
+        nome: 'Salvadanaio',
+        tipo: 'salvadanaio',
+        dataSaldoIniziale: DateTime(2026, 6, 1),
+      );
+      for (final (chiave, parent, livello, necessita) in [
+        ('spesa.casa', null, 1, null),
+        ('spesa.casa.abitazione', 'spesa.casa', 2, 'essenziale'),
+        ('spesa.svago', null, 1, null),
+        ('spesa.svago.uscite', 'spesa.svago', 2, 'discrezionale'),
+        ('spesa.auto', null, 1, null),
+        ('spesa.auto.assicurazione', 'spesa.auto', 2, 'importante'),
+      ]) {
+        await db.execute(
+          'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, necessita) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [
+            idCategoria(chiave),
+            parent == null ? null : idCategoria(parent),
+            livello,
+            'spesa',
+            chiave,
+            chiave,
+            necessita,
+          ],
+        );
+      }
+      Future<String> movimento(DateTime data, int cent, {String? categoria}) => archivio.creaMovimento(
+        accountId: conto,
+        entrata: cent > 0,
+        importoCent: cent.abs(),
+        data: data,
+        descrizione: 'prova',
+        categoryId: categoria == null ? null : idCategoria(categoria),
+      );
+      String? assicurazione;
+      for (var m = 6; m <= 12; m++) {
+        await movimento(DateTime(2026, m, 1), 200000);
+        await movimento(DateTime(2026, m, 3), -70000, categoria: 'spesa.casa.abitazione');
+        if (m < 12) {
+          await movimento(DateTime(2026, m, 10), -30000, categoria: 'spesa.svago.uscite');
+          await movimento(DateTime(2026, m, 15), -5000); // senza categoria: conta come necessaria
+        }
+        if (m == 9) {
+          assicurazione = await movimento(
+            DateTime(2026, 9, 20),
+            -60000,
+            categoria: 'spesa.auto.assicurazione',
+          );
+        }
+      }
+      // dicembre: tredicesima, una spesa per svago, 500 € nel salvadanaio
+      await movimento(DateTime(2026, 12, 5), 150000);
+      await movimento(DateTime(2026, 12, 6), -12000, categoria: 'spesa.svago.uscite');
+      await archivio.creaTrasferimento(
+        daContoId: conto,
+        aContoId: salvadanaio,
+        importoCent: 50000,
+        data: DateTime(2026, 12, 2),
+      );
+      final scadenze = ArchivioScadenze(db, utenteId: () => utente, oggi: () => DateTime(2026, 12, 10));
+      await scadenze.salva(
+        spaceId: spazio,
+        tipo: 'assicurazione',
+        nome: 'Assicurazione auto',
+        importoCent: -60000,
+        importoStimato: false,
+        frequenza: const Frequenza(UnitaFrequenza.anno, giorno: 20, mese: 9),
+        inizio: DateTime(2026, 9, 20),
+        accountId: conto,
+        movimentiDaCollegare: [assicurazione!],
+      );
+      // un premio atteso a fine mese
+      await scadenze.salva(
+        spaceId: spazio,
+        tipo: 'altro',
+        nome: 'Premio',
+        importoCent: 100000,
+        importoStimato: false,
+        frequenza: const Frequenza(UnitaFrequenza.mese),
+        inizio: DateTime(2026, 12, 20),
+        fine: DateTime(2026, 12, 20),
+        accountId: conto,
+      );
+      final piani = ArchivioPiani(archivio, oggi: () => DateTime(2026, 12, 10));
+      final vacanza = await piani.salvaObiettivo(
+        spaceId: spazio,
+        nome: 'Vacanza',
+        importoCent: 120000,
+        scadenza: DateTime(2027, 6, 30),
+      );
+      await piani.versa(goalId: vacanza, spaceId: spazio, importoCent: 10000, data: DateTime(2026, 12, 8));
+
+      final archivioPiano = ArchivioPianoRisparmio(archivio, oggi: () => DateTime(2026, 12, 10));
+      final (d, sufficienti) = await archivioPiano.leggiDati();
+      expect(sufficienti, isTrue);
+      expect(d.entrateAbitualiCent, 200000);
+      expect(d.entrateMeseCent, 200000 + 150000 + 100000); // arrivate + premio atteso
+      expect(d.necessitaCent, 75000); // affitto e spese senza categoria, non l'assicurazione
+      final acc = ArchivioAccantonamenti(
+        archivio,
+        oggi: () => DateTime(2026, 12, 10),
+      ).calcola(await scadenze.elenco());
+      expect(acc.mensileCent, greaterThan(0));
+      expect(d.accantonamentiCent, acc.mensileCent);
+      // Revolut: 6 mesi da 950 €, meno l'assicurazione, piu' dicembre; salvadanaio 500 €
+      expect(d.liquidiCent, 6 * 95000 - 60000 + (350000 - 70000 - 12000 - 50000) + 50000);
+      expect(d.messoDaParteCent, 50000 + 10000);
+      expect(d.desideriSpesiCent, 12000);
+      expect(d.obiettivi.single.nome, 'Vacanza');
+      expect(d.obiettivi.single.alMeseCent, (110000 / 7).ceil());
+      expect(d.fondoComeObiettivo, isFalse);
+
+      final tutti = await archivioPiano.calcola();
+      expect(tutti.scelta, IntensitaRisparmio.forte);
+      expect(tutti.piano.extraCent, 250000);
+      expect(
+        tutti.perIntensita[IntensitaRisparmio.forte]!.obiettivoCent,
+        greaterThan(tutti.perIntensita[IntensitaRisparmio.equilibrato]!.obiettivoCent),
+      );
+      await archivioPiano.scegliIntensita(IntensitaRisparmio.equilibrato);
+      expect((await archivioPiano.calcola()).scelta, IntensitaRisparmio.equilibrato);
+
+      // un obiettivo per il fondo emergenza sostituisce la quota del fondo
+      await piani.salvaObiettivo(spaceId: spazio, nome: 'Fondo emergenze', importoCent: 500000);
+      expect((await archivioPiano.leggiDati()).$1.fondoComeObiettivo, isTrue);
+    },
+  );
 }
 
 /// Raccoglie quello che l'app manderebbe al widget della Home.

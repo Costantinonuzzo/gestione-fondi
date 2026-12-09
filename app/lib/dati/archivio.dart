@@ -15,6 +15,7 @@ import 'coppia.dart';
 import 'etichette.dart';
 import 'patrimonio.dart';
 import 'piani.dart';
+import 'piano_risparmio.dart';
 import 'previsione.dart';
 import 'promemoria.dart';
 import 'scadenze.dart';
@@ -336,6 +337,7 @@ class Archivio {
   late final garanzie = ArchivioGaranzie(this);
   late final viaggi = ArchivioViaggi(this);
   late final giacenze = ArchivioGiacenze(this);
+  late final pianoRisparmio = ArchivioPianoRisparmio(this);
 
   // ---------------------------------------------------------------- sezione
 

@@ -1,0 +1,96 @@
+import 'package:fondi_core/fondi_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final dicembre = DateTime(2026, 12);
+  final oggi = DateTime(2026, 12, 10);
+
+  DatiPianoRisparmio dati({
+    int entrate = 200000,
+    int abituali = 200000,
+    int necessita = 90000,
+    int accantonamenti = 10000,
+    int liquidi = 450000,
+    List<ObiettivoPiano> obiettivi = const [],
+    int messo = 0,
+    int desideri = 0,
+  }) =>
+      DatiPianoRisparmio(
+        mese: dicembre,
+        oggi: oggi,
+        entrateMeseCent: entrate,
+        entrateAbitualiCent: abituali,
+        necessitaCent: necessita,
+        accantonamentiCent: accantonamenti,
+        liquidiCent: liquidi,
+        obiettivi: obiettivi,
+        messoDaParteCent: messo,
+        desideriSpesiCent: desideri,
+      );
+
+  test('mese normale: con l\'intensita\' piu\' forte si mette da parte di piu\'', () {
+    final forte = calcolaPianoRisparmio(dati(messo: 20000, desideri: 10000));
+    // margine 1.100 €: il 60% = 660 € (33% delle entrate)
+    expect(forte.obiettivoCent, 66000);
+    expect(forte.tasso, closeTo(0.33, 0.001));
+    expect(forte.quote.map((q) => (q.tipo, q.importoCent)), [
+      (TipoQuota.speseAnnuali, 10000),
+      (TipoQuota.fondoCompleto, 56000), // verso i 6 mesi: 5.400 € contro 4.500 €
+    ]);
+    expect(forte.liberoPerDesideriCent, 44000);
+    expect(forte.desideriRestantiCent, 34000);
+    expect(forte.giorniRestanti, 22);
+    expect(forte.desideriAlGiornoCent, 34000 ~/ 22);
+    expect(forte.mancanteCent, 46000);
+    expect(forte.avanzamento, closeTo(20000 / 66000, 0.0001));
+
+    final equilibrato = calcolaPianoRisparmio(dati(), intensita: IntensitaRisparmio.equilibrato);
+    expect(equilibrato.obiettivoCent, 44000);
+    final leggero = calcolaPianoRisparmio(dati(), intensita: IntensitaRisparmio.leggero);
+    expect(leggero.obiettivoCent, 27500);
+    // leggero: fondo di 3 mesi gia' pieno, quindi il resto e' risparmio libero
+    expect(leggero.quote.last.tipo, TipoQuota.libero);
+  });
+
+  test('mese con la tredicesima: quasi tutto l\'extra va da parte', () {
+    final p = calcolaPianoRisparmio(dati(entrate: 370000));
+    expect(p.extraCent, 170000);
+    expect(p.obiettivoCent, 66000 + 153000);
+    expect(p.consiglio, contains('in più del solito'));
+    // variazioni piccole non sono extra
+    expect(calcolaPianoRisparmio(dati(entrate: 220000)).extraCent, 0);
+  });
+
+  test('mese stretto: mai piu\' del margine, prima le spese annuali', () {
+    final p = calcolaPianoRisparmio(dati(necessita: 195000));
+    expect(p.obiettivoCent, 5000);
+    expect(p.meseStretto, isTrue);
+    expect(p.liberoPerDesideriCent, 0);
+    expect(p.consiglio, contains('Mese stretto'));
+  });
+
+  test('obiettivi con data e fondo da costruire', () {
+    final p = calcolaPianoRisparmio(
+      dati(
+        liquidi: 100000,
+        obiettivi: [ObiettivoPiano(nome: 'Auto', alMeseCent: 80000, scadenza: DateTime(2027, 12))],
+      ),
+    );
+    // per arrivare in tempo il piano sale fino all'80% del margine
+    expect(p.obiettivoCent, 88000);
+    final perTipo = {for (final q in p.quote) q.tipo: q};
+    expect(perTipo[TipoQuota.speseAnnuali]!.importoCent, 10000);
+    expect(perTipo[TipoQuota.fondoBase]!.importoCent, 39000); // meta' di quello che resta
+    expect(perTipo[TipoQuota.obiettivo]!.importoCent, 39000);
+    expect(p.obiettiviScoperti.single.nome, 'Auto');
+    expect(p.quote.fold<int>(0, (t, q) => t + q.importoCent), p.obiettivoCent);
+    expect(IntensitaRisparmio.daNome('equilibrato'), IntensitaRisparmio.equilibrato);
+    expect(IntensitaRisparmio.daNome(null), IntensitaRisparmio.forte);
+  });
+
+  test('senza entrate: nessun piano', () {
+    final p = calcolaPianoRisparmio(dati(entrate: 0, abituali: 0));
+    expect(p.obiettivoCent, 0);
+    expect(p.consiglio, contains('Servono le entrate'));
+  });
+}

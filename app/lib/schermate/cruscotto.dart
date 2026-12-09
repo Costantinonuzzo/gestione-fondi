@@ -25,6 +25,7 @@ import 'dettaglio_categoria.dart';
 import 'esporta.dart';
 import 'nuovo_movimento.dart';
 import 'patrimonio.dart';
+import 'piano_risparmio.dart';
 import 'previsione.dart';
 import 'salute.dart';
 import 'viaggi.dart';
@@ -112,7 +113,8 @@ class _Contenuto extends StatelessWidget {
       if (ciSonoConti) ...[
         const TitoloGruppo('In evidenza'),
         const RiquadroPrevisione(),
-        // calcolata su tutti i conti: solo nella vista d'insieme
+        // calcolati su tutti i conti: solo nella vista d'insieme
+        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroPianoRisparmio()),
         const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
       ],
       if (condiviso != null)

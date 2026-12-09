@@ -1417,6 +1417,8 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await attendi(tester);
       }
+      await tester.ensureVisible(find.text('Da mettere da parte'));
+      await attendi(tester);
       await tester.tap(find.text('Da mettere da parte'));
       await aspetta(tester, find.textContaining('Niente da mettere da parte'));
 
@@ -2447,6 +2449,73 @@ void main() {
       blocco.fuori();
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       expect(blocco.bloccato, isFalse);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'piano di risparmio: quanto mettere da parte, intensità e riquadro nel cruscotto',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final adesso = DateTime.now();
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Cointestato',
+          tipo: 'corrente',
+          dataSaldoIniziale: DateTime(adesso.year, adesso.month - 2),
+        );
+        // due mesi interi: 2.000 € di entrate e 800 € di spese senza categoria (necessarie)
+        for (final m in [adesso.month - 2, adesso.month - 1]) {
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: true,
+            importoCent: 200000,
+            data: DateTime(adesso.year, m, 1),
+            descrizione: 'Stipendio',
+          );
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: false,
+            importoCent: 80000,
+            data: DateTime(adesso.year, m, 5),
+            descrizione: 'Spese',
+          );
+        }
+      });
+
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Pianifica').first);
+      await attendi(tester);
+      await tester.tap(find.text('Piano di risparmio'));
+      await aspetta(tester, find.text('Dove vanno'));
+      // forte: il 60% del margine di 1.200 €
+      expect(find.text('720,00 €'), findsWidgets);
+      expect(find.textContaining('Il 36% delle entrate del mese'), findsOneWidget);
+      expect(find.text('Intensità forte'), findsOneWidget);
+      expect(find.text('Fondo emergenza (6 mesi)'), findsOneWidget);
+      expect(find.textContaining('restano 480,00 €'), findsOneWidget);
+
+      await tester.tap(find.text('Equilibrato'));
+      await aspetta(tester, find.text('Intensità equilibrato'));
+      expect(find.text('Intensità equilibrato'), findsOneWidget);
+      expect(find.textContaining('Il 24% delle entrate del mese'), findsOneWidget);
+      expect(find.textContaining('restano 720,00 €'), findsOneWidget);
+      expect(
+        await tester.runAsync(() => archivio.pianoRisparmio.intensita()),
+        IntensitaRisparmio.equilibrato,
+      );
+
+      // nel cruscotto, con l'intensità scelta
+      await tester.tap(find.text('Cruscotto').first);
+      await aspetta(tester, find.textContaining('Piano di risparmio: 480,00 €'));
+      expect(find.text('Piano di risparmio: 480,00 € da mettere da parte'), findsOneWidget);
       await chiudi(tester);
     },
   );
