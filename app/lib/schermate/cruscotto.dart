@@ -282,6 +282,14 @@ class _PanoramicaState extends State<_Panoramica> {
               Expanded(child: _CifraVelo('Risparmio', t.risparmioCent, Icons.savings_outlined, colori.viola)),
             ],
           ),
+          if (t.accantonatoCent > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Di cui ${euro(t.accantonatoCent)} messi da parte (risparmi e investimenti): '
+              'non contano come uscite.',
+              style: testo.bodySmall?.copyWith(color: inchiostro.withValues(alpha: 0.8)),
+            ),
+          ],
         ],
       ),
     );
@@ -706,6 +714,15 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> {
             ),
           ],
         ),
+        if (t.accantonatoCent > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
+            child: Text(
+              'Messi da parte su risparmi e investimenti: ${euro(t.accantonatoCent)} '
+              '(fuori dalle uscite, dentro il risparmio).',
+              style: testo.bodySmall,
+            ),
+          ),
         const SizedBox(height: 4),
         Card(
           child: Padding(

@@ -2,6 +2,7 @@
 /// (e entrate fisse attese) e spese variabili stimate dalla media recente.
 library;
 
+import 'giorni.dart';
 import 'ricorrenze.dart';
 
 DateTime _giorno(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -16,6 +17,8 @@ class ScadenzaPrevista {
     required this.inizio,
     this.fine,
     this.pagamenti = const [],
+    this.stimato = false,
+    this.importiPagati = const [],
   });
 
   final String id;
@@ -27,6 +30,43 @@ class ScadenzaPrevista {
   final DateTime inizio;
   final DateTime? fine;
   final List<DateTime> pagamenti;
+
+  /// Importo che cambia di volta in volta (bollette di luce e gas): la
+  /// previsione usa [importoStimatoScadenza] sui pagamenti gia' fatti.
+  final bool stimato;
+
+  /// Pagamenti collegati con il loro importo (con segno).
+  final List<(DateTime, int)> importiPagati;
+
+  /// Importo atteso per la scadenza del giorno [data].
+  int importoPer(DateTime data) => stimato
+      ? importoStimatoScadenza(importoCent: importoCent, pagati: importiPagati, data: data)
+      : importoCent;
+}
+
+/// Importo atteso di una scadenza il cui prezzo cambia (bollette): la media dei
+/// pagamenti dello stesso periodo dell'anno prima (entro 45 giorni), cosi' la
+/// bolletta del gas d'inverno pesa come l'inverno scorso; altrimenti la media
+/// degli ultimi 3 pagamenti; senza pagamenti, [importoCent] inserito a mano.
+int importoStimatoScadenza({
+  required int importoCent,
+  required List<(DateTime, int)> pagati,
+  required DateTime data,
+}) {
+  final segno = importoCent.sign;
+  final validi = [
+    for (final (d, v) in pagati)
+      if (v != 0 && (segno == 0 || v.sign == segno) && _giorno(d).isBefore(_giorno(data))) (_giorno(d), v),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  if (validi.isEmpty) return importoCent;
+  int media(Iterable<int> v) => (v.fold<int>(0, (t, x) => t + x) / v.length).round();
+  final annoPrima = DateTime(data.year - 1, data.month, data.day);
+  final stagione = [
+    for (final (d, v) in validi)
+      if (giorniTra(annoPrima, d).abs() <= 45) v,
+  ];
+  if (stagione.isNotEmpty) return media(stagione);
+  return media(validi.skip(validi.length > 3 ? validi.length - 3 : 0).map((x) => x.$2));
 }
 
 /// Movimento atteso tra oggi e la fine del periodo.
@@ -75,7 +115,7 @@ class Previsione {
     for (final s in scadenze) {
       final toll = (s.frequenza.giorniPeriodo ~/ 3).clamp(1, 10);
       final pagati = [for (final p in s.pagamenti) _giorno(p)];
-      bool coperta(DateTime d) => pagati.any((p) => p.difference(d).inDays.abs() <= toll);
+      bool coperta(DateTime d) => pagati.any((p) => giorniTra(d, p).abs() <= toll);
       // quella appena passata e non pagata (come nello stato delle scadenze)
       final stato = statoScadenza(
         frequenza: s.frequenza,
@@ -87,11 +127,11 @@ class Previsione {
       final aperta = stato.scadenzaAperta;
       if (aperta != null && aperta.isBefore(o)) {
         voci.add(VocePrevista(
-            scadenzaId: s.id, nome: s.nome, data: o, importoCent: s.importoCent, inRitardo: true));
+            scadenzaId: s.id, nome: s.nome, data: o, importoCent: s.importoPer(aperta), inRitardo: true));
       }
       for (final d in occorrenze(s.frequenza, s.inizio, dal: o, al: fine, fine: s.fine)) {
         if (coperta(d)) continue;
-        voci.add(VocePrevista(scadenzaId: s.id, nome: s.nome, data: d, importoCent: s.importoCent));
+        voci.add(VocePrevista(scadenzaId: s.id, nome: s.nome, data: d, importoCent: s.importoPer(d)));
       }
     }
     voci.sort((a, b) {
@@ -150,6 +190,33 @@ class Previsione {
   }
 }
 
+/// Spese variabili giorno per giorno da movimenti singoli (uscite negative,
+/// rimborsi positivi), con le spese una tantum ridimensionate: un acquisto
+/// molto piu' grande del solito (un elettrodomestico, un regalo importante)
+/// pesa come la soglia, cioe' 3 volte il 90° percentile delle spese (almeno
+/// [sogliaMinimaCent]). Con meno di 20 spese non si tocca nulla.
+Map<DateTime, int> speseVariabiliPerGiorno(
+  Iterable<(DateTime, int)> movimenti, {
+  int sogliaMinimaCent = 10000,
+}) {
+  final uscite = [
+    for (final (_, v) in movimenti)
+      if (v < 0) -v,
+  ]..sort();
+  int? soglia;
+  if (uscite.length >= 20) {
+    final p90 = uscite[((uscite.length * 0.9).ceil() - 1).clamp(0, uscite.length - 1)];
+    soglia = p90 * 3 < sogliaMinimaCent ? sogliaMinimaCent : p90 * 3;
+  }
+  final out = <DateTime, int>{};
+  for (final (d, v) in movimenti) {
+    final g = _giorno(d);
+    final valore = soglia != null && v < -soglia ? -soglia : v;
+    out[g] = (out[g] ?? 0) + valore;
+  }
+  return out;
+}
+
 /// Spesa variabile media al giorno (negativa) dai movimenti non legati a
 /// scadenze degli ultimi [giorni] giorni prima di oggi. [movimenti]: giorno ->
 /// somma di uscite e rimborsi senza scadenza. [primoGiorno]: primo giorno con
@@ -164,7 +231,7 @@ int? spesaGiornalieraMedia({
   final o = _giorno(oggi);
   var dal = DateTime(o.year, o.month, o.day - giorni);
   if (primoGiorno != null && _giorno(primoGiorno).isAfter(dal)) dal = _giorno(primoGiorno);
-  final coperti = o.difference(dal).inDays;
+  final coperti = giorniTra(dal, o);
   if (coperti < minimoGiorni) return null;
   var somma = 0;
   for (final e in movimenti.entries) {

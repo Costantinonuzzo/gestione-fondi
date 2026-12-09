@@ -165,12 +165,7 @@ class GestorePromemoria {
       final ora = await p.ora();
       final ora0 = adesso();
       if (canale.programmabile) {
-        final futuri = pianificaPromemoria(
-          scadenze,
-          dal: ora0,
-          al: ora0.add(const Duration(days: 60)),
-          ora: ora,
-        );
+        final futuri = pianificaPromemoria(scadenze, dal: ora0, al: piuGiorni(ora0, 60), ora: ora);
         await canale.programma(futuri);
         // affidati al sistema: non vanno mostrati di nuovo dall'app
         await p.segnaMostrati(futuri.map((x) => x.chiave));

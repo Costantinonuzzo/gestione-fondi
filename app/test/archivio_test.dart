@@ -624,6 +624,68 @@ void main() {
     expect(scrittore.valori['budget_lines']!.first['riporto'], 0);
   });
 
+  test('budget: affitto gia\' pagato non proiettato, bolletta attesa stimata dai pagamenti', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    for (final (chiave, parent, livello, natura) in [
+      ('spesa.casa', null, 1, null),
+      ('spesa.casa.abitazione', 'spesa.casa', 2, 'fissa'),
+      ('spesa.casa.abitazione.affitto', 'spesa.casa.abitazione', 3, 'fissa'),
+      ('spesa.casa.utenze', 'spesa.casa', 2, 'variabile_ricorrente'),
+      ('spesa.casa.utenze.luce', 'spesa.casa.utenze', 3, 'variabile_ricorrente'),
+      ('spesa.casa.manutenzione', 'spesa.casa', 2, 'variabile'),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, natura) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          'spesa',
+          chiave,
+          chiave,
+          natura,
+        ],
+      );
+    }
+    Future<String> uscita(DateTime data, int cent, String chiave) => archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: cent,
+      data: data,
+      descrizione: chiave,
+      categoryId: idCategoria(chiave),
+    );
+    final luce = [
+      await uscita(DateTime(2026, 9, 20), 5000, 'spesa.casa.utenze.luce'),
+      await uscita(DateTime(2026, 10, 20), 6000, 'spesa.casa.utenze.luce'),
+      await uscita(DateTime(2026, 11, 20), 7000, 'spesa.casa.utenze.luce'),
+    ];
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'bolletta',
+      nome: 'Luce',
+      importoCent: -4000,
+      importoStimato: true,
+      frequenza: const Frequenza(UnitaFrequenza.mese, giorno: 20),
+      inizio: DateTime(2026, 9, 20),
+      accountId: conto,
+      categoryId: idCategoria('spesa.casa.utenze.luce'),
+      movimentiDaCollegare: luce,
+    );
+    await uscita(DateTime(2026, 12, 1), 70000, 'spesa.casa.abitazione.affitto');
+    await uscita(DateTime(2026, 12, 6), 5000, 'spesa.casa.manutenzione');
+
+    final piani = ArchivioPiani(archivio, oggi: () => DateTime(2026, 12, 10));
+    await piani.impostaLimite(spaceId: personale, categoryId: idCategoria('spesa.casa'), importoCent: 100000);
+    final casa = (await piani.budgetDelMese(personale)).righe.single.andamento;
+    expect(casa.spesoCent, 75000);
+    // 700 € fissi + 50 € variabili proiettati sui 21 giorni che restano (+105 €)
+    // + la luce del 20 stimata come la media degli ultimi 3 pagamenti (60 €)
+    expect(casa.previstoCent, 75000 + 10500 + 6000);
+    expect(casa.stato, StatoBudget.ok);
+  });
+
   test('budget con riporto: avanzi e sforamenti dei mesi passati si sommano al limite', () async {
     final personale = await spazioPersonale();
     final conto = await archivio.creaConto(
@@ -3132,6 +3194,68 @@ void main() {
     expect(s.fondo.mesiCoperti, 3);
     expect(perChiave['debiti']!.valore, formattaEuro(600000));
     expect(perChiave['debiti']!.livello, LivelloSalute.discreto);
+  });
+
+  test('soldi messi da parte: fuori dalle uscite ovunque, dentro il risparmio', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    for (final (chiave, parent, livello, conta) in [
+      ('spesa.risparmio', null, 1, 0),
+      ('spesa.risparmio.accantonamenti', 'spesa.risparmio', 2, 0),
+      ('spesa.risparmio.accantonamenti.salvadanaio_revolut', 'spesa.risparmio.accantonamenti', 3, 0),
+      ('spesa.altro', null, 1, 1),
+      ('spesa.altro.varie', 'spesa.altro', 2, 1),
+      ('spesa.altro.varie.rettifica_saldo', 'spesa.altro.varie', 3, 0),
+      ('spesa.svago', null, 1, 1),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, conta_come_spesa) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          'spesa',
+          chiave,
+          chiave,
+          conta,
+        ],
+      );
+    }
+    final adesso = DateTime.now();
+    final mese = DateTime(adesso.year, adesso.month);
+    Future<void> uscita(int cent, String chiave) => archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: cent,
+      data: mese,
+      descrizione: chiave,
+      categoryId: idCategoria(chiave),
+    );
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: true,
+      importoCent: 200000,
+      data: mese,
+      descrizione: 'Stipendio',
+    );
+    await uscita(50000, 'spesa.risparmio.accantonamenti.salvadanaio_revolut');
+    await uscita(30000, 'spesa.svago');
+    await uscita(1000, 'spesa.altro.varie.rettifica_saldo');
+
+    final t = await archivio.totaliMese(mese).first;
+    expect(t.entrateCent, 200000);
+    expect(t.usciteCent, 30000);
+    expect(t.accantonatoCent, 50000);
+    expect(t.risparmioCent, 170000);
+    final andamento = await archivio.andamento(oggi: adesso).first;
+    expect(andamento.last.$2.usciteCent, 30000);
+    expect(andamento.last.$2.accantonatoCent, 50000);
+    final analisi = await archivio.analisi(da: mese, a: mese).first;
+    expect(analisi.totali[chiaveMese(mese)]!.usciteCent, 30000);
+    expect(analisi.totali[chiaveMese(mese)]!.accantonatoCent, 50000);
+    final widget = await datiWidget(archivio, adesso: adesso);
+    expect(widget.speso, contains(formattaEuro(30000)));
   });
 
   test('soldi con gli amici: chi deve quanto, restituzioni, promemoria come avviso', () async {

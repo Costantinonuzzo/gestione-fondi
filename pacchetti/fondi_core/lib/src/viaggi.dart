@@ -3,6 +3,7 @@
 /// viaggio.
 library;
 
+import 'giorni.dart';
 import 'avvisi.dart';
 import 'denaro.dart';
 
@@ -69,7 +70,7 @@ class Viaggio {
   final String? tagId;
   final String? note;
 
-  int get giorni => _giorno(al).difference(_giorno(dal)).inDays + 1;
+  int get giorni => giorniTra(dal, al) + 1;
 
   bool get conValuta => valuta != null && valuta != 'EUR' && cambio != null && cambio! > 0;
 
@@ -149,7 +150,7 @@ class RiepilogoViaggio {
   int get giorniPassati => switch (viaggio.stato(oggi)) {
         StatoViaggio.futuro => 0,
         StatoViaggio.finito => viaggio.giorni,
-        StatoViaggio.inCorso => oggi.difference(_giorno(viaggio.dal)).inDays + 1,
+        StatoViaggio.inCorso => giorniTra(viaggio.dal, oggi) + 1,
       };
 
   /// Spesa media per giorno passato (null prima della partenza).
@@ -163,7 +164,7 @@ class RiepilogoViaggio {
   int? get alGiornoCent {
     final r = restanteCent;
     if (r == null || viaggio.stato(oggi) != StatoViaggio.inCorso) return null;
-    final mancano = _giorno(viaggio.al).difference(oggi).inDays + 1;
+    final mancano = giorniTra(oggi, viaggio.al) + 1;
     return r <= 0 ? 0 : (r / mancano).round();
   }
 }

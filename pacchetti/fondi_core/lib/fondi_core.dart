@@ -6,6 +6,7 @@ export 'src/abbonamenti.dart';
 export 'src/amici.dart';
 export 'src/flusso.dart';
 export 'src/garanzie.dart';
+export 'src/giorni.dart';
 export 'src/lettura_scontrino.dart';
 export 'src/accantonamenti.dart';
 export 'src/analisi.dart';

@@ -36,6 +36,44 @@ void main() {
     expect(b(0, 100, DateTime(2026, 12, 10)).stato, StatoBudget.superato);
   });
 
+  test('budget: l\'affitto pagato a inizio mese non si proietta sui giorni che restano', () {
+    // casa: limite 900 €, affitto 700 € pagato il 1, 50 € di altre spese al 10
+    final conFisso = AndamentoBudget(
+      limiteCent: 90000,
+      spesoCent: 75000,
+      fissoCent: 70000,
+      mese: dicembre,
+      oggi: DateTime(2026, 12, 10),
+    );
+    expect(conFisso.previstoCent, 75000 + 10500); // solo i 50 € variabili: +105 € in 21 giorni
+    expect(conFisso.stato, StatoBudget.attenzione); // gia' oltre l'80%, ma la proiezione e' sotto il limite
+    final senza =
+        AndamentoBudget(limiteCent: 90000, spesoCent: 75000, mese: dicembre, oggi: DateTime(2026, 12, 10));
+    expect(senza.previstoCent, 232500); // prima: 750 € * 31 / 10
+
+    // bolletta ancora da pagare: entra nella previsione anche nei primi giorni
+    final atteso = AndamentoBudget(
+      limiteCent: 20000,
+      spesoCent: 3000,
+      attesoCent: 18000,
+      mese: dicembre,
+      oggi: DateTime(2026, 12, 2),
+    );
+    expect(atteso.previstoCent, 21000);
+    expect(atteso.stato, StatoBudget.attenzione);
+    // mese passato: l'atteso non conta piu'
+    expect(
+      AndamentoBudget(
+        limiteCent: 20000,
+        spesoCent: 3000,
+        attesoCent: 18000,
+        mese: DateTime(2026, 11),
+        oggi: DateTime(2026, 12, 2),
+      ).previstoCent,
+      3000,
+    );
+  });
+
   test('limite suggerito: media arrotondata ai 5 euro', () {
     expect(limiteSuggerito([31000, 28000, 35500]), 31500);
     expect(limiteSuggerito([10000]), 10000);

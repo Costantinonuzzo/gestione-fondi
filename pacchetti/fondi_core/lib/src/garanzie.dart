@@ -4,6 +4,7 @@
 /// acquisti "durevoli" (elettrodomestici, telefoni, computer, mobili...).
 library;
 
+import 'giorni.dart';
 import 'avvisi.dart';
 import 'denaro.dart';
 
@@ -71,7 +72,7 @@ class Garanzia {
   final String? note;
 
   /// Giorni alla scadenza (negativi se gia' scaduta).
-  int giorniAllaScadenza(DateTime oggi) => _giorno(scadenza).difference(_giorno(oggi)).inDays;
+  int giorniAllaScadenza(DateTime oggi) => giorniTra(oggi, scadenza);
 
   StatoGaranzia stato(DateTime oggi) {
     final g = giorniAllaScadenza(oggi);
@@ -82,9 +83,9 @@ class Garanzia {
 
   /// Quota di tempo gia' passata, da 0 a 1 (per la barra).
   double trascorso(DateTime oggi) {
-    final tot = _giorno(scadenza).difference(_giorno(dataAcquisto)).inDays;
+    final tot = giorniTra(dataAcquisto, scadenza);
     if (tot <= 0) return 1;
-    final fatto = _giorno(oggi).difference(_giorno(dataAcquisto)).inDays;
+    final fatto = giorniTra(dataAcquisto, oggi);
     return (fatto / tot).clamp(0.0, 1.0);
   }
 }

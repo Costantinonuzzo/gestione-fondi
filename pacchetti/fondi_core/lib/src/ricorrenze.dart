@@ -3,6 +3,8 @@
 /// pagamento e costo mensile equivalente.
 library;
 
+import 'giorni.dart';
+
 enum UnitaFrequenza { settimana, mese, anno }
 
 /// Una frequenza come "ogni 2 mesi il giorno 5" o "ogni anno il 31 gennaio".
@@ -216,23 +218,23 @@ StatoScadenza statoScadenza({
   final oggiG = _giorno(oggi);
   final toll = tolleranza ?? (frequenza.giorniPeriodo ~/ 3).clamp(1, 10);
   final pagati = [for (final p in pagamenti) _giorno(p)]..sort();
-  bool coperta(DateTime s) => pagati.any((p) => p.difference(s).inDays.abs() <= toll);
+  bool coperta(DateTime s) => pagati.any((p) => giorniTra(s, p).abs() <= toll);
 
   // l'ultima scadenza passata conta solo se e' recente: quelle vecchie senza
   // pagamenti registrati sono precedenti all'uso dell'app
-  final passate = occorrenze(frequenza, inizio,
-          dal: oggiG.subtract(Duration(days: frequenza.giorniPeriodo)), al: oggiG, fine: fine)
-      .toList();
+  final passate =
+      occorrenze(frequenza, inizio, dal: piuGiorni(oggiG, -frequenza.giorniPeriodo), al: oggiG, fine: fine)
+          .toList();
   final ultima = passate.isEmpty ? null : passate.last;
-  var prossima = prossimaData(frequenza, inizio, oggiG.add(const Duration(days: 1)), fine: fine);
+  var prossima = prossimaData(frequenza, inizio, piuGiorni(oggiG, 1), fine: fine);
   // pagata in anticipo: si passa a quella dopo
   if (prossima != null && coperta(prossima)) {
-    prossima = prossimaData(frequenza, inizio, prossima.add(const Duration(days: 1)), fine: fine);
+    prossima = prossimaData(frequenza, inizio, piuGiorni(prossima, 1), fine: fine);
   }
   // una spesa prevista una volta sola, passata da due settimane, e' chiusa anche
   // senza un pagamento collegato (spesso non c'e' un testo per riconoscerlo)
   final finestra = eUnaTantum(inizio, fine) ? 14 : frequenza.giorniPeriodo ~/ 2;
-  final aperta = ultima != null && !coperta(ultima) && oggiG.difference(ultima).inDays <= finestra;
+  final aperta = ultima != null && !coperta(ultima) && giorniTra(ultima, oggiG) <= finestra;
   return StatoScadenza(
     prossima: aperta ? ultima : prossima,
     stato: aperta ? StatoPagamento.daVerificare : StatoPagamento.inRegola,

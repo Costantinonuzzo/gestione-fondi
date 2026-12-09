@@ -107,7 +107,7 @@ void main() {
   });
 
   test('giorni tra due date, anche col cambio dell\'ora', () {
-    final g = giorniTra(DateTime(2026, 3, 28), DateTime(2026, 3, 30, 23));
+    final g = elencoGiorni(DateTime(2026, 3, 28), DateTime(2026, 3, 30, 23));
     expect(g, [DateTime(2026, 3, 28), DateTime(2026, 3, 29), DateTime(2026, 3, 30)]);
   });
 }

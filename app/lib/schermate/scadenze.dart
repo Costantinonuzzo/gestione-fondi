@@ -230,11 +230,7 @@ class _Proposte extends StatelessWidget {
 
 String _quando(DateTime d) {
   final oggi = DateTime.now();
-  final giorni = DateTime(
-    d.year,
-    d.month,
-    d.day,
-  ).difference(DateTime(oggi.year, oggi.month, oggi.day)).inDays;
+  final giorni = giorniTra(oggi, d);
   return switch (giorni) {
     0 => 'oggi',
     1 => 'domani',

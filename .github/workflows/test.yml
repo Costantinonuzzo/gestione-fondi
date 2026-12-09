@@ -42,7 +42,10 @@ jobs:
       - uses: dart-lang/setup-dart@v1
       - run: dart pub get
       - run: dart analyze --fatal-infos
+      # come sui dispositivi: ora italiana, con il cambio dell'ora legale
       - run: dart test
+        env:
+          TZ: Europe/Rome
 
   app:
     runs-on: ubuntu-24.04
@@ -57,6 +60,8 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+        env:
+          TZ: Europe/Rome
 
   windows:
     needs: app

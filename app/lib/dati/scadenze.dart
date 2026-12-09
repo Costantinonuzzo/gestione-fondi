@@ -43,6 +43,7 @@ class Scadenza {
     this.note,
     this.numeroPagamenti = 0,
     this.pagamenti = const [],
+    this.importiPagati = const [],
     this.giorniPreavviso = preavvisoPredefinito,
   });
 
@@ -75,6 +76,9 @@ class Scadenza {
   /// Date dei pagamenti collegati.
   final List<DateTime> pagamenti;
 
+  /// Pagamenti collegati con il loro importo (con segno), dal piu' vecchio.
+  final List<(DateTime, int)> importiPagati;
+
   /// Giorni prima della scadenza in cui arriva il promemoria (vuoto = nessuno).
   final List<int> giorniPreavviso;
 
@@ -89,6 +93,20 @@ class Scadenza {
       ? 'Una volta sola: ${inizio.day} ${nomeMese(inizio.month)} ${inizio.year}'
       : descriviFrequenza(frequenza, inizio);
   Settore get settore => settorePer(chiaveCategoria: chiaveCategoria, tipo: tipo, entrata: entrata);
+
+  /// La scadenza per la previsione: con l'importo stimato le bollette pesano
+  /// come lo stesso periodo dell'anno prima o come gli ultimi pagamenti.
+  ScadenzaPrevista get prevista => ScadenzaPrevista(
+    id: id,
+    nome: nome,
+    importoCent: importoCent,
+    frequenza: frequenza,
+    inizio: inizio,
+    fine: fine,
+    pagamenti: pagamenti,
+    stimato: importoStimato,
+    importiPagati: importiPagati,
+  );
 }
 
 String _data(DateTime d) =>
@@ -106,7 +124,9 @@ class ArchivioScadenze {
   static const _sql = '''
     SELECT r.*, a.nome AS conto, COALESCE(c.chiave, p.chiave, n.chiave) AS chiave_categoria,
            (SELECT group_concat(t.data) FROM transactions t
-             WHERE t.recurrence_id = r.id AND t.deleted_at IS NULL) AS pagamenti
+             WHERE t.recurrence_id = r.id AND t.deleted_at IS NULL) AS pagamenti,
+           (SELECT group_concat(x) FROM (SELECT t.data || '=' || t.importo_cent AS x FROM transactions t
+             WHERE t.recurrence_id = r.id AND t.deleted_at IS NULL ORDER BY t.data)) AS importi_pagati
     FROM recurrences r
     LEFT JOIN accounts a ON a.id = r.account_id
     LEFT JOIN categories c ON c.id = r.category_id
@@ -145,6 +165,11 @@ class ArchivioScadenze {
       note: x['note'] as String?,
       numeroPagamenti: pagamenti.length,
       pagamenti: pagamenti,
+      importiPagati: [
+        for (final p in ((x['importi_pagati'] as String?) ?? '').split(','))
+          if (p.split('=') case [final d, final v])
+            if ((DateTime.tryParse(d), int.tryParse(v)) case (final DateTime g, final int c)) (g, c),
+      ],
       giorniPreavviso: leggiPreavviso(x['giorni_preavviso'] as String?),
       stato: statoScadenza(
         frequenza: frequenza,

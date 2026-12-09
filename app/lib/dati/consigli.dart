@@ -123,14 +123,13 @@ class ArchivioConsigli {
     final db = archivio.db;
     final albero = await archivio.categorie().first;
 
-    // entrate e uscite come nel cruscotto
+    // entrate e spese vere come nel cruscotto (i soldi messi da parte non sono spese)
     final totali = {
       for (final x in await db.getAll(
         '''
-        SELECT substr(t.data, 1, 7) AS mese,
-          COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
-          COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
+        SELECT substr(t.data, 1, 7) AS mese, $sqlTotali
         FROM transactions t
+        $sqlUnioneCategorie
         WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
         GROUP BY mese
       ''',

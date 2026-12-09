@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fondi_core/fondi_core.dart' show giorniTra;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -323,7 +324,7 @@ class _SchedaConto extends StatelessWidget {
     final schema = Theme.of(context).colorScheme;
     final testo = Theme.of(context).textTheme;
     final c = collegamento;
-    final giorniAllaScadenza = c?.validoFino?.difference(DateTime.now()).inDays;
+    final giorniAllaScadenza = c?.validoFino == null ? null : giorniTra(DateTime.now(), c!.validoFino!);
 
     final (IconData icona, Color colore, String stato) = switch (c?.stato) {
       null => (Icons.link_off, schema.onSurfaceVariant, 'Non collegato'),

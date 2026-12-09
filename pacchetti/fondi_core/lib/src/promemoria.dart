@@ -1,6 +1,7 @@
 /// Promemoria delle scadenze: quali avvisi mostrare e quando.
 library;
 
+import 'giorni.dart';
 import 'denaro.dart';
 import 'ricorrenze.dart';
 
@@ -89,7 +90,7 @@ class Promemoria {
         scadenza: scadenza,
         nome: nome,
         importoCent: importoCent,
-        giorni: scadenza.difference(DateTime(oggi.year, oggi.month, oggi.day)).inDays,
+        giorni: giorniTra(oggi, scadenza),
       );
 
   /// Numero stabile (31 bit) per il sistema delle notifiche.
@@ -139,7 +140,7 @@ List<Promemoria> pianificaPromemoria(
       al: DateTime(al.year, al.month, al.day + massimoPreavviso),
       fine: s.fine,
     )) {
-      if (pagati.any((p) => p.difference(d).inDays.abs() <= tolleranza)) continue;
+      if (pagati.any((p) => giorniTra(d, p).abs() <= tolleranza)) continue;
       for (final g in preavvisi) {
         final quando = DateTime(d.year, d.month, d.day - g, ora);
         if (quando.isBefore(dal) || quando.isAfter(al)) continue;

@@ -1,6 +1,8 @@
 /// Letture dei contatori (luce, gas, acqua) e consumi tra una lettura e l'altra.
 library;
 
+import 'giorni.dart';
+
 /// Unita' ammesse dal database.
 const unitaContatore = ['kWh', 'Smc', 'm3'];
 
@@ -42,7 +44,7 @@ class PeriodoConsumo {
   final double consumo;
 
   int get giorni {
-    final g = DateTime.utc(a.year, a.month, a.day).difference(DateTime.utc(da.year, da.month, da.day)).inDays;
+    final g = giorniTra(da, a);
     return g < 1 ? 1 : g;
   }
 
@@ -107,7 +109,7 @@ class AnalisiConsumi {
         final mese = DateTime(giorno.year, giorno.month);
         final inizioDopo = DateTime.utc(giorno.year, giorno.month + 1);
         final fino = inizioDopo.isBefore(fine) ? inizioDopo : fine;
-        final giorni = fino.difference(giorno).inDays;
+        final giorni = giorniTra(giorno, fino);
         out.update(mese, (v) => v + quota * giorni, ifAbsent: () => quota * giorni);
         giorno = fino;
       }
@@ -122,12 +124,12 @@ double? _consumoTra(List<PeriodoConsumo> periodi, DateTime da, DateTime a) {
   for (final p in periodi) {
     final inizio = p.da.isAfter(da) ? p.da : da;
     final fine = p.a.isBefore(a) ? p.a : a;
-    final g = fine.difference(inizio).inDays;
+    final g = giorniTra(inizio, fine);
     if (g <= 0) continue;
     consumo += p.alGiorno * g;
     giorni += g;
   }
-  final attesi = a.difference(da).inDays;
+  final attesi = giorniTra(da, a);
   // serve almeno l'80% del tratto coperto da letture
   return attesi <= 0 || giorni < attesi * 0.8 ? null : consumo * attesi / giorni;
 }
@@ -193,7 +195,7 @@ AnalisiConsumi analizzaConsumi(
       final limite = oggi ?? DateTime.now();
       var fineBollette = fine.add(ritardo);
       if (fineBollette.isAfter(limite)) fineBollette = limite;
-      final inizioBollette = fineBollette.subtract(Duration(days: giorni));
+      final inizioBollette = piuGiorni(fineBollette, -giorni);
       final consumato =
           _consumoTra(periodi, inizioBollette.subtract(ritardo), fineBollette.subtract(ritardo));
       final pagato = pagamenti

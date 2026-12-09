@@ -2,6 +2,7 @@
 /// bollette, canoni, stipendio) e li propone come scadenze.
 library;
 
+import 'giorni.dart';
 import 'regole.dart';
 import 'ricorrenze.dart';
 
@@ -105,7 +106,7 @@ List<RicorrenzaProposta> rilevaRicorrenze(
     if (serie.length < 2) continue;
 
     final intervalli = [
-      for (var i = 1; i < serie.length; i++) serie[i].data.difference(serie[i - 1].data).inDays,
+      for (var i = 1; i < serie.length; i++) giorniTra(serie[i - 1].data, serie[i].data),
     ];
     final ordinati = [...intervalli]..sort();
     final mediano = ordinati[ordinati.length ~/ 2];
@@ -129,7 +130,7 @@ List<RicorrenzaProposta> rilevaRicorrenze(
 
     final ultimo = serie.last;
     // ricorrenza interrotta: nessun pagamento da piu' di un periodo e mezzo
-    if (oggi.difference(ultimo.data).inDays > frequenza.giorniPeriodo * 1.5) continue;
+    if (giorniTra(ultimo.data, oggi) > frequenza.giorniPeriodo * 1.5) continue;
 
     final regolare = Frequenza(frequenza.unita,
         intervallo: frequenza.intervallo,

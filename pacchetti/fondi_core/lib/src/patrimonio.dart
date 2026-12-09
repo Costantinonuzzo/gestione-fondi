@@ -64,7 +64,7 @@ class MovimentoGiorno {
 DateTime _giorno(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// I giorni da [dal] ad [al] compresi.
-List<DateTime> giorniTra(DateTime dal, DateTime al) {
+List<DateTime> elencoGiorni(DateTime dal, DateTime al) {
   final fine = _giorno(al);
   return [for (var g = _giorno(dal); !g.isAfter(fine); g = DateTime(g.year, g.month, g.day + 1)) g];
 }
@@ -79,7 +79,7 @@ class AndamentoSaldi {
     required DateTime dal,
     required DateTime al,
   }) {
-    final giorni = giorniTra(dal, al);
+    final giorni = elencoGiorni(dal, al);
     final perGiorno = <String, Map<DateTime, int>>{};
     for (final m in movimenti) {
       final g = _giorno(m.giorno);

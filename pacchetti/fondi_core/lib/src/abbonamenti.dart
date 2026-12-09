@@ -2,6 +2,7 @@
 /// quali sono aumentati, quali sembrano doppi e quali non si pagano piu'.
 library;
 
+import 'giorni.dart';
 import 'ricorrenze.dart';
 
 /// Una scadenza come serve al controllo.
@@ -157,7 +158,7 @@ ControlloAbbonamenti controllaAbbonamenti(List<VoceAbbonamento> voci, {required 
   for (final v in abbonamenti) {
     if (v.pagamenti.isEmpty) continue;
     final ultimo = v.pagamenti.last.$1;
-    final giorni = o.difference(DateTime(ultimo.year, ultimo.month, ultimo.day)).inDays;
+    final giorni = giorniTra(ultimo, o);
     // due periodi interi senza pagamenti, con un po' di margine
     if (giorni > v.frequenza.giorniPeriodo * 2 + 10) fermi.add(Fermo(v, ultimo: ultimo, giorni: giorni));
   }

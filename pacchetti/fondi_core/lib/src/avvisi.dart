@@ -4,6 +4,7 @@
 /// della settimana.
 library;
 
+import 'giorni.dart';
 import 'coppia.dart';
 import 'denaro.dart';
 import 'piani.dart';
@@ -185,7 +186,7 @@ List<Avviso> avvisiMovimenti({
             x.accountId == m.accountId &&
             x.importoCent == m.importoCent &&
             _normalizza(x.descrizione) == testo &&
-            x.data.difference(m.data).inDays.abs() <= 2,
+            giorniTra(m.data, x.data).abs() <= 2,
       );
       if (gemello.isEmpty) continue;
       final altro = gemello.first;

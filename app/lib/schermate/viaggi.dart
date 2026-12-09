@@ -29,7 +29,7 @@ String periodoViaggio(Viaggio v) {
 (IconData, String) _stato(Viaggio v, DateTime oggi) {
   switch (v.stato(oggi)) {
     case StatoViaggio.futuro:
-      final mancano = v.dal.difference(oggi).inDays;
+      final mancano = giorniTra(oggi, v.dal);
       return (Icons.flight_takeoff, mancano == 1 ? 'Domani' : 'Tra $mancano giorni');
     case StatoViaggio.inCorso:
       return (Icons.luggage_outlined, 'In corso');
@@ -606,7 +606,7 @@ class _EditorViaggioState extends State<_EditorViaggio> {
   late final _note = TextEditingController(text: e?.note ?? '');
   late DateTimeRange _periodo = DateTimeRange(
     start: e?.dal ?? _oggi(),
-    end: e?.al ?? _oggi().add(const Duration(days: 6)),
+    end: e?.al ?? piuGiorni(_oggi(), 6),
   );
   late String _valuta = e?.valuta ?? 'EUR';
   List<Spazio> _spazi = const [];
@@ -718,7 +718,7 @@ class _EditorViaggioState extends State<_EditorViaggio> {
                 subtitle: Text(
                   p.start == p.end
                       ? _lungo.format(p.start)
-                      : '${_lungo.format(p.start)} – ${_lungo.format(p.end)} (${p.duration.inDays + 1} giorni)',
+                      : '${_lungo.format(p.start)} – ${_lungo.format(p.end)} (${giorniTra(p.start, p.end) + 1} giorni)',
                 ),
                 onTap: _scegliPeriodo,
               ),

@@ -7,9 +7,14 @@ String chiaveMese(DateTime m) => '${m.year.toString().padLeft(4, '0')}-${m.month
 
 /// Entrate e uscite (positive) di un mese.
 class TotaliAnalisi {
-  const TotaliAnalisi(this.entrateCent, this.usciteCent);
+  const TotaliAnalisi(this.entrateCent, this.usciteCent, {this.accantonatoCent = 0});
   final int entrateCent;
+
+  /// Spese vere, senza i soldi messi da parte.
   final int usciteCent;
+
+  /// Versamenti verso risparmi e investimenti.
+  final int accantonatoCent;
   int get risparmioCent => entrateCent - usciteCent;
 }
 

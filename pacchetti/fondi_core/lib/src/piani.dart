@@ -1,6 +1,10 @@
 /// Budget mensili per categoria e obiettivi di risparmio: i calcoli.
 library;
 
+import 'dart:math' as math;
+
+import 'giorni.dart';
+
 enum StatoBudget {
   /// Entro il limite e al ritmo giusto.
   ok,
@@ -18,17 +22,28 @@ class AndamentoBudget {
   AndamentoBudget._(this.limiteCent, this.spesoCent, this.previstoCent, this.stato);
 
   /// [spesoCent] positivo (spesa netta del mese). [mese] = primo giorno del mese.
+  /// [fissoCent]: la parte dello speso che non si ripete nel mese (affitto,
+  /// bollette, abbonamenti gia' pagati): non va proiettata sui giorni che restano.
+  /// [attesoCent]: spese fisse ancora da pagare entro fine mese (positivo).
   factory AndamentoBudget({
     required int limiteCent,
     required int spesoCent,
     required DateTime mese,
     required DateTime oggi,
+    int fissoCent = 0,
+    int attesoCent = 0,
   }) {
     final inCorso = oggi.year == mese.year && oggi.month == mese.month;
     final giorni = _giorniNelMese(mese);
-    // nei primi giorni la proiezione non dice ancora nulla
-    final previsto =
-        inCorso && oggi.day >= 5 && oggi.day < giorni ? (spesoCent * giorni / oggi.day).round() : spesoCent;
+    var previsto = spesoCent;
+    if (inCorso) {
+      previsto += math.max(0, attesoCent);
+      // nei primi giorni la proiezione delle spese variabili non dice ancora nulla
+      if (oggi.day >= 5 && oggi.day < giorni) {
+        final variabile = math.max(0, spesoCent - math.max(0, fissoCent));
+        previsto += (variabile * (giorni - oggi.day) / oggi.day).round();
+      }
+    }
     final StatoBudget stato;
     if (spesoCent > limiteCent) {
       stato = StatoBudget.superato;
@@ -43,7 +58,9 @@ class AndamentoBudget {
   final int limiteCent;
   final int spesoCent;
 
-  /// Spesa a fine mese se si continua al ritmo dei giorni passati.
+  /// Spesa a fine mese se si continua al ritmo dei giorni passati: le spese
+  /// variabili proiettate sui giorni che restano, piu' le fisse gia' pagate e
+  /// quelle ancora attese.
   final int previstoCent;
   final StatoBudget stato;
 
@@ -118,8 +135,8 @@ class AndamentoObiettivo {
   int? get attesoOggiCent {
     final s = scadenza, i = _inizio;
     if (s == null || i == null || !s.isAfter(i)) return null;
-    final totale = s.difference(i).inDays;
-    final passati = _oggi.difference(i).inDays.clamp(0, totale);
+    final totale = giorniTra(i, s);
+    final passati = giorniTra(i, _oggi).clamp(0, totale);
     return (obiettivoCent * passati / totale).round();
   }
 

@@ -65,8 +65,9 @@ Future<DatiWidget> datiWidget(Archivio archivio, {DateTime? adesso}) async {
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   final mese = await archivio.db.get(
     '''
-    SELECT COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
+    SELECT $sqlTotali
     FROM transactions t
+    $sqlUnioneCategorie
     WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
     ''',
     [g(DateTime(ora.year, ora.month)), g(DateTime(ora.year, ora.month + 1))],
@@ -89,7 +90,7 @@ Future<DatiWidget> datiWidget(Archivio archivio, {DateTime? adesso}) async {
     scadenza: prossima == null || p == null
         ? 'Nessuna scadenza in arrivo'
         : 'Prossima: ${prossima.nome} ${formattaEuro(-prossima.importoCent)} · '
-              '${p == oggi ? 'oggi' : (p == oggi.add(const Duration(days: 1)) ? 'domani' : _giorno(p))}',
+              '${p == oggi ? 'oggi' : (p == piuGiorni(oggi, 1) ? 'domani' : _giorno(p))}',
     aggiornato: aggiornato,
   );
 }

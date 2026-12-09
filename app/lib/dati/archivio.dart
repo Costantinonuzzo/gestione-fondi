@@ -271,11 +271,46 @@ class EsitoSalvataggio {
 }
 
 class TotaliMese {
-  TotaliMese(this.entrateCent, this.usciteCent);
+  TotaliMese(this.entrateCent, this.usciteCent, {this.accantonatoCent = 0});
   final int entrateCent;
+
+  /// Spese vere: senza i soldi messi da parte e senza le rettifiche di saldo.
   final int usciteCent;
+
+  /// Versamenti verso risparmi e investimenti (salvadanaio, conto deposito, PAC...):
+  /// escono dal conto ma restano tuoi, quindi non sono spese.
+  final int accantonatoCent;
+
+  /// Quanto resta delle entrate dopo le spese (comprende i soldi messi da parte).
   int get risparmioCent => entrateCent - usciteCent;
 }
+
+/// Somme di entrate, spese vere e soldi messi da parte, divisioni comprese.
+/// Le categorie che non contano come spesa (risparmi, investimenti, rettifica
+/// del saldo) restano fuori dalle uscite, come nei resoconti Excel e PDF.
+/// Va usato con [sqlUnioneCategorie] e l'alias `t` per i movimenti.
+const sqlTotali = '''
+  COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END), 0)
+    AS entrate,
+  COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') AND COALESCE(c.conta_come_spesa, 1) = 1
+    THEN -COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END), 0) AS uscite,
+  COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') AND COALESCE(c.conta_come_spesa, 1) = 0
+    AND COALESCE(c.chiave, '') <> 'spesa.altro.varie.rettifica_saldo'
+    THEN -COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END), 0) AS accantonato
+''';
+
+/// Divisioni e categorie dei movimenti, per [sqlTotali].
+const sqlUnioneCategorie = '''
+  LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+  LEFT JOIN categories c ON c.id = s.category_id
+''';
+
+/// [TotaliMese] da una riga con le colonne di [sqlTotali].
+TotaliMese totaliDaRiga(Map<String, Object?> r) => TotaliMese(
+  r['entrate'] as int? ?? 0,
+  r['uscite'] as int? ?? 0,
+  accantonatoCent: r['accantonato'] as int? ?? 0,
+);
 
 /// Letture e scritture sul database locale. Ogni scrittura finisce nella coda
 /// di invio di PowerSync e da li' a Supabase e agli altri dispositivi.
@@ -584,7 +619,8 @@ class Archivio {
     ];
   }
 
-  /// Entrate e uscite del mese (giroconti esclusi, rimborsi sottratti dalle uscite).
+  /// Entrate, spese e soldi messi da parte nel mese (giroconti esclusi, rimborsi
+  /// sottratti dalle uscite).
   Stream<TotaliMese> totaliMese(DateTime mese) {
     final inizio = DateTime(mese.year, mese.month);
     final fine = DateTime(mese.year, mese.month + 1);
@@ -592,15 +628,14 @@ class Archivio {
       (tipo) => db
           .watch(
             '''
-      SELECT
-        COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
-        COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
+      SELECT $sqlTotali
       FROM transactions t
+      $sqlUnioneCategorie
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?$_soloSezione
     ''',
             parameters: [_data(inizio), _data(fine), tipo, tipo],
           )
-          .map((r) => TotaliMese(r.first['entrate'] as int, r.first['uscite'] as int)),
+          .map((r) => totaliDaRiga(r.first)),
     );
   }
 
@@ -636,19 +671,16 @@ class Archivio {
       (tipo) => db
           .watch(
             '''
-      SELECT substr(t.data, 1, 7) AS mese,
-        COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
-        COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0) AS uscite
+      SELECT substr(t.data, 1, 7) AS mese, $sqlTotali
       FROM transactions t
+      $sqlUnioneCategorie
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ?$_soloSezione
       GROUP BY mese
     ''',
             parameters: [_data(primo), tipo, tipo],
           )
           .map((r) {
-            final perMese = {
-              for (final x in r) x['mese'] as String: TotaliMese(x['entrate'] as int, x['uscite'] as int),
-            };
+            final perMese = {for (final x in r) x['mese'] as String: totaliDaRiga(x)};
             return [
               for (var i = 0; i < mesi; i++)
                 if (DateTime(primo.year, primo.month + i) case final m)

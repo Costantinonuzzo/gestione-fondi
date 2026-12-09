@@ -147,7 +147,7 @@ class ArchivioViaggi {
                             WHERE tt.transaction_id = t.id AND lower(g.nome) = lower(?))
           ORDER BY t.data, t.created_at
           ''',
-          [_data(v.dal.subtract(const Duration(days: 1))), _data(v.al.add(const Duration(days: 1))), nome],
+          [_data(piuGiorni(v.dal, -1)), _data(piuGiorni(v.al, 1)), nome],
         );
         return [
           for (final x in righe)

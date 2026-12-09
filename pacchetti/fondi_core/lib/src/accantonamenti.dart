@@ -4,6 +4,7 @@
 /// ci sono gia'.
 library;
 
+import 'giorni.dart';
 import 'ricorrenze.dart';
 
 /// Le spese con un periodo da questo numero di giorni in su si preparano
@@ -108,8 +109,8 @@ Accantonamenti calcolaAccantonamenti(Iterable<SpesaDaAccantonare> spese, {requir
       var dal = _giorno(s.creata ?? o);
       if (dal.isAfter(o)) dal = o;
       if (!dal.isBefore(quando)) dal = o;
-      final totale = quando.difference(dal).inDays;
-      final passati = o.difference(dal).inDays;
+      final totale = giorniTra(dal, quando);
+      final passati = giorniTra(dal, o);
       final daAvere = totale <= 0 ? 0 : (s.importoCent * passati / totale).round();
       final mesiTotali = _mesi(dal, quando);
       final mancanti = _mesi(o, quando);
@@ -137,13 +138,13 @@ Accantonamenti calcolaAccantonamenti(Iterable<SpesaDaAccantonare> spese, {requir
     final precedenti = occorrenze(
       s.frequenza,
       s.inizio,
-      dal: quando.subtract(Duration(days: periodo * 2)),
-      al: quando.subtract(const Duration(days: 1)),
+      dal: piuGiorni(quando, -periodo * 2),
+      al: piuGiorni(quando, -1),
       fine: s.fine,
     ).toList();
-    final dal = precedenti.isEmpty ? quando.subtract(Duration(days: periodo)) : precedenti.last;
-    final totale = quando.difference(dal).inDays;
-    var frazione = totale <= 0 ? 1.0 : o.difference(dal).inDays / totale;
+    final dal = precedenti.isEmpty ? piuGiorni(quando, -periodo) : precedenti.last;
+    final totale = giorniTra(dal, quando);
+    var frazione = totale <= 0 ? 1.0 : giorniTra(dal, o) / totale;
     if (frazione < 0) frazione = 0;
     if (frazione > 1) frazione = 1;
     voci.add(

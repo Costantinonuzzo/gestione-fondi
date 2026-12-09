@@ -60,11 +60,9 @@ extension AnalisiArchivio on Archivio {
             final filtro = ' AND (? IS NULL OR t.space_id IN (SELECT id FROM spaces WHERE tipo = ?))';
             final totali = await db.getAll(
               '''
-              SELECT substr(t.data, 1, 7) AS mese,
-                COALESCE(SUM(CASE WHEN t.tipo = 'entrata' THEN t.importo_cent ELSE 0 END), 0) AS entrate,
-                COALESCE(SUM(CASE WHEN t.tipo IN ('uscita', 'rimborso') THEN -t.importo_cent ELSE 0 END), 0)
-                  AS uscite
+              SELECT substr(t.data, 1, 7) AS mese, $sqlTotali
               FROM transactions t
+              $sqlUnioneCategorie
               WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?$filtro
               GROUP BY mese
               ''',
@@ -98,7 +96,11 @@ extension AnalisiArchivio on Archivio {
             return DatiAnalisi(
               totali: {
                 for (final x in totali)
-                  x['mese'] as String: TotaliAnalisi(x['entrate'] as int, x['uscite'] as int),
+                  x['mese'] as String: TotaliAnalisi(
+                    x['entrate'] as int,
+                    x['uscite'] as int,
+                    accantonatoCent: x['accantonato'] as int,
+                  ),
               },
               macro: macro,
               categorie: esatte,

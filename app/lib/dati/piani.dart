@@ -99,6 +99,48 @@ class ArchivioPiani {
     return {for (final x in r) x['category_id'] as String?: x['spesa'] as int};
   }
 
+  /// Spese fisse (positive) del mese per categoria: pagamenti di scadenze
+  /// (affitto, bollette, abbonamenti) e categorie di natura fissa.
+  Future<Map<String?, int>> _speseFisse(String spaceId, DateTime mese) async {
+    final r = await archivio.db.getAll(
+      '''
+      SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.space_id = ?
+        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+        AND COALESCE(c.conta_come_spesa, 1) = 1
+        AND (t.recurrence_id IS NOT NULL OR c.natura = 'fissa')
+      GROUP BY s.category_id
+    ''',
+      [spaceId, _data(mese), _data(DateTime(mese.year, mese.month + 1))],
+    );
+    return {for (final x in r) x['category_id'] as String?: x['spesa'] as int};
+  }
+
+  /// Scadenze dello spazio ancora da pagare entro fine mese (positive), per categoria.
+  Future<Map<String?, int>> _speseAttese(String spaceId, DateTime adesso) async {
+    final mie = [
+      for (final s in await archivio.scadenze.elenco())
+        if (s.spaceId == spaceId && !s.entrata && s.categoryId != null) s,
+    ];
+    if (mie.isEmpty) return const {};
+    final p = Previsione.calcola(
+      oggi: adesso,
+      al: DateTime(adesso.year, adesso.month + 1, 0),
+      saldoOggiCent: 0,
+      scadenze: [for (final s in mie) s.prevista],
+    );
+    final categoria = {for (final s in mie) s.id: s.categoryId};
+    final out = <String?, int>{};
+    for (final v in p.voci) {
+      if (v.importoCent >= 0) continue;
+      out.update(categoria[v.scadenzaId], (x) => x - v.importoCent, ifAbsent: () => -v.importoCent);
+    }
+    return out;
+  }
+
   /// Somma le spese di ogni categoria su se stessa e su tutte quelle sopra.
   Map<String, int> _perRamo(AlberoCategorie albero, Map<String?, int> spese) {
     final out = <String, int>{};
@@ -119,6 +161,7 @@ class ArchivioPiani {
     'transactions',
     'transaction_splits',
     'categories',
+    'recurrences',
   }, () => budgetDelMese(spaceId, mese: mese));
 
   Future<BudgetMese> budgetDelMese(String spaceId, {DateTime? mese}) async {
@@ -135,6 +178,10 @@ class ArchivioPiani {
       [spaceId],
     );
     final spese = _perRamo(albero, await _spese(spaceId, m, DateTime(m.year, m.month + 1)));
+    final inCorso = adesso.year == m.year && adesso.month == m.month;
+    // nel mese in corso: spese fisse gia' pagate (non si proiettano) e quelle ancora attese
+    final fisse = inCorso ? _perRamo(albero, await _speseFisse(spaceId, m)) : const <String, int>{};
+    final attese = inCorso ? _perRamo(albero, await _speseAttese(spaceId, adesso)) : const <String, int>{};
     // spese dei mesi passati, lette una volta sola per tutti i limiti con riporto
     final passati = <int, Map<String, int>>{};
     Future<Map<String, int>> mesePassato(int indietro) async => passati[indietro] ??= _perRamo(
@@ -165,6 +212,8 @@ class ArchivioPiani {
           andamento: AndamentoBudget(
             limiteCent: limite + riporto,
             spesoCent: spese[categoria] ?? 0,
+            fissoCent: fisse[categoria] ?? 0,
+            attesoCent: attese[categoria] ?? 0,
             mese: m,
             oggi: adesso,
           ),

@@ -38,7 +38,7 @@ class PrevisioneSpazio {
       for (final g in giorniMese)
         g.isBefore(o)
             ? null
-            : previsione.andamento[g.difference(o).inDays.clamp(0, previsione.andamento.length - 1)],
+            : previsione.andamento[giorniTra(o, g).clamp(0, previsione.andamento.length - 1)],
     ];
   }
 }
@@ -91,11 +91,10 @@ class ArchivioPrevisione {
     final scadenze = await archivio.scadenze.elenco();
     final variabili = await archivio.db.getAll(
       '''
-      SELECT space_id, data, SUM(importo_cent) AS importo
+      SELECT space_id, data, importo_cent AS importo
       FROM transactions
       WHERE deleted_at IS NULL AND stato = 'registrato' AND recurrence_id IS NULL
         AND tipo IN ('uscita', 'rimborso') AND data >= ? AND data < ?
-      GROUP BY space_id, data
       ''',
       [_data(DateTime(oggi.year, oggi.month, oggi.day - 90)), _data(oggi)],
     );
@@ -119,13 +118,13 @@ class ArchivioPrevisione {
         for (final s in scadenze)
           if (spaceId == null || s.spaceId == spaceId) s,
       ];
-      final movimenti = <DateTime, int>{};
+      // spese singole: quelle una tantum molto grandi pesano come una spesa grande normale
+      final movimenti = speseVariabiliPerGiorno([
+        for (final r in variabili)
+          if (spaceId == null || r['space_id'] == spaceId)
+            if (DateTime.tryParse('${r['data']}') case final DateTime g) (g, r['importo'] as int),
+      ]);
       DateTime? primo;
-      for (final r in variabili) {
-        if (spaceId != null && r['space_id'] != spaceId) continue;
-        final g = DateTime.tryParse('${r['data']}');
-        if (g != null) movimenti[g] = (movimenti[g] ?? 0) + (r['importo'] as int);
-      }
       for (final e in primi.entries) {
         if (spaceId != null && e.key != spaceId) continue;
         if (e.value != null && (primo == null || e.value!.isBefore(primo))) primo = e.value;
@@ -143,18 +142,7 @@ class ArchivioPrevisione {
           al: fine,
           saldoOggiCent: saldoOggi,
           spesaGiornalieraCent: spesaGiornalieraMedia(movimenti: movimenti, oggi: oggi, primoGiorno: primo),
-          scadenze: [
-            for (final s in mie)
-              ScadenzaPrevista(
-                id: s.id,
-                nome: s.nome,
-                importoCent: s.importoCent,
-                frequenza: s.frequenza,
-                inizio: s.inizio,
-                fine: s.fine,
-                pagamenti: s.pagamenti,
-              ),
-          ],
+          scadenze: [for (final s in mie) s.prevista],
         ),
         giorniMese: giorniMese,
         realeMese: [for (var i = 0; i < giorniMese.length; i++) i < reale.length ? reale[i] : null],

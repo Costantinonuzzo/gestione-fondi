@@ -63,7 +63,7 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
           }
           int? saldo(DateTime g) {
             if (p == null || g.isBefore(p.oggi) || g.isAfter(p.al)) return null;
-            return p.andamento[g.difference(p.oggi).inDays];
+            return p.andamento[giorniTra(p.oggi, g).clamp(0, p.andamento.length - 1)];
           }
 
           final titolo = _formatoMese.format(_mese);
