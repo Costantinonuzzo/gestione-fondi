@@ -42,6 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.14.2 # la stessa Dart di Flutter 3.50.2
       - run: dart pub get
       - run: dart analyze --fatal-infos
       # come sui dispositivi: ora italiana, con il cambio dell'ora legale
@@ -59,6 +61,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # versione fissa: le build non cambiano da sole quando esce un Flutter nuovo
+          flutter-version: 3.50.2
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
@@ -81,6 +85,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # versione fissa: le build non cambiano da sole quando esce un Flutter nuovo
+          flutter-version: 3.50.2
           cache: true
       - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
@@ -119,6 +125,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # versione fissa: le build non cambiano da sole quando esce un Flutter nuovo
+          flutter-version: 3.50.2
       - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:

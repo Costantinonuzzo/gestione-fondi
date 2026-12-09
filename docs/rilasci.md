@@ -40,3 +40,11 @@ token personale, da mettere una volta sola nei secret del repository.
 Poi, nella build fallita: **Actions** > la build > **Re-run failed jobs**.
 Quando il token scade, la prossima release dopo un cambio dei workflow fallisce
 di nuovo con lo stesso errore: basta rifarlo e aggiornare il secret.
+
+## Versioni bloccate
+
+Le build usano sempre la stessa versione di Flutter (`flutter-version` in
+`.github/workflows/test.yml`, e la Dart corrispondente in `setup-dart`) e le
+stesse librerie (`app/pubspec.lock`, salvato nel repository). Per aggiornarle:
+cambia la versione nel workflow, esegui `flutter pub upgrade` in `app/`,
+fai girare i test e salva il nuovo `pubspec.lock` insieme al workflow.

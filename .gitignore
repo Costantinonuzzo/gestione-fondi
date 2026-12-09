@@ -2,6 +2,8 @@
 build/
 .packages
 pubspec.lock
+# l'app tiene le versioni esatte delle librerie: build sempre uguali
+!app/pubspec.lock
 *.iml
 .idea/
 .vscode/
