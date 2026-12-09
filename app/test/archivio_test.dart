@@ -3378,6 +3378,110 @@ void main() {
     await scadenze.scartaMensilita(idStipendio, MensilitaExtra.tredicesima);
   });
 
+  test('50/30/20, autonomia, spese insolite, data degli obiettivi e patrimonio tra 12 mesi', () async {
+    final personale = await spazioPersonale();
+    final adesso = DateTime.now();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    for (final (chiave, parent, livello, necessita) in [
+      ('spesa.casa', null, 1, null),
+      ('spesa.casa.alimentari', 'spesa.casa', 2, 'essenziale'),
+      ('spesa.trasporti', null, 1, null),
+      ('spesa.trasporti.carburante', 'spesa.trasporti', 2, 'importante'),
+      ('spesa.svago', null, 1, null),
+      ('spesa.svago.ristoranti', 'spesa.svago', 2, 'discrezionale'),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave, necessita) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          'spesa',
+          chiave,
+          chiave,
+          necessita,
+        ],
+      );
+    }
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 300000,
+      dataSaldoIniziale: DateTime(oggi.year, oggi.month - 7, 1),
+    );
+    Future<void> uscita(DateTime d, int cent, String chiave, String descrizione) => archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: cent,
+      data: d,
+      descrizione: descrizione,
+      categoryId: idCategoria(chiave),
+    );
+    for (var i = 1; i <= 6; i++) {
+      final m = DateTime(oggi.year, oggi.month - i);
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: true,
+        importoCent: 200000,
+        data: DateTime(m.year, m.month, 27),
+        descrizione: 'Stipendio',
+      );
+      await uscita(DateTime(m.year, m.month, 3), 30000, 'spesa.casa.alimentari', 'ESSELUNGA 1234');
+      await uscita(DateTime(m.year, m.month, 17), 30000, 'spesa.casa.alimentari', 'ESSELUNGA 99');
+      await uscita(DateTime(m.year, m.month, 10), 30000, 'spesa.trasporti.carburante', 'Distributore');
+      await uscita(DateTime(m.year, m.month, 20), 60000, 'spesa.svago.ristoranti', 'Pizzeria Esempio');
+    }
+    // una spesa enorme nello stesso supermercato, oggi
+    await uscita(oggi, 80000, 'spesa.casa.alimentari', 'ESSELUNGA 5');
+
+    final s = await archivio.consigli.salute();
+    final r = s.regola!;
+    expect(r.entrateCent, 200000);
+    expect(r.necessitaCent, 90000);
+    expect(r.desideriCent, 60000);
+    expect(r.risparmioCent, 50000);
+    expect(r.rispettata, isTrue);
+    final a = s.autonomia!;
+    // 300.000 + 6 * 50.000 - 80.000 sul conto, 1.500 € di spese al mese, 900 € necessarie
+    expect(a.liquidiCent, 520000);
+    expect(a.mesi, closeTo(520000 / 150000, 0.001));
+    expect(a.mesiSoloNecessita, closeTo(520000 / 90000, 0.001));
+
+    final consigli = await archivio.consigli.calcola();
+    final insolita = consigli.where((c) => c.tipo == 'spesa_anomala').toList();
+    expect(insolita, hasLength(1));
+    expect(insolita.single.titolo, contains(formattaEuro(80000)));
+
+    final piani = ArchivioPiani(archivio);
+    final id = await piani.salvaObiettivo(spaceId: personale, nome: 'Auto', importoCent: 300000);
+    await db.execute('UPDATE goals SET created_at = ? WHERE id = ?', [
+      DateTime(oggi.year, oggi.month, oggi.day - 120).toUtc().toIso8601String(),
+      id,
+    ]);
+    for (final giorni in [80, 50, 20]) {
+      await piani.versa(
+        goalId: id,
+        spaceId: personale,
+        importoCent: 30000,
+        data: DateTime(oggi.year, oggi.month, oggi.day - giorni),
+      );
+    }
+    final o = (await piani.elencoObiettivi()).single.andamento;
+    expect(o.ritmoMensileCent, (90000 * 30.44 / 90).round());
+    expect(o.dataPrevista, DateTime(oggi.year, oggi.month + 7)); // 2.100 € a 304 € al mese
+    expect(o.mesiOltreScadenza, isNull);
+
+    final andamento = await archivio.patrimonio.calcola(
+      dal: DateTime(oggi.year, oggi.month, oggi.day - 180),
+      al: oggi,
+    );
+    final p = proiettaPatrimonio(giorni: andamento.giorni, totale: andamento.totale, oggi: oggi)!;
+    expect(p.oggiCent, 520000);
+    expect(p.alMeseCent, greaterThan(20000)); // circa 500 € al mese messi da parte
+    expect(p.alMeseCent, lessThan(80000));
+  });
+
   test('soldi con gli amici: chi deve quanto, restituzioni, promemoria come avviso', () async {
     final personale = await spazioPersonale();
     final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');

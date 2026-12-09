@@ -103,6 +103,8 @@ class _PaginaSaluteState extends State<PaginaSalute> {
             children: [
               _Punteggio(salute),
               _Fondo(salute.fondo),
+              if (salute.autonomia case final a?) _Autonomia(a),
+              if (salute.regola case final r?) _Regola(r),
               const SizedBox(height: 8),
               for (final i in salute.indicatori) _Indicatore(i),
             ],
@@ -275,6 +277,143 @@ class _Indicatore extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _percentoIntero(double x) => '${(x * 100).round()}%';
+
+/// Fin quando bastano i soldi se le entrate si fermassero oggi.
+class _Autonomia extends StatelessWidget {
+  const _Autonomia(this.a);
+  final Autonomia a;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    String quando(DateTime? d, double? mesi) => d == null || mesi == null
+        ? 'oltre 50 anni'
+        : '${_mesi(mesi)}, fino a ${nomeMese(d.month).toLowerCase()} ${d.year}';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Se le entrate si fermassero oggi', style: testo.titleMedium),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.hourglass_bottom_rounded),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Con le spese di adesso: ${quando(a.finoAl, a.mesi)}'),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Tagliando il superfluo (solo spese necessarie): '
+                        '${quando(a.finoAlSoloNecessita, a.mesiSoloNecessita)}',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${euro(a.liquidiCent)} sui conti e nei risparmi, contro ${euro(a.speseMensiliCent)} di spese '
+              'al mese (${euro(a.necessitaMensiliCent)} quelle necessarie), in media negli ultimi mesi.',
+              style: testo.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Regola 50/30/20: necessita', desideri, risparmio.
+class _Regola extends StatelessWidget {
+  const _Regola(this.r);
+  final Regola503020 r;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final schema = Theme.of(context).colorScheme;
+    Widget parte(
+      String nome,
+      String spiegazione,
+      double quota,
+      int cent,
+      double limite, {
+      bool minimo = false,
+    }) {
+      final ok = minimo ? quota >= limite : quota <= limite;
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  ok ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+                  size: 18,
+                  color: ok ? schema.primary : schema.tertiary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: Text(nome, style: testo.titleSmall)),
+                Text('${_percentoIntero(quota)} · ${euro(cent)}', style: testo.titleSmall),
+              ],
+            ),
+            const SizedBox(height: 4),
+            _Barra(quota, ok ? schema.primary : schema.tertiary),
+            const SizedBox(height: 2),
+            Text(
+              '$spiegazione: ${minimo ? 'almeno' : 'al massimo'} il ${_percentoIntero(limite)}',
+              style: testo.bodySmall,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Regola 50/30/20', style: testo.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Come si dividono in media le entrate (${euro(r.entrateCent)} al mese) negli ultimi mesi interi.',
+              style: testo.bodySmall,
+            ),
+            parte(
+              'Necessità',
+              'Casa, utenze, spesa, salute, trasporti',
+              r.quotaNecessita,
+              r.necessitaCent,
+              0.5,
+            ),
+            parte(
+              'Desideri',
+              'Svago, ristoranti, viaggi, shopping${r.nonClassificateCent > 0 ? ' e spese senza categoria' : ''}',
+              r.quotaDesideri,
+              r.desideriCent + r.nonClassificateCent,
+              0.3,
+            ),
+            parte('Risparmio', 'Quello che resta', r.quotaRisparmio, r.risparmioCent, 0.2, minimo: true),
+            const SizedBox(height: 10),
+            Text(r.consiglio),
           ],
         ),
       ),

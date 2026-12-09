@@ -224,6 +224,7 @@ class _PatrimonioState extends State<Patrimonio> {
           ),
         ),
       ),
+      const ProiezionePatrimonioCard(),
       if (dueSpazi)
         Card(
           child: Padding(
@@ -298,3 +299,70 @@ IconData _iconaGruppo(GruppoPatrimonio g) => switch (g) {
   GruppoPatrimonio.crediti => Icons.call_made,
   GruppoPatrimonio.debiti => Icons.request_quote_outlined,
 };
+
+/// Patrimonio previsto tra 3, 6 e 12 mesi al ritmo degli ultimi 6 mesi.
+class ProiezionePatrimonioCard extends StatefulWidget {
+  const ProiezionePatrimonioCard({super.key});
+
+  @override
+  State<ProiezionePatrimonioCard> createState() => _ProiezionePatrimonioCardState();
+}
+
+class _ProiezionePatrimonioCardState extends State<ProiezionePatrimonioCard> {
+  Stream<AndamentoSaldi>? _andamento;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final oggi = _oggi();
+    _andamento ??= Servizi.of(context).archivio.patrimonio
+        .andamento(dal: DateTime(oggi.year, oggi.month, oggi.day - 180), al: oggi);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final cifre = testo.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    return StreamBuilder<AndamentoSaldi>(
+      stream: _andamento,
+      builder: (context, s) {
+        final a = s.data;
+        final p = a == null ? null : proiettaPatrimonio(giorni: a.giorni, totale: a.totale, oggi: _oggi());
+        if (p == null) return const SizedBox.shrink();
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Se continui così', style: testo.titleMedium),
+                const SizedBox(height: 4),
+                Variazione(
+                  p.alMeseCent,
+                  'al mese in media negli ultimi ${(p.giorniUsati / 30.44).round()} mesi',
+                ),
+                const SizedBox(height: 8),
+                for (final (d, v) in p.punti)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('${nomeMese(d.month)} ${d.year}')),
+                        Text(euro(v), style: cifre),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  'Stima con l\'andamento del patrimonio degli ultimi mesi: non tiene conto di spese o entrate '
+                  'straordinarie future.',
+                  style: testo.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

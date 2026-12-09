@@ -330,6 +330,38 @@ class ArchivioPiani {
       GROUP BY v.goal_id, v.user_id
     ''');
     final io = archivio.utenteId();
+    // ritmo degli ultimi 90 giorni: versamenti, o variazione del saldo del conto collegato
+    final oggiG = DateTime(adesso.year, adesso.month, adesso.day);
+    final da90 = DateTime(oggiG.year, oggiG.month, oggiG.day - 90);
+    final recenti = {
+      for (final r in await archivio.db.getAll(
+        '''
+        SELECT goal_id, SUM(importo_cent) AS totale FROM goal_contributions
+        WHERE deleted_at IS NULL AND COALESCE(data, substr(created_at, 1, 10)) > ?
+        GROUP BY goal_id
+      ''',
+        [_data(da90)],
+      ))
+        r['goal_id'] as String: r['totale'] as int,
+    };
+    final variazioniConti = {
+      for (final r in await archivio.db.getAll(
+        '''
+        SELECT t.account_id, SUM(t.importo_cent) AS totale, MIN(a.data_saldo_iniziale) AS partenza
+        FROM transactions t JOIN accounts a ON a.id = t.account_id
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data > ? AND t.data <= ?
+        GROUP BY t.account_id
+      ''',
+        [_data(da90), _data(oggiG)],
+      ))
+        r['account_id'] as String: (r['totale'] as int, DateTime.tryParse('${r['partenza']}')),
+    };
+    int giorniDa(DateTime? inizio) {
+      if (inizio == null) return 90;
+      final g = giorniTra(inizio, oggiG);
+      return g < 90 ? g : 90;
+    }
+
     return [
       for (final g in goals)
         () {
@@ -345,6 +377,14 @@ class ArchivioPiani {
           final conto = saldi[g['account_id']];
           final versato = conto?.saldoCent ?? per.values.fold<int>(0, (t, v) => t + v);
           final scadenza = DateTime.tryParse(g['scadenza'] as String? ?? '');
+          final creato = DateTime.tryParse(g['created_at'] as String? ?? '')?.toLocal();
+          final int? ritmo;
+          if (conto != null) {
+            final (variazione, partenza) = variazioniConti[conto.id] ?? (0, null);
+            ritmo = ritmoMensile(variazioneCent: variazione, giorni: giorniDa(partenza));
+          } else {
+            ritmo = ritmoMensile(variazioneCent: recenti[g['id']] ?? 0, giorni: giorniDa(creato));
+          }
           return Obiettivo(
             id: g['id'] as String,
             spaceId: g['space_id'] as String,
@@ -357,8 +397,9 @@ class ArchivioPiani {
               obiettivoCent: g['importo_obiettivo_cent'] as int? ?? 0,
               versatoCent: versato,
               scadenza: scadenza,
-              inizio: DateTime.tryParse(g['created_at'] as String? ?? '')?.toLocal(),
+              inizio: creato,
               oggi: adesso,
+              ritmoMensileCent: ritmo,
             ),
           );
         }(),

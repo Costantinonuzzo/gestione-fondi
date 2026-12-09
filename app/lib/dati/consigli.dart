@@ -141,6 +141,7 @@ class ArchivioConsigli {
     // spese per categoria di secondo livello e parte essenziale
     final perMese = <String, Map<String, int>>{};
     final essenziali = <String, int>{};
+    final importanti = <String, int>{};
     for (final x in await db.getAll(
       '''
       SELECT substr(t.data, 1, 7) AS mese,
@@ -164,6 +165,7 @@ class ArchivioConsigli {
         (perMese[mese] ??= {}).update(c, (v) => v + spesa, ifAbsent: () => spesa);
       }
       if (x['essenza'] == 'essenziale') essenziali.update(mese, (v) => v + spesa, ifAbsent: () => spesa);
+      if (x['essenza'] == 'importante') importanti.update(mese, (v) => v + spesa, ifAbsent: () => spesa);
     }
 
     final mesi = [
@@ -175,6 +177,7 @@ class ArchivioConsigli {
               entrateCent: totali[k]?.$1 ?? 0,
               usciteCent: totali[k]?.$2 ?? 0,
               essenzialiCent: essenziali[k] ?? 0,
+              importantiCent: importanti[k] ?? 0,
               perCategoria: perMese[k] ?? const {},
             ),
     ];
@@ -241,9 +244,36 @@ class ArchivioConsigli {
         x['voce'] as String: x['spesa'] as int,
     };
 
+    // spese singole (non di scadenze) per trovare quelle insolite
+    final spese = [
+      for (final x in await db.getAll(
+        '''
+        SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, -t.importo_cent AS importo,
+               MIN(s.category_id) AS categoria
+        FROM transactions t
+        LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+        LEFT JOIN categories c ON c.id = s.category_id
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'uscita'
+          AND t.recurrence_id IS NULL AND t.data >= ? AND COALESCE(c.conta_come_spesa, 1) = 1
+        GROUP BY t.id
+        ORDER BY t.data
+      ''',
+        [_data(da)],
+      ))
+        if (DateTime.tryParse(x['data'] as String? ?? '') case final DateTime d)
+          SpesaConsigli(
+            id: x['id'] as String,
+            data: d,
+            descrizione: x['descrizione'] as String,
+            importoCent: x['importo'] as int,
+            categoryId: x['categoria'] as String?,
+          ),
+    ];
+
     return DatiConsigli(
       oggi: adesso,
       mesi: mesi,
+      spese: spese,
       nomiCategorie: {
         for (final c in albero.perId.values)
           if (c.livello == 2) c.id: albero.nomeCompleto(c.id),

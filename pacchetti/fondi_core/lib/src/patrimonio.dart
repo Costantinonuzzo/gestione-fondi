@@ -190,3 +190,84 @@ class AndamentoSaldi {
     return (attivita: attivita, passivita: passivita);
   }
 }
+
+/// Patrimonio previsto nei prossimi mesi se si continua al ritmo recente.
+class ProiezionePatrimonio {
+  const ProiezionePatrimonio({
+    required this.oggiCent,
+    required this.alMeseCent,
+    required this.punti,
+    required this.giorniUsati,
+  });
+
+  final int oggiCent;
+
+  /// Di quanto cresce (o cala) in media al mese.
+  final int alMeseCent;
+
+  /// Valori previsti tra 3, 6 e 12 mesi.
+  final List<(DateTime, int)> punti;
+
+  /// Giorni di storia usati per la stima.
+  final int giorniUsati;
+
+  int get tra12MesiCent => punti.last.$2;
+}
+
+/// Proiezione del patrimonio ([totale] giorno per giorno su [giorni]) con la
+/// retta che segue meglio gli ultimi [giorniStorico] giorni: cosi' il giorno
+/// dello stipendio o di una bolletta non sposta la stima. Null con meno di
+/// [minimoGiorni] giorni noti.
+ProiezionePatrimonio? proiettaPatrimonio({
+  required List<DateTime> giorni,
+  required List<int?> totale,
+  required DateTime oggi,
+  int giorniStorico = 180,
+  int minimoGiorni = 60,
+}) {
+  final o = _giorno(oggi);
+  final dal = DateTime(o.year, o.month, o.day - giorniStorico);
+  final xs = <double>[];
+  final ys = <double>[];
+  int? ultimo;
+  for (var i = 0; i < giorni.length && i < totale.length; i++) {
+    final g = _giorno(giorni[i]);
+    final v = totale[i];
+    if (v == null || g.isBefore(dal) || g.isAfter(o)) continue;
+    xs.add(DateTime.utc(g.year, g.month, g.day)
+        .difference(DateTime.utc(o.year, o.month, o.day))
+        .inDays
+        .toDouble());
+    ys.add(v.toDouble());
+    ultimo = v;
+  }
+  if (xs.length < minimoGiorni || ultimo == null) return null;
+  final n = xs.length;
+  final mx = xs.reduce((a, b) => a + b) / n;
+  final my = ys.reduce((a, b) => a + b) / n;
+  var num = 0.0, den = 0.0;
+  for (var i = 0; i < n; i++) {
+    num += (xs[i] - mx) * (ys[i] - my);
+    den += (xs[i] - mx) * (xs[i] - mx);
+  }
+  final pendenza = den == 0 ? 0.0 : num / den; // centesimi al giorno
+  final oggiCent = ultimo;
+  return ProiezionePatrimonio(
+    oggiCent: oggiCent,
+    alMeseCent: (pendenza * 30.44).round(),
+    punti: [
+      for (final m in const [3, 6, 12])
+        if (DateTime(o.year, o.month + m, o.day) case final d)
+          (
+            d,
+            oggiCent +
+                (pendenza *
+                        DateTime.utc(d.year, d.month, d.day)
+                            .difference(DateTime.utc(o.year, o.month, o.day))
+                            .inDays)
+                    .round(),
+          ),
+    ],
+    giorniUsati: n,
+  );
+}

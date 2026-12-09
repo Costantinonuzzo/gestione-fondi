@@ -5,6 +5,7 @@
 library;
 
 import 'denaro.dart';
+import 'regole.dart';
 import 'ricorrenze.dart';
 
 enum TonoConsiglio {
@@ -84,6 +85,7 @@ class MeseConsigli {
     required this.entrateCent,
     required this.usciteCent,
     this.essenzialiCent = 0,
+    this.importantiCent = 0,
     this.perCategoria = const {},
   });
 
@@ -96,6 +98,10 @@ class MeseConsigli {
 
   /// Parte delle spese in categorie essenziali (casa, utenze, spesa, salute...).
   final int essenzialiCent;
+
+  /// Parte delle spese in categorie importanti ma non essenziali (telefono,
+  /// carburante, vestiti, manutenzione): con le essenziali fanno le necessita'.
+  final int importantiCent;
 
   /// Spesa netta (positiva) per categoria di secondo livello.
   final Map<String, int> perCategoria;
@@ -134,6 +140,25 @@ class RicorrenzaConsigli {
   bool get spesa => importoCent < 0;
 }
 
+/// Una spesa singola (non di una scadenza), per trovare quelle insolite.
+class SpesaConsigli {
+  const SpesaConsigli({
+    required this.id,
+    required this.data,
+    required this.descrizione,
+    required this.importoCent,
+    this.categoryId,
+  });
+
+  final String id;
+  final DateTime data;
+  final String descrizione;
+
+  /// Positivo.
+  final int importoCent;
+  final String? categoryId;
+}
+
 /// Tutto quello che serve alle regole, già letto dal database.
 class DatiConsigli {
   const DatiConsigli({
@@ -145,7 +170,11 @@ class DatiConsigli {
     this.ricorrenze = const [],
     this.annoDetraibili,
     this.detraibili = const {},
+    this.spese = const [],
   });
+
+  /// Spese singole degli ultimi mesi (senza scadenza), dal piu' vecchio.
+  final List<SpesaConsigli> spese;
 
   final DateTime oggi;
 
@@ -199,10 +228,84 @@ List<Consiglio> generaConsigli(DatiConsigli d) {
     ..._abbonamenti(d, meseCorrente),
     ..._rincari(d),
     ..._detraibili(d, meseCorrente),
+    ..._speseAnomale(d),
   ];
   out.sort((a, b) => b.priorita.compareTo(a.priorita));
   return out;
 }
+
+/// Testo del negozio per confrontare le spese: la prima parola senza numeri se
+/// e' lunga (cosi' "ESSELUNGA 1234 MILANO" e "ESSELUNGA 99 ROMA" vanno
+/// insieme), altrimenti le prime due ("bar centrale").
+String testoNegozio(String descrizione) {
+  final parole = [
+    for (final p in normalizzaTesto(descrizione).split(' '))
+      if (p.isNotEmpty && !RegExp(r'\d').hasMatch(p)) p,
+  ];
+  if (parole.isEmpty) return '';
+  return parole.first.length >= 5 ? parole.first : parole.take(2).join(' ');
+}
+
+/// Spese degli ultimi 30 giorni molto piu' alte del solito nello stesso negozio:
+/// almeno 2,5 volte la mediana delle spese precedenti (almeno 4) e 30 € in piu'.
+List<SpesaAnomala> trovaSpeseAnomale(List<SpesaConsigli> spese, {required DateTime oggi}) {
+  final o = DateTime(oggi.year, oggi.month, oggi.day);
+  final dal = DateTime(o.year, o.month, o.day - 30);
+  final perNegozio = <String, List<SpesaConsigli>>{};
+  for (final x in spese) {
+    final t = testoNegozio(x.descrizione);
+    if (t.isEmpty || x.importoCent <= 0) continue;
+    (perNegozio[t] ??= []).add(x);
+  }
+  final out = <SpesaAnomala>[];
+  for (final e in perNegozio.entries) {
+    final elenco = e.value..sort((a, b) => a.data.compareTo(b.data));
+    for (var i = 0; i < elenco.length; i++) {
+      final x = elenco[i];
+      if (x.data.isBefore(dal) || x.data.isAfter(o)) continue;
+      final prima = [
+        for (final p in elenco.take(i))
+          if (p.data.isBefore(x.data)) p.importoCent,
+      ]..sort();
+      if (prima.length < 4) continue;
+      final mediana = prima[prima.length ~/ 2];
+      if (x.importoCent >= mediana * 2.5 && x.importoCent - mediana >= 3000) {
+        out.add(SpesaAnomala(x, mediana, prima.length));
+      }
+    }
+  }
+  out.sort((a, b) => (b.spesa.importoCent - b.solitoCent).compareTo(a.spesa.importoCent - a.solitoCent));
+  return out;
+}
+
+class SpesaAnomala {
+  const SpesaAnomala(this.spesa, this.solitoCent, this.confronti);
+  final SpesaConsigli spesa;
+
+  /// Spesa abituale nello stesso negozio (mediana).
+  final int solitoCent;
+  final int confronti;
+
+  double get volte => solitoCent <= 0 ? 0 : spesa.importoCent / solitoCent;
+}
+
+List<Consiglio> _speseAnomale(DatiConsigli d) => [
+      for (final a in trovaSpeseAnomale(d.spese, oggi: d.oggi).take(3))
+        Consiglio(
+          chiave: 'spesa_anomala:${a.spesa.id}',
+          tipo: 'spesa_anomala',
+          tono: TonoConsiglio.attenzione,
+          priorita: 50 + ((a.spesa.importoCent - a.solitoCent) ~/ 5000).clamp(0, 20),
+          titolo: 'Spesa insolita: ${a.spesa.descrizione.trim()} ${_e(a.spesa.importoCent)}',
+          testo: 'Di solito lì spendi circa ${_e(a.solitoCent)}. Se non era prevista, controlla che '
+              'l\'importo sia giusto e che non sia un addebito sbagliato.',
+          dato:
+              'Il ${a.spesa.data.day} ${nomeMese(a.spesa.data.month)}: ${_decimale(a.volte)} volte la spesa '
+              'abituale (mediana di ${a.confronti} spese)',
+          periodo: DateTime(a.spesa.data.year, a.spesa.data.month),
+          categoryId: a.spesa.categoryId,
+        ),
+    ];
 
 /// RF-70 e RF-74: risparmi liquidi contro 3-6 mesi di spese essenziali.
 List<Consiglio> _fondoEmergenza(DatiConsigli d, List<MeseConsigli> mesi, DateTime meseCorrente) {

@@ -61,6 +61,91 @@ class FondoEmergenza {
   }
 }
 
+/// Regola 50/30/20: delle entrate, al massimo il 50% per le necessita', il 30%
+/// per i desideri, almeno il 20% messo da parte.
+class Regola503020 {
+  const Regola503020({
+    required this.entrateCent,
+    required this.necessitaCent,
+    required this.desideriCent,
+    required this.nonClassificateCent,
+  });
+
+  /// Medie mensili.
+  final int entrateCent;
+
+  /// Spese essenziali e importanti (casa, utenze, spesa, salute, trasporti...).
+  final int necessitaCent;
+
+  /// Spese discrezionali (svago, ristoranti, viaggi, shopping).
+  final int desideriCent;
+
+  /// Spese senza categoria o con categorie senza classificazione: contate nei desideri.
+  final int nonClassificateCent;
+
+  int get risparmioCent => entrateCent - necessitaCent - desideriCent - nonClassificateCent;
+  double _quota(int v) => entrateCent <= 0 ? 0 : v / entrateCent;
+  double get quotaNecessita => _quota(necessitaCent);
+  double get quotaDesideri => _quota(desideriCent + nonClassificateCent);
+  double get quotaRisparmio => _quota(risparmioCent);
+
+  /// Quanto spendere al massimo (o mettere da parte almeno) secondo la regola.
+  int get tettoNecessitaCent => (entrateCent * 0.5).round();
+  int get tettoDesideriCent => (entrateCent * 0.3).round();
+  int get minimoRisparmioCent => (entrateCent * 0.2).round();
+
+  bool get rispettata => quotaNecessita <= 0.5 && quotaDesideri <= 0.3 && quotaRisparmio >= 0.2;
+
+  /// Il consiglio piu' utile, in una frase.
+  String get consiglio {
+    if (entrateCent <= 0) return 'Servono le entrate di almeno un mese.';
+    if (rispettata) return 'Rispetti la regola: le spese restano nei limiti e metti da parte almeno il 20%.';
+    if (quotaRisparmio < 0.2 && quotaDesideri > 0.3) {
+      return 'Tagliando ${formattaEuro(desideriCent + nonClassificateCent - tettoDesideriCent)} di desideri al '
+          'mese arriveresti più vicino al 20% di risparmio.';
+    }
+    if (quotaNecessita > 0.5) {
+      return 'Le necessità pesano più della metà delle entrate: guarda affitto, bollette e trasporti, '
+          'le voci che si possono rinegoziare.';
+    }
+    return 'Per arrivare al 20% di risparmio mancano '
+        '${formattaEuro(minimoRisparmioCent - risparmioCent)} al mese.';
+  }
+}
+
+/// Fin quando bastano i soldi se le entrate si fermassero oggi.
+class Autonomia {
+  const Autonomia({
+    required this.liquidiCent,
+    required this.speseMensiliCent,
+    required this.necessitaMensiliCent,
+    required this.oggi,
+  });
+
+  final int liquidiCent;
+
+  /// Tutte le spese medie al mese (il tenore di vita di adesso).
+  final int speseMensiliCent;
+
+  /// Solo le spese necessarie (essenziali e importanti), tagliando il resto.
+  final int necessitaMensiliCent;
+  final DateTime oggi;
+
+  double? _mesi(int spese) => spese <= 0 ? null : (liquidiCent < 0 ? 0 : liquidiCent) / spese;
+  double? get mesi => _mesi(speseMensiliCent);
+  double? get mesiSoloNecessita => _mesi(necessitaMensiliCent);
+
+  DateTime? _fino(double? m) {
+    if (m == null || m > 600) return null;
+    final giorni = (m * 30.44).floor();
+    return DateTime(oggi.year, oggi.month, oggi.day + giorni);
+  }
+
+  /// Giorno in cui finirebbero i soldi.
+  DateTime? get finoAl => _fino(mesi);
+  DateTime? get finoAlSoloNecessita => _fino(mesiSoloNecessita);
+}
+
 class SaluteFinanziaria {
   const SaluteFinanziaria({
     required this.indicatori,
@@ -68,10 +153,18 @@ class SaluteFinanziaria {
     required this.mesiAnalizzati,
     required this.entrateMensiliCent,
     required this.usciteMensiliCent,
+    this.regola,
+    this.autonomia,
   });
 
   final List<IndicatoreSalute> indicatori;
   final FondoEmergenza fondo;
+
+  /// Regola 50/30/20 sugli ultimi mesi interi (null senza entrate).
+  final Regola503020? regola;
+
+  /// Fin quando bastano i soldi senza entrate (null senza spese).
+  final Autonomia? autonomia;
 
   /// Mesi interi usati per le medie (gli ultimi, fino a 3).
   final int mesiAnalizzati;
@@ -254,11 +347,37 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
     ),
   );
 
+  // regola 50/30/20 sugli stessi mesi del tasso di risparmio
+  final necessita = n == 0 ? 0 : ultimi.fold<int>(0, (t, m) => t + m.essenzialiCent + m.importantiCent) ~/ n;
+  final classificate = necessita > 0;
+  final regola = entrate <= 0
+      ? null
+      : Regola503020(
+          entrateCent: entrate,
+          necessitaCent: necessita,
+          desideriCent: classificate ? uscite - necessita : 0,
+          nonClassificateCent: classificate ? 0 : uscite,
+        );
+
+  // autonomia: tenore di vita degli ultimi 6 mesi, e solo le necessita'
+  final necessitaSei =
+      sei.isEmpty ? 0 : sei.fold<int>(0, (t, m) => t + m.essenzialiCent + m.importantiCent) ~/ sei.length;
+  final autonomia = tutte <= 0
+      ? null
+      : Autonomia(
+          liquidiCent: fondo.liquidiCent,
+          speseMensiliCent: tutte,
+          necessitaMensiliCent: necessitaSei > 0 ? necessitaSei : tutte,
+          oggi: d.oggi,
+        );
+
   return SaluteFinanziaria(
     indicatori: indicatori,
     fondo: fondo,
     mesiAnalizzati: n,
     entrateMensiliCent: entrate,
     usciteMensiliCent: uscite,
+    regola: regola,
+    autonomia: autonomia,
   );
 }

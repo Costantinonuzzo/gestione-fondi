@@ -556,6 +556,31 @@ class _ObiettiviState extends State<_Obiettivi> {
   }
 }
 
+/// Quando si arriva all'obiettivo al ritmo degli ultimi 3 mesi.
+(IconData, String, Color?) _previsione(AndamentoObiettivo a, ColorScheme schema) {
+  final ritmo = a.ritmoMensileCent!;
+  final quando = a.dataPrevista;
+  if (ritmo <= 0 || quando == null) {
+    return (
+      Icons.trending_flat_rounded,
+      'Negli ultimi 3 mesi non è cresciuto: a questo ritmo non ci arrivi',
+      a.scadenza == null ? null : schema.tertiary,
+    );
+  }
+  final oltre = a.mesiOltreScadenza;
+  final mese = '${nomeMese(quando.month).toLowerCase()} ${quando.year}';
+  return (
+    Icons.insights_rounded,
+    'Al ritmo degli ultimi 3 mesi (${euro(ritmo)} al mese) ci arrivi a $mese'
+        '${oltre == null || oltre == 0
+            ? ''
+            : oltre > 0
+            ? ', $oltre ${oltre == 1 ? 'mese' : 'mesi'} dopo la data'
+            : ', in anticipo'}',
+    oltre != null && oltre > 0 ? schema.tertiary : null,
+  );
+}
+
 class _SchedaObiettivo extends StatelessWidget {
   const _SchedaObiettivo(this.o, {required this.onVersa, required this.onPreleva, required this.onModifica});
   final Obiettivo o;
@@ -583,6 +608,7 @@ class _SchedaObiettivo extends StatelessWidget {
           (Icons.warning_amber_rounded, 'Sei indietro rispetto al ritmo costante', schema.tertiary),
       ] else
         (Icons.savings_outlined, 'Mancano ${euro(a.mancanteCent)} · nessuna data', null),
+      if (!a.raggiunto && a.ritmoMensileCent != null) _previsione(a, schema),
       if (o.conto != null) (Icons.account_balance_wallet_outlined, 'Segue il saldo di ${o.conto}', null),
       if (o.perPersona.isNotEmpty)
         (

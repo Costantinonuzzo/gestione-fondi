@@ -25,6 +25,7 @@ import 'package:gestione_fondi/schermate/banca.dart';
 import 'package:gestione_fondi/schermate/calendario.dart';
 import 'package:gestione_fondi/schermate/coppia.dart';
 import 'package:gestione_fondi/schermate/giacenze.dart';
+import 'package:gestione_fondi/schermate/salute.dart';
 import 'package:gestione_fondi/schermate/resoconto_coppia.dart';
 import 'package:gestione_fondi/schermate/detraibili.dart';
 import 'package:gestione_fondi/schermate/abbonamenti.dart';
@@ -1557,6 +1558,51 @@ void main() {
     },
   );
   testWidgets(
+    'salute: regola 50/30/20 e autonomia senza entrate su schermo stretto',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final oggi = DateTime.now();
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Cointestato',
+          tipo: 'corrente',
+          saldoInizialeCent: 300000,
+          dataSaldoIniziale: DateTime(oggi.year, oggi.month - 4, 1),
+        );
+        for (var i = 1; i <= 3; i++) {
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: true,
+            importoCent: 200000,
+            data: DateTime(oggi.year, oggi.month - i, 27),
+            descrizione: 'Stipendio',
+          );
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: false,
+            importoCent: 150000,
+            data: DateTime(oggi.year, oggi.month - i, 5),
+            descrizione: 'Spese',
+          );
+        }
+      });
+
+      await tester.pumpWidget(app(home: const PaginaSalute()));
+      await aspetta(tester, find.text('Regola 50/30/20'));
+      expect(find.text('Se le entrate si fermassero oggi'), findsOneWidget);
+      expect(find.textContaining('Con le spese di adesso: 3,0 mesi'), findsOneWidget);
+      expect(find.text('Risparmio'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await chiudi(tester);
+    },
+  );
+  testWidgets(
     'ISEE e bollo: giacenza e saldo per conto, tasso del conto deposito',
     timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {
@@ -2013,7 +2059,7 @@ void main() {
           nome: 'Revolut cointestato',
           tipo: 'corrente',
           saldoInizialeCent: 100000,
-          dataSaldoIniziale: DateTime(oggi.year, oggi.month - 2, 1),
+          dataSaldoIniziale: DateTime(oggi.year, oggi.month - 3, 1),
         );
         final ieri = DateTime(oggi.year, oggi.month, oggi.day - 1).toIso8601String().substring(0, 10);
         await db.execute(
@@ -2034,6 +2080,8 @@ void main() {
       }
       expect(find.text('Saldi dei conti'), findsOneWidget);
       expect(find.text('di coppia · -25,00 € in 6 mesi'), findsOneWidget);
+      await aspetta(tester, find.text('Se continui così'));
+      expect(find.text('Se continui così'), findsOneWidget);
       await tester.tap(find.text('12 mesi'));
       await attendi(tester);
       expect(find.textContaining('in 12 mesi'), findsWidgets);

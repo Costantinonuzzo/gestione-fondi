@@ -100,12 +100,16 @@ class AndamentoObiettivo {
     required DateTime oggi,
     this.scadenza,
     DateTime? inizio,
+    this.ritmoMensileCent,
   })  : _oggi = DateTime(oggi.year, oggi.month, oggi.day),
         _inizio = inizio == null ? null : DateTime(inizio.year, inizio.month, inizio.day);
 
   final int obiettivoCent;
   final int versatoCent;
   final DateTime? scadenza;
+
+  /// Quanto si e' messo da parte in media al mese negli ultimi mesi (null = non noto).
+  final int? ritmoMensileCent;
   final DateTime _oggi;
   final DateTime? _inizio;
 
@@ -145,4 +149,27 @@ class AndamentoObiettivo {
     final atteso = attesoOggiCent;
     return atteso != null && !raggiunto && atteso - versatoCent > obiettivoCent * 0.05;
   }
+
+  /// Mese (primo giorno) in cui si arriva all'obiettivo continuando al
+  /// [ritmoMensileCent] degli ultimi mesi. Null se raggiunto o se il ritmo
+  /// non e' positivo (o porta oltre 50 anni).
+  DateTime? get dataPrevista {
+    final r = ritmoMensileCent;
+    if (raggiunto || r == null || r <= 0) return null;
+    final mesi = (mancanteCent / r).ceil();
+    if (mesi > 600) return null;
+    return DateTime(_oggi.year, _oggi.month + mesi);
+  }
+
+  /// Mesi tra la data prevista e la scadenza: positivi = in ritardo, negativi = in anticipo.
+  int? get mesiOltreScadenza {
+    final p = dataPrevista, s = scadenza;
+    if (p == null || s == null) return null;
+    return (p.year - s.year) * 12 + p.month - s.month;
+  }
 }
+
+/// Media mensile di una variazione su [giorni] giorni (es. versamenti degli
+/// ultimi 90 giorni). Null con meno di 3 settimane di dati.
+int? ritmoMensile({required int variazioneCent, required int giorni}) =>
+    giorni < 21 ? null : (variazioneCent * 30.44 / giorni).round();
