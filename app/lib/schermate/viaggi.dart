@@ -609,6 +609,24 @@ class _EditorViaggioState extends State<_EditorViaggio> {
   String? _spazio;
   String? _errore;
 
+  /// Giorno della quotazione BCE da cui viene il cambio scritto (null se a mano).
+  DateTime? _cambioBce;
+
+  /// Riempie il cambio con la quotazione BCE piu' recente della valuta scelta.
+  Future<void> _cambioDallaBce() async {
+    final q = await Servizi.of(context).archivio.cambi.quotazione(_valuta);
+    if (!mounted) return;
+    setState(() {
+      if (q == null) {
+        _errore = 'Cambio BCE non disponibile: controlla la connessione o scrivilo a mano';
+        return;
+      }
+      _cambio.text = testoCambio(q.$1);
+      _cambioBce = q.$2;
+      _errore = null;
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -733,17 +751,36 @@ class _EditorViaggioState extends State<_EditorViaggio> {
                   for (final v in valuteViaggio.entries)
                     DropdownMenuItem(value: v.key, child: Text('${v.value} (${v.key})')),
                 ],
-                onChanged: (v) => setState(() => _valuta = v ?? 'EUR'),
+                onChanged: (v) {
+                  setState(() {
+                    _valuta = v ?? 'EUR';
+                    _cambioBce = null;
+                  });
+                  // il cambio di oggi della BCE, se non ne e' gia' scritto uno
+                  if (_valuta != 'EUR' && _cambio.text.trim().isEmpty) _cambioDallaBce();
+                },
               ),
-              if (_valuta != 'EUR')
+              if (_valuta != 'EUR') ...[
                 TextField(
                   controller: _cambio,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
                     labelText: 'Cambio: 1 € = ? $_valuta',
-                    helperText: 'Lo trovi nell\'app della banca; puoi cambiarlo quando vuoi',
+                    helperText: _cambioBce == null
+                        ? 'Lo trovi nell\'app della banca; puoi cambiarlo quando vuoi'
+                        : 'Cambio BCE del ${_cambioBce!.day}/${_cambioBce!.month}; puoi cambiarlo quando vuoi',
+                  ),
+                  onChanged: (_) => setState(() => _cambioBce = null),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _cambioDallaBce,
+                    icon: const Icon(Icons.currency_exchange, size: 18),
+                    label: const Text('Usa il cambio BCE di oggi'),
                   ),
                 ),
+              ],
               if (_spazi.length > 1 && e == null)
                 DropdownButtonFormField<String>(
                   isExpanded: true,

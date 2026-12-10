@@ -33,6 +33,7 @@ import 'package:gestione_fondi/dati/promemoria.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/ricerca.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
+import 'package:gestione_fondi/dati/cambi.dart';
 import 'package:gestione_fondi/dati/stagionalita.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
@@ -783,6 +784,61 @@ void main() {
 
     await piani.eliminaObiettivo(id);
     expect(await piani.elencoObiettivi(), isEmpty);
+  });
+  test('cambi BCE: scaricati una volta, salvati, riusati per sei ore, offline quelli vecchi', () async {
+    const xml90 =
+        '<Cube><Cube time="2026-12-09"><Cube currency="USD" rate="1.0790"/></Cube>'
+        '<Cube time="2026-12-08"><Cube currency="USD" rate="1.0700"/><Cube currency="GBP" rate="0.84"/></Cube></Cube>';
+    const xmlOggi = '<Cube><Cube time="2026-12-10"><Cube currency="USD" rate="1.0812"/></Cube></Cube>';
+    final richieste = <String>[];
+    var adesso = DateTime(2026, 12, 10, 17);
+    String? risposta = xml90;
+    final cambi = ArchivioCambi(
+      archivio,
+      oggi: () => adesso,
+      scarica: (url) async {
+        richieste.add(url.path.split('/').last);
+        return risposta;
+      },
+    );
+    // la prima volta scarica i 90 giorni e li salva
+    final t = (await cambi.tabella())!;
+    expect(richieste, ['eurofxref-hist-90d.xml']);
+    expect(t.giorni, 2);
+    expect(t.tasso('USD', data: adesso), 1.079);
+    expect((await cambi.quotazione('GBP'))!, (0.84, DateTime(2026, 12, 8)));
+    expect((await cambi.salvata())!.giorni, 2);
+    // entro sei ore non chiede nulla, anche da un archivio nuovo
+    expect(
+      (await ArchivioCambi(
+        archivio,
+        oggi: () => adesso,
+        scarica: (_) async => fail('non deve scaricare'),
+      ).tabella())!.giorni,
+      2,
+    );
+    expect(richieste, hasLength(1));
+    // dopo sei ore scarica solo il file di oggi e lo unisce
+    adesso = DateTime(2026, 12, 11, 9);
+    risposta = xmlOggi;
+    final t2 = (await cambi.tabella())!;
+    expect(richieste, ['eurofxref-hist-90d.xml', 'eurofxref-daily.xml']);
+    expect(t2.giorni, 3);
+    expect(t2.tasso('USD', data: adesso), 1.0812);
+    expect(t2.tasso('GBP', data: adesso), 0.84); // la sterlina resta dall'ultimo giorno che l'aveva
+    // offline: restano quelli salvati, e non si riprova per dieci minuti
+    adesso = DateTime(2026, 12, 12, 9);
+    risposta = null;
+    expect((await cambi.tabella())!.giorni, 3);
+    expect(richieste, hasLength(3));
+    expect((await cambi.tabella())!.giorni, 3);
+    expect(richieste, hasLength(3));
+    adesso = DateTime(2026, 12, 12, 9, 11);
+    risposta = 'non e\' xml';
+    expect((await cambi.tabella())!.giorni, 3); // file rotto: si tengono i vecchi
+    expect(richieste, hasLength(4));
+    expect(descriviCambio(1.0812, DateTime(2026, 12, 10), 'USD'), '1 € = 1,0812 USD (BCE 10/12)');
+    expect(testoCambio(168.45), '168,45');
   });
   test('stagionalita: mesi cari dagli anni passati, consiglio del mese e previsione corretta', () async {
     final spazio = await spazioPersonale();

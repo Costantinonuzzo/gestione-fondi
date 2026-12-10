@@ -9,6 +9,7 @@ export 'src/anno_in_breve.dart';
 export 'src/avvisi.dart';
 export 'src/backup.dart';
 export 'src/banca.dart';
+export 'src/cambi.dart';
 export 'src/consigli.dart';
 export 'src/coppia.dart';
 export 'src/csv.dart';

@@ -8,6 +8,7 @@ import '../comune/conti.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/lettura_scontrini.dart';
+import '../dati/cambi.dart';
 import '../dati/servizi.dart';
 
 enum TipoInserimento { spesa, entrata, trasferimento }
@@ -55,6 +56,53 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
   /// Foto dello scontrino letto: si allega al movimento salvato.
   FotoScontrino? _foto;
   bool _lettura = false;
+
+  /// Valuta in cui e' scritto l'importo (null = euro): si converte col cambio
+  /// BCE del giorno del movimento e il conto resta in euro.
+  String? _valuta;
+  Future<TabellaCambi?>? _caricamentoCambi;
+  TabellaCambi? _cambi;
+  bool _cambiCaricati = false;
+
+  /// Mostra la scelta della valuta e scarica i cambi della BCE se servono.
+  void _attivaValuta() {
+    setState(() => _valuta = _cambi?.valute.firstOrNull ?? 'USD');
+    _caricamentoCambi ??= Servizi.of(context).archivio.cambi.tabella().then((t) {
+      if (mounted) {
+        setState(() {
+          _cambi = t;
+          _cambiCaricati = true;
+        });
+      }
+      return t;
+    });
+  }
+
+  /// Importo scritto, in centesimi della valuta scelta (o di euro); null se non valido.
+  int? get _importoScritto {
+    try {
+      final v = centesimiDaTesto(_importo.text).abs();
+      return v == 0 ? null : v;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  (double, DateTime)? get _quotazione => _valuta == null ? null : _cambi?.quotazione(_valuta!, data: _data);
+
+  /// "= 41,63 € · 1 € = 1,0812 USD (BCE 10/12)", o perche' non si puo' convertire.
+  String _testoConversione() {
+    if (!_cambiCaricati) return 'Scarico i cambi della BCE…';
+    final q = _quotazione;
+    if (_cambi == null) {
+      return 'Cambi BCE non disponibili: controlla la connessione o scrivi l\'importo in euro.';
+    }
+    if (q == null) return 'Nessun cambio BCE per $_valuta in questa data.';
+    final importo = _importoScritto;
+    final cambio = descriviCambio(q.$1, q.$2, _valuta!);
+    if (importo == null) return cambio;
+    return '= ${euro((importo / q.$1).round())} · $cambio';
+  }
 
   static DateTime _oggi() {
     final n = DateTime.now();
@@ -138,7 +186,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
   Future<void> _salva() async {
     final servizi = Servizi.of(context);
     final archivio = servizi.archivio;
-    final int importo;
+    int importo;
     try {
       importo = centesimiDaTesto(_importo.text).abs();
     } on FormatException {
@@ -150,7 +198,23 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
       return;
     }
     final descrizione = _descrizione.text.trim();
-    final note = _note.text.trim().isEmpty ? null : _note.text.trim();
+    var note = _note.text.trim().isEmpty ? null : _note.text.trim();
+    // importo in valuta: si salva in euro al cambio BCE del giorno, e la nota ricorda l'originale
+    if (_valuta case final valuta?) {
+      final q = _quotazione;
+      if (q == null) {
+        setState(() => _errore = 'Cambio BCE non disponibile per questa data: scrivi l\'importo in euro');
+        return;
+      }
+      final inEuro = (importo / q.$1).round();
+      if (inEuro == 0) {
+        setState(() => _errore = 'L\'importo in euro viene zero');
+        return;
+      }
+      final originale = '${formattaValuta(importo, valuta)} · ${descriviCambio(q.$1, q.$2, valuta)}';
+      note = note == null ? originale : '$note · $originale';
+      importo = inEuro;
+    }
     setState(() {
       _errore = null;
       _salvataggio = true;
@@ -360,9 +424,53 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                     autofocus: !_modifica,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     style: testo.headlineSmall,
-                    decoration: InputDecoration(labelText: 'Importo', suffixText: '€', errorText: _errore),
+                    decoration: InputDecoration(
+                      labelText: 'Importo',
+                      suffixText: _valuta ?? '€',
+                      errorText: _errore,
+                    ),
+                    onChanged: _valuta == null ? null : (_) => setState(() {}),
                     onSubmitted: (_) => _salva(),
                   ),
+                  if (!_modifica && _tipo != TipoInserimento.trasferimento)
+                    if (_valuta == null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _attivaValuta,
+                          icon: const Icon(Icons.currency_exchange, size: 18),
+                          label: const Text('Pagato in un\'altra valuta?'),
+                        ),
+                      )
+                    else ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              key: ValueKey('valuta-${_cambi?.valute.length ?? 0}'),
+                              isExpanded: true,
+                              initialValue: _valuta,
+                              decoration: const InputDecoration(labelText: 'Valuta'),
+                              items: [
+                                for (final v in _cambi?.valute ?? valuteViaggio.keys)
+                                  DropdownMenuItem(value: v, child: Text('$v · ${valuteViaggio[v] ?? v}')),
+                              ],
+                              onChanged: (v) => setState(() => _valuta = v),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Torna agli euro',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => _valuta = null),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(_testoConversione(), style: testo.bodySmall),
+                      ),
+                    ],
                   const SizedBox(height: 12),
                   ListTile(
                     contentPadding: EdgeInsets.zero,

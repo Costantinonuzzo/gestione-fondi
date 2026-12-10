@@ -2,6 +2,9 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:uuid/uuid.dart';
 
 import 'archivio.dart';
+import 'cambi.dart';
+
+export 'cambi.dart' show testoCambio;
 
 const _uuid = Uuid();
 
@@ -9,13 +12,6 @@ String _data(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 String? _vuoto(String? s) => s == null || s.trim().isEmpty ? null : s.trim();
-
-/// 1.0850 -> "1,085".
-String testoCambio(double cambio) => cambio
-    .toStringAsFixed(4)
-    .replaceFirst(RegExp(r'0+$'), '')
-    .replaceFirst(RegExp(r'\.$'), '')
-    .replaceAll('.', ',');
 
 /// Un movimento del periodo del viaggio che non ne fa ancora parte.
 class MovimentoDaAggiungere {

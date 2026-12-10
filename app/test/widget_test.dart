@@ -3759,6 +3759,58 @@ void main() {
     expect(tester.takeException(), isNull);
     await chiudi(tester);
   });
+
+  testWidgets('nuova spesa in valuta: convertita in euro al cambio BCE, con l\'originale nelle note', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const utente = '11111111-1111-1111-1111-111111111111';
+    const personale = '99999999-0000-0000-0000-000000000001';
+    final archivio = Archivio(db, utenteId: () => utente);
+    final adesso = DateTime.now();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    await tester.runAsync(() async {
+      await db.execute(
+        "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+        [personale, utente],
+      );
+      await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+      // cambi gia' scaricati oggi: niente rete nel test
+      await archivio.cambi.salva(
+        TabellaCambi({
+          oggi: {'USD': 1.25, 'GBP': 0.8},
+        }, scaricata: adesso),
+      );
+    });
+
+    await tester.pumpWidget(app());
+    await attendi(tester);
+    await tester.tap(find.text('Movimenti').first);
+    await aspetta(tester, find.text('Nuovo movimento'));
+    await tester.tap(find.text('Nuovo movimento'));
+    await aspetta(tester, find.text('Importo'));
+    await tester.tap(find.text('Pagato in un\'altra valuta?'));
+    // i cambi salvati arrivano subito: dollari proposti, sterline nell'elenco
+    await aspetta(tester, find.text('USD · Dollaro statunitense'));
+    await aspetta(tester, find.textContaining('1 € = 1,25 USD (BCE'));
+    await tester.enterText(find.widgetWithText(TextField, 'Importo'), '125');
+    await tester.pump();
+    expect(
+      find.textContaining('= 100,00 € · 1 € = 1,25 USD (BCE ${oggi.day}/${oggi.month})'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Descrizione'), 'Cena a New York');
+    await tester.tap(find.widgetWithText(FilledButton, 'Salva'));
+    await aspetta(tester, find.textContaining('salvata'));
+    expect(find.textContaining(RegExp(r'Spesa di 100,00.€ salvata')), findsOneWidget);
+    final riga = await leggi(tester, () => db.get('SELECT importo_cent, note FROM transactions'));
+    expect(riga['importo_cent'], -10000);
+    expect(riga['note'], '125,00 USD · 1 € = 1,25 USD (BCE ${oggi.day}/${oggi.month})');
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
 }
 
 class _ImprontaFinta implements Biometria {
