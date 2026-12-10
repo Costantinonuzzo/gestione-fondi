@@ -3366,6 +3366,57 @@ void main() {
     expect(insieme.conti.firstWhere((c) => c.id == deposito).bolloProporzionale, isFalse);
   });
 
+  test(
+    'saldo disponibile senza deposito e salvadanai; fondo di emergenza senza i salvadanai degli obiettivi',
+    () async {
+      final personale = await spazioPersonale();
+      final adesso = DateTime(2026, 12, 8, 10);
+      Future<String> conto(String nome, String tipo, int cent) => archivio.creaConto(
+        spaceId: personale,
+        nome: nome,
+        tipo: tipo,
+        saldoInizialeCent: cent,
+        dataSaldoIniziale: DateTime(2026, 12, 1),
+      );
+      await conto('Revolut', 'corrente', 150000);
+      await conto('Deposito', 'risparmio', 1000000);
+      final vacanze = await conto('Vacanze', 'salvadanaio', 80000);
+      final imprevisti = await conto('Imprevisti', 'salvadanaio', 50000);
+      await archivio.piani.salvaObiettivo(
+        spaceId: personale,
+        nome: 'Vacanze estive',
+        importoCent: 200000,
+        accountId: vacanze,
+      );
+      await archivio.piani.salvaObiettivo(
+        spaceId: personale,
+        nome: 'Fondo emergenza',
+        importoCent: 300000,
+        accountId: imprevisti,
+      );
+
+      // A: il disponibile e la previsione contano solo i conti di tutti i giorni
+      expect(contoSpendibile('corrente'), isTrue);
+      expect(contoSpendibile('risparmio'), isFalse);
+      expect(contoSpendibile('salvadanaio'), isFalse);
+      expect(contoSpendibile('investimenti'), isFalse);
+      expect((await datiWidget(archivio, adesso: adesso)).saldo, formattaEuro(150000));
+      final previsione = (await ArchivioPrevisione(
+        archivio,
+        orologio: () => adesso,
+      ).calcola()).first.previsione;
+      expect(previsione.saldoOggiCent, 150000);
+
+      // B: il salvadanaio delle vacanze e' per l'obiettivo, quello degli imprevisti e' fondo
+      expect(await contiPerObiettivi(archivio), {vacanze});
+      final (piano, _) = await ArchivioPianoRisparmio(archivio, oggi: () => adesso).leggiDati();
+      expect(piano.liquidiCent, 150000 + 1000000 + 50000);
+      final consigli = await ArchivioConsigli(archivio, oggi: () => adesso).leggiDati();
+      expect(consigli.saldoCorrentiCent, 150000);
+      expect(consigli.saldoRisparmiCent, 1000000 + 50000);
+    },
+  );
+
   test('conto deposito: andamento del saldo, previsione a un anno e interessi mese per mese', () async {
     final personale = await spazioPersonale();
     final deposito = await archivio.creaConto(

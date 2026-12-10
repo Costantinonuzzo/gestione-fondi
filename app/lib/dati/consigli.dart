@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:uuid/uuid.dart';
 
 import 'archivio.dart';
+import 'piani.dart' show contiPerObiettivi;
 
 const _uuid = Uuid();
 
@@ -183,6 +184,7 @@ class ArchivioConsigli {
     ];
 
     final conti = await archivio.conti().first;
+    final perObiettivi = await contiPerObiettivi(archivio);
     int somma(Set<String> tipi) =>
         conti.where((c) => tipi.contains(c.tipo)).fold(0, (t, c) => t + c.saldoCent);
 
@@ -279,7 +281,10 @@ class ArchivioConsigli {
           if (c.livello == 2) c.id: albero.nomeCompleto(c.id),
       },
       saldoCorrentiCent: somma(_tipiCorrenti),
-      saldoRisparmiCent: somma(_tipiRisparmio),
+      // i salvadanai degli obiettivi (vacanze, auto) non sono fondo di emergenza
+      saldoRisparmiCent: conti
+          .where((c) => _tipiRisparmio.contains(c.tipo) && !perObiettivi.contains(c.id))
+          .fold<int>(0, (t, c) => t + c.saldoCent),
       ricorrenze: ricorrenze,
       annoDetraibili: anno,
       detraibili: detraibili,

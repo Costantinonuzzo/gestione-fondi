@@ -15,6 +15,13 @@ const tipiPassivita = {'carta_credito', 'prestito'};
 /// dal totale dei conti e dalla previsione, ma contano nel patrimonio.
 const tipiNonLiquidi = {'investimenti', 'prestito'};
 
+/// Conti di risparmio (conto deposito, salvadanai): soldi messi da parte,
+/// liquidi ma non da spendere.
+const tipiRisparmio = {'risparmio', 'salvadanaio'};
+
+/// Conti di tutti i giorni: quelli che fanno il saldo disponibile.
+bool contoSpendibile(String tipo) => !tipiNonLiquidi.contains(tipo) && !tipiRisparmio.contains(tipo);
+
 enum GruppoPatrimonio {
   liquidita('Soldi sui conti'),
   investimenti('Investimenti e beni'),

@@ -16,12 +16,14 @@ class ArchivioPatrimonio {
   );
 
   /// Con [tipoSpazio] ('personale' o 'condiviso') solo i conti di quel tipo di spazio;
-  /// con [soloLiquidi] senza beni, investimenti e prestiti ([tipiNonLiquidi]).
+  /// con [soloLiquidi] senza beni, investimenti e prestiti ([tipiNonLiquidi]);
+  /// con [soloSpendibili] anche senza conti deposito e salvadanai ([tipiRisparmio]).
   Future<AndamentoSaldi> calcola({
     required DateTime dal,
     required DateTime al,
     String? tipoSpazio,
     bool soloLiquidi = false,
+    bool soloSpendibili = false,
   }) async {
     final conti = await archivio.db.getAll(
       '''
@@ -30,7 +32,7 @@ class ArchivioPatrimonio {
       FROM accounts a JOIN spaces s ON s.id = a.space_id
       -- come il totale del cruscotto: i conti archiviati non contano
       WHERE a.deleted_at IS NULL AND s.deleted_at IS NULL AND COALESCE(a.archiviato, 0) = 0
-        AND (? IS NULL OR s.tipo = ?)${soloLiquidi ? " AND a.tipo NOT IN ('investimenti', 'prestito')" : ''}
+        AND (? IS NULL OR s.tipo = ?)${soloLiquidi || soloSpendibili ? " AND a.tipo NOT IN ('investimenti', 'prestito')" : ''}${soloSpendibili ? " AND a.tipo NOT IN ('risparmio', 'salvadanaio')" : ''}
       ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
     ''',
       [tipoSpazio, tipoSpazio],

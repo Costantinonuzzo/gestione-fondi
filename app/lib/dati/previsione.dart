@@ -108,7 +108,12 @@ class ArchivioPrevisione {
       "ORDER BY CASE tipo WHEN 'condiviso' THEN 0 ELSE 1 END, nome",
     );
     if (spazi.isEmpty) return const [];
-    final andamento = await archivio.patrimonio.calcola(dal: inizioMese, al: oggi, soloLiquidi: true);
+    final andamento = await archivio.patrimonio.calcola(
+      dal: inizioMese,
+      al: oggi,
+      // i soldi da spendere: niente conto deposito e salvadanai
+      soloSpendibili: true,
+    );
     final scadenze = await archivio.scadenze.elenco();
     // quello che resta del budget dei viaggi in arrivo, il giorno della partenza
     final viaggi = await ArchivioViaggi(archivio, oggi: _adesso).previsti();

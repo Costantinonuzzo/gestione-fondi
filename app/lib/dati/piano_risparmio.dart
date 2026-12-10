@@ -276,14 +276,15 @@ class ArchivioPianoRisparmio {
     int somma(Set<String> tipi) =>
         conti.where((c) => tipi.contains(c.tipo)).fold(0, (t, c) => t + c.saldoCent);
     final correnti = somma(_tipiCorrenti);
-    final liquidi = (correnti < 0 ? 0 : correnti) + somma(_tipiRisparmio);
+    // i salvadanai degli obiettivi (vacanze, auto) non sono fondo di emergenza
+    final perObiettivi = await contiPerObiettivi(archivio);
+    final risparmi = conti
+        .where((c) => _tipiRisparmio.contains(c.tipo) && !perObiettivi.contains(c.id))
+        .fold<int>(0, (t, c) => t + c.saldoCent);
+    final liquidi = (correnti < 0 ? 0 : correnti) + risparmi;
 
     // obiettivi con una data, non ancora raggiunti
     final obiettivi = await ArchivioPiani(archivio, oggi: oggi).elencoObiettivi();
-    bool eFondo(String nome) {
-      final n = nome.toLowerCase();
-      return n.contains('emergenz') || n.contains('imprevist');
-    }
 
     // gia' messo da parte nel mese: verso conti di risparmio o investimenti, nella
     // categoria Risparmio e investimenti, versamenti agli obiettivi senza conto
@@ -342,7 +343,7 @@ class ArchivioPianoRisparmio {
           if (o.andamento.alMeseCent case final alMese? when alMese > 0 && !o.andamento.scaduto)
             ObiettivoPiano(nome: o.nome, alMeseCent: alMese, scadenza: o.scadenza),
       ],
-      fondoComeObiettivo: obiettivi.any((o) => eFondo(o.nome)),
+      fondoComeObiettivo: obiettivi.any((o) => obiettivoFondoEmergenza(o.nome)),
       messoDaParteCent: versoRisparmi + (questo?.accantonatoCent ?? 0) + versamenti,
       desideriSpesiCent: desideri,
       desideriMediCent: desideriMedi,

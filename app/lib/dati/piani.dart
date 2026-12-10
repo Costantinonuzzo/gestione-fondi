@@ -452,3 +452,20 @@ class ArchivioPiani {
   Future<void> eliminaObiettivo(String id) =>
       archivio.db.execute('UPDATE goals SET deleted_at = ? WHERE id = ?', [_adesso(), id]);
 }
+
+/// Obiettivo che e' il fondo di emergenza (dal nome: "Fondo emergenza", "Imprevisti").
+bool obiettivoFondoEmergenza(String nome) {
+  final n = nome.toLowerCase();
+  return n.contains('emergenz') || n.contains('imprevist');
+}
+
+/// Conti deposito e salvadanai legati a un obiettivo che non e' il fondo di
+/// emergenza: quei soldi sono per l'obiettivo (vacanze, auto) e non contano
+/// nel fondo di emergenza, altrimenti varrebbero due volte.
+Future<Set<String>> contiPerObiettivi(Archivio archivio) async => {
+  for (final r in await archivio.db.getAll(
+    'SELECT g.account_id, g.nome FROM goals g JOIN accounts a ON a.id = g.account_id '
+    "WHERE g.deleted_at IS NULL AND a.deleted_at IS NULL AND a.tipo IN ('risparmio', 'salvadanaio')",
+  ))
+    if (!obiettivoFondoEmergenza('${r['nome'] ?? ''}')) r['account_id'] as String,
+};

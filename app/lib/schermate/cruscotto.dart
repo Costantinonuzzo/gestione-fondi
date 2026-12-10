@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:fondi_core/fondi_core.dart' show tipiNonLiquidi;
+import 'package:fondi_core/fondi_core.dart' show contoSpendibile, tipiNonLiquidi, tipiRisparmio;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -230,8 +230,12 @@ class _PanoramicaState extends State<_Panoramica> {
     final schema = Theme.of(context).colorScheme;
     final testo = Theme.of(context).textTheme;
     final inchiostro = colori.testoSuGradiente;
-    final liquidi = conti.where((c) => !tipiNonLiquidi.contains(c.tipo)).toList();
+    // disponibile = conti di tutti i giorni; deposito e salvadanai a parte
+    final liquidi = conti.where((c) => contoSpendibile(c.tipo)).toList();
     final saldo = liquidi.fold<int>(0, (t, c) => t + c.saldoCent);
+    final daParte = conti
+        .where((c) => tipiRisparmio.contains(c.tipo))
+        .fold<int>(0, (t, c) => t + c.saldoCent);
     final mese = _formatoMese.format(_mese);
     final t = _totali;
     return Container(
@@ -273,6 +277,19 @@ class _PanoramicaState extends State<_Panoramica> {
               ),
             ),
           ),
+          if (daParte != 0)
+            Row(
+              children: [
+                Icon(Icons.savings_outlined, size: 16, color: inchiostro.withValues(alpha: 0.85)),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Messi da parte ${euro(daParte)} (deposito e salvadanai)',
+                    style: testo.bodyMedium?.copyWith(color: inchiostro.withValues(alpha: 0.85)),
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 14),
           Text(
             '${mese[0].toUpperCase()}${mese.substring(1)} fin qui',
@@ -858,11 +875,14 @@ class _ElencoContiState extends State<_ElencoConti> {
     final testo = Theme.of(context).textTheme;
     final liquidi = conti.where((c) => !tipiNonLiquidi.contains(c.tipo)).toList();
     final altri = conti.where((c) => tipiNonLiquidi.contains(c.tipo)).toList();
+    final spendibili = liquidi.where((c) => contoSpendibile(c.tipo)).toList();
+    final daParte = liquidi.where((c) => tipiRisparmio.contains(c.tipo)).toList();
     // beni, investimenti e prestiti non sono soldi da spendere: fuori dal totale
     final totale = liquidi.fold<int>(0, (t, c) => t + c.saldoCent);
     final gruppi = [
-      ('Conti condivisi', liquidi.where((c) => c.spazioCondiviso).toList()),
-      ('Conti personali', liquidi.where((c) => !c.spazioCondiviso).toList()),
+      ('Conti condivisi', spendibili.where((c) => c.spazioCondiviso).toList()),
+      ('Conti personali', spendibili.where((c) => !c.spazioCondiviso).toList()),
+      ('Messi da parte · ${euro(daParte.fold<int>(0, (t, c) => t + c.saldoCent))}', daParte),
       ('Beni, investimenti e prestiti · ${euro(altri.fold<int>(0, (t, c) => t + c.saldoCent))}', altri),
     ];
     final colori = ColoriApp.of(context);

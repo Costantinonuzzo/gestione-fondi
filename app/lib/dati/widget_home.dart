@@ -59,7 +59,8 @@ Future<DatiWidget> datiWidget(Archivio archivio, {DateTime? adesso}) async {
   }
 
   final conti = await archivio.conti().first;
-  final saldo = conti.where((c) => !tipiNonLiquidi.contains(c.tipo)).fold<int>(0, (s, c) => s + c.saldoCent);
+  // saldo disponibile: solo i conti di tutti i giorni
+  final saldo = conti.where((c) => contoSpendibile(c.tipo)).fold<int>(0, (s, c) => s + c.saldoCent);
 
   String g(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

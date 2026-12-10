@@ -138,7 +138,7 @@ void main() {
 
   /// Aspetta che compaia [f] (il database lavora fuori dal tempo finto).
   Future<void> aspetta(WidgetTester tester, Finder f) async {
-    for (var i = 0; i < 6 && f.evaluate().isEmpty; i++) {
+    for (var i = 0; i < 10 && f.evaluate().isEmpty; i++) {
       await attendi(tester);
     }
   }
@@ -1746,9 +1746,7 @@ void main() {
       expect(find.textContaining('Svago › Ristoranti: +500%'), findsOneWidget);
 
       await tester.tap(find.textContaining('Tutti i consigli'));
-      for (var i = 0; i < 3; i++) {
-        await attendi(tester);
-      }
+      await aspetta(tester, find.textContaining('Perché: '));
       expect(find.text('Consigli'), findsOneWidget);
       expect(find.textContaining('Perché: '), findsWidgets);
       expect(find.textContaining('non consulenza finanziaria'), findsOneWidget);
@@ -2168,7 +2166,7 @@ void main() {
         ),
       );
       Future<void> finche(Finder f) async {
-        for (var i = 0; i < 6 && f.evaluate().isEmpty; i++) {
+        for (var i = 0; i < 10 && f.evaluate().isEmpty; i++) {
           await attendi(tester);
         }
       }
@@ -2647,6 +2645,50 @@ void main() {
         ),
       );
       expect(dopo?.tassoLordo, 3.5);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'cruscotto: saldo disponibile senza il deposito, messi da parte a parte, il deposito apre la sua pagina',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final adesso = DateTime.now();
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Cointestato',
+          tipo: 'corrente',
+          saldoInizialeCent: 150000,
+          dataSaldoIniziale: DateTime(adesso.year, adesso.month, adesso.day),
+        );
+        await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Deposito',
+          tipo: 'risparmio',
+          saldoInizialeCent: 1000000,
+          dataSaldoIniziale: DateTime(adesso.year, adesso.month, adesso.day),
+        );
+      });
+
+      await tester.pumpWidget(app());
+      await aspetta(tester, find.text('Messi da parte 10.000,00 € (deposito e salvadanai)'));
+      expect(find.text('Messi da parte 10.000,00 € (deposito e salvadanai)'), findsOneWidget);
+      expect(find.text('1.500,00 €'), findsWidgets, reason: 'saldo disponibile e conto');
+      await aspetta(tester, find.text('Messi da parte · 10.000,00 €'));
+      expect(find.text('Messi da parte · 10.000,00 €'), findsOneWidget);
+      expect(find.text('Totale 11.500,00 €'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Deposito'));
+      await tester.tap(find.text('Deposito'));
+      await aspetta(tester, find.text('Andamento del saldo'));
+      expect(find.text('Andamento del saldo'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await chiudi(tester);
     },
   );
