@@ -399,6 +399,16 @@ class SerieLinea {
   final bool area;
 }
 
+/// Fascia tra due andamenti (es. la previsione nei casi di spese piu' alte o
+/// piu' basse del solito), disegnata come un'area leggera dietro alle linee.
+class FasciaLinee {
+  const FasciaLinee(this.nome, this.basso, this.alto, this.colore);
+  final String nome;
+  final List<int?> basso;
+  final List<int?> alto;
+  final Color colore;
+}
+
 /// Scala "tonda" dell'asse dei valori: inizio, passo e numero di linee.
 (int inizio, int passo, int linee) scalaValori(int minimo, int massimo) {
   if (massimo < minimo) (minimo, massimo) = (massimo, minimo);
@@ -422,10 +432,13 @@ class SerieLinea {
 /// Linee dei saldi giorno per giorno, su un solo asse in euro. Passando il
 /// mouse (o col dito) compaiono la data e i valori di ogni serie.
 class LineeSaldi extends StatefulWidget {
-  const LineeSaldi({super.key, required this.giorni, required this.serie, this.altezza = 240});
+  const LineeSaldi({super.key, required this.giorni, required this.serie, this.altezza = 240, this.fascia});
   final List<DateTime> giorni;
   final List<SerieLinea> serie;
   final double altezza;
+
+  /// Fascia disegnata dietro alle linee (opzionale).
+  final FasciaLinee? fascia;
 
   @override
   State<LineeSaldi> createState() => _LineeSaldiState();
@@ -454,7 +467,11 @@ class _LineeSaldiState extends State<LineeSaldi> {
     final testo = Theme.of(context).textTheme;
     final schema = Theme.of(context).colorScheme;
     final colori = ColoriGrafici.of(context);
-    final valori = [for (final s in widget.serie) ...s.valori.whereType<int>()];
+    final valori = [
+      for (final s in widget.serie) ...s.valori.whereType<int>(),
+      ...?widget.fascia?.basso.whereType<int>(),
+      ...?widget.fascia?.alto.whereType<int>(),
+    ];
     if (valori.isEmpty || widget.giorni.isEmpty) {
       return SizedBox(
         height: widget.altezza,
@@ -480,8 +497,29 @@ class _LineeSaldiState extends State<LineeSaldi> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.serie.length > 1) ...[
-          Wrap(spacing: 16, children: [for (final s in widget.serie) legenda(s)]),
+        if (widget.serie.length > 1 || widget.fascia != null) ...[
+          Wrap(
+            spacing: 16,
+            children: [
+              for (final s in widget.serie) legenda(s),
+              if (widget.fascia case final f?)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: f.colore.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(f.nome, style: testo.bodySmall),
+                  ],
+                ),
+            ],
+          ),
           const SizedBox(height: 12),
         ],
         SizedBox(
@@ -521,6 +559,7 @@ class _LineeSaldiState extends State<LineeSaldi> {
                         child: CustomPaint(
                           painter: _PittoreLinee(
                             serie: widget.serie,
+                            fascia: widget.fascia,
                             x: x,
                             y: y,
                             righe: [for (var k = 0; k <= linee; k++) y(inizio + passo * k)],
@@ -611,6 +650,7 @@ class _LineeSaldiState extends State<LineeSaldi> {
 class _PittoreLinee extends CustomPainter {
   _PittoreLinee({
     required this.serie,
+    this.fascia,
     required this.x,
     required this.y,
     required this.righe,
@@ -623,6 +663,7 @@ class _PittoreLinee extends CustomPainter {
   });
 
   final List<SerieLinea> serie;
+  final FasciaLinee? fascia;
   final double Function(int) x;
   final double Function(int) y;
   final List<double> righe;
@@ -640,6 +681,27 @@ class _PittoreLinee extends CustomPainter {
       ..strokeWidth = 1;
     for (final r in righe) {
       canvas.drawLine(Offset(sinistra, r), Offset(size.width, r), pennelloGriglia);
+    }
+    // la fascia, dietro alle linee: dal basso all'alto e ritorno, dove entrambi ci sono
+    if (fascia case final f?) {
+      final punti = <(Offset, Offset)>[];
+      for (var i = 0; i < f.basso.length && i < f.alto.length; i++) {
+        final b = f.basso[i];
+        final a = f.alto[i];
+        if (b == null || a == null) continue;
+        punti.add((Offset(x(i), y(b)), Offset(x(i), y(a))));
+      }
+      if (punti.length > 1) {
+        final area = Path()..moveTo(punti.first.$1.dx, punti.first.$1.dy);
+        for (final (b, _) in punti.skip(1)) {
+          area.lineTo(b.dx, b.dy);
+        }
+        for (final (_, a) in punti.reversed) {
+          area.lineTo(a.dx, a.dy);
+        }
+        area.close();
+        canvas.drawPath(area, Paint()..color = f.colore.withValues(alpha: 0.18));
+      }
     }
     for (final s in serie) {
       final tratti = <List<Offset>>[];
@@ -702,6 +764,7 @@ class _PittoreLinee extends CustomPainter {
   @override
   bool shouldRepaint(_PittoreLinee old) =>
       old.serie != serie ||
+      old.fascia != fascia ||
       old.indice != indice ||
       old.righe.length != righe.length ||
       old.griglia != griglia;

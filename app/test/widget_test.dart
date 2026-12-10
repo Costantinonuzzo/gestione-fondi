@@ -42,6 +42,8 @@ import 'package:gestione_fondi/schermate/flusso.dart';
 import 'package:gestione_fondi/schermate/importa_estratto.dart';
 import 'package:gestione_fondi/schermate/letture.dart';
 import 'package:gestione_fondi/schermate/registro.dart';
+import 'package:gestione_fondi/schermate/previsione.dart';
+import 'package:gestione_fondi/schermate/spendibile.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' hide Column;
@@ -3110,6 +3112,121 @@ void main() {
     expect(etichetteAsse([1000000, 1005000, 1010000]), ['10.000 €', '10.050 €', '10.100 €']);
     // interessi di pochi centesimi al mese: con gli euro interi sarebbe sempre "0 €"
     expect(etichetteAsse([0, 20, 40, 60]), ['0,00 €', '0,20 €', '0,40 €', '0,60 €']);
+  });
+
+  testWidgets('quanto posso spendere e previsione con fascia e mese scorso', (tester) async {
+    tester.view.physicalSize = const Size(600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final adesso = DateTime.now();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      final conto = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Cointestato',
+        tipo: 'corrente',
+        saldoInizialeCent: 250000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month - 4, 1),
+      );
+      // spese di tutti i giorni negli ultimi tre mesi: 20 € ogni tre giorni
+      for (var g = 90; g >= 1; g -= 3) {
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 2000,
+          data: DateTime(oggi.year, oggi.month, oggi.day - g),
+          descrizione: 'Spesa',
+        );
+      }
+      await archivio.scadenze.salva(
+        spaceId: coppia,
+        tipo: 'affitto',
+        nome: 'Affitto',
+        importoCent: -60000,
+        importoStimato: false,
+        frequenza: Frequenza.mensile,
+        inizio: DateTime(oggi.year, oggi.month, oggi.day + 2),
+        accountId: conto,
+      );
+    });
+
+    await tester.pumpWidget(app(home: const PaginaSpendibile()));
+    await aspetta(tester, find.text('Scadenze contate'));
+    expect(find.textContaining('Puoi spendere'), findsOneWidget);
+    expect(find.textContaining('fino a fine mese'), findsWidgets);
+    expect(find.text('Affitto'), findsOneWidget);
+    expect(find.textContaining('al giorno per'), findsOneWidget);
+    expect(find.text('Come si calcola'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(app(home: const PrevisioneFineMese()));
+    await aspetta(tester, find.text('Il mese giorno per giorno'));
+    await aspetta(tester, find.textContaining('Com\'è andata a'));
+    expect(find.textContaining('Di solito tra'), findsOneWidget);
+    expect(find.text('Di solito'), findsOneWidget); // la legenda della fascia
+    expect(find.textContaining('Com\'è andata a'), findsOneWidget);
+    expect(find.textContaining('la previsione diceva'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
+
+  testWidgets('salute: sette indicatori e punteggio dei mesi passati', (tester) async {
+    tester.view.physicalSize = const Size(600, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final oggi = DateTime.now();
+    final scorso = DateTime(oggi.year, oggi.month - 1);
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      final conto = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Cointestato',
+        tipo: 'corrente',
+        saldoInizialeCent: 300000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month - 4, 1),
+      );
+      for (var i = 1; i <= 3; i++) {
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          importoCent: 200000,
+          data: DateTime(oggi.year, oggi.month - i, 27),
+          descrizione: 'Stipendio',
+        );
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 150000,
+          data: DateTime(oggi.year, oggi.month - i, 3),
+          descrizione: 'Spese',
+        );
+      }
+      await db.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [
+        'salute_storico',
+        '{"${scorso.year}-${scorso.month.toString().padLeft(2, '0')}": 61}',
+      ]);
+    });
+
+    await tester.pumpWidget(app(home: const PaginaSalute()));
+    await aspetta(tester, find.text('Il punteggio negli ultimi mesi'));
+    for (final nome in [
+      'Quanto risparmi',
+      'Fondo emergenza',
+      'Spese fisse',
+      'Mesi in rosso',
+      'Debiti',
+      'Spese regolari',
+      'Prossime scadenze',
+    ]) {
+      expect(find.text(nome), findsWidgets, reason: nome);
+    }
+    expect(find.textContaining('dal mese scorso'), findsOneWidget);
+    expect(find.text('Nessuna scadenza da pagare nei prossimi 30 giorni.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
   });
 }
 

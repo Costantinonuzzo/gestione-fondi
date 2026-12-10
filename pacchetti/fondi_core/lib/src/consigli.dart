@@ -172,7 +172,12 @@ class DatiConsigli {
     this.detraibili = const {},
     this.spese = const [],
     this.entrateAbitualiCent = 0,
+    this.prossimeScadenzeCent = 0,
   });
+
+  /// Scadenze da pagare nei prossimi 30 giorni (positivo), per vedere se il
+  /// saldo dei conti correnti le copre.
+  final int prossimeScadenzeCent;
 
   /// Spese singole degli ultimi mesi (senza scadenza), dal piu' vecchio.
   final List<SpesaConsigli> spese;

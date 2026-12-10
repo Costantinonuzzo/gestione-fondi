@@ -13,6 +13,7 @@ import 'consigli.dart';
 import 'giacenze.dart';
 import 'interessi_deposito.dart';
 import 'sottoconti.dart';
+import 'spendibile.dart';
 import 'coppia.dart';
 import 'etichette.dart';
 import 'patrimonio.dart';
@@ -346,6 +347,7 @@ class Archivio {
   late final pianoRisparmio = ArchivioPianoRisparmio(this);
   late final sottoconti = ArchivioSottoconti(this);
   late final interessiDeposito = ArchivioInteressiDeposito(this);
+  late final spendibile = ArchivioSpendibile(this);
 
   // ---------------------------------------------------------------- sezione
 

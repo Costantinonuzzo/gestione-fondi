@@ -32,6 +32,7 @@ import 'piano_risparmio.dart';
 import 'simulatore.dart';
 import 'previsione.dart';
 import 'salute.dart';
+import 'spendibile.dart';
 import 'viaggi.dart';
 
 /// Saldi dei conti e totali del mese. Al primo avvio guida la creazione
@@ -111,7 +112,14 @@ class _Contenuto extends StatelessWidget {
       if (senzaPersonale) _ContiPersonali(personale: personale),
       if (condiviso == null) _PrimoAvvio(dopoIlPersonale: !senzaPersonale),
     ];
-    final principali = <Widget>[if (ciSonoConti) const _Panoramica(), const PuntiDiAttenzione()];
+    final principali = <Widget>[
+      if (ciSonoConti) ...[
+        const _Panoramica(),
+        // su tutti i conti e col piano di risparmio: solo nella vista d'insieme
+        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSpendibile()),
+      ],
+      const PuntiDiAttenzione(),
+    ];
     final strumenti = <Widget>[const TitoloGruppo('Strumenti'), _Strumenti(coppia: condiviso != null)];
     final evidenza = <Widget>[
       if (ciSonoConti) ...[

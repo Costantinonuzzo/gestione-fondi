@@ -2,6 +2,8 @@
 /// (e entrate fisse attese) e spese variabili stimate dalla media recente.
 library;
 
+import 'dart:math' as math;
+
 import 'giorni.dart';
 import 'ricorrenze.dart';
 
@@ -98,16 +100,20 @@ class Previsione {
     required this.voci,
     required this.spesaGiornalieraCent,
     required this.andamento,
+    required this.scartoGiornalieroCent,
   });
 
   /// Calcola la previsione da [oggi] ad [al] (di solito l'ultimo giorno del mese).
   /// [spesaGiornalieraCent]: spese variabili medie al giorno (numero negativo), o null se non stimabili.
+  /// [scartoGiornalieroCent]: quanto le spese variabili ballano da un giorno
+  /// all'altro ([deviazioneGiornaliera]): da' la fascia della previsione.
   factory Previsione.calcola({
     required DateTime oggi,
     required DateTime al,
     required int saldoOggiCent,
     required List<ScadenzaPrevista> scadenze,
     int? spesaGiornalieraCent,
+    int? scartoGiornalieroCent,
   }) {
     final o = _giorno(oggi);
     final fine = _giorno(al);
@@ -158,6 +164,8 @@ class Previsione {
       voci: voci,
       spesaGiornalieraCent: spesaGiornalieraCent,
       andamento: andamento,
+      scartoGiornalieroCent:
+          spesaGiornalieraCent == null || scartoGiornalieroCent == null ? null : scartoGiornalieroCent.abs(),
     );
   }
 
@@ -169,6 +177,34 @@ class Previsione {
 
   /// Saldo previsto alla fine di ogni giorno da [oggi] ad [al].
   final List<int> andamento;
+
+  /// Scarto tipico delle spese variabili di un giorno (null senza stima).
+  final int? scartoGiornalieroCent;
+
+  /// C'e' una fascia attorno alla previsione.
+  bool get conFascia => scartoGiornalieroCent != null && giorniRimanenti > 0;
+
+  /// Mezza ampiezza della fascia dopo [giorniDopo] giorni: lo scarto di un
+  /// giorno cresce con la radice dei giorni, come una somma di giornate
+  /// indipendenti (una giornata cara e una tranquilla si compensano in parte).
+  int _scarto(int giorniDopo) {
+    final s = scartoGiornalieroCent;
+    if (s == null || giorniDopo <= 0) return 0;
+    return (s * math.sqrt(giorniDopo)).round();
+  }
+
+  /// Saldo previsto nel caso di spese variabili piu' alte del solito, giorno per giorno.
+  List<int> get andamentoBasso => [for (var k = 0; k < andamento.length; k++) andamento[k] - _scarto(k)];
+
+  /// Saldo previsto nel caso di spese variabili piu' basse del solito: al
+  /// massimo come se non ce ne fossero affatto.
+  List<int> get andamentoAlto => [
+        for (var k = 0; k < andamento.length; k++)
+          math.min(andamento[k] + _scarto(k), andamento[k] - (spesaGiornalieraCent ?? 0) * k),
+      ];
+
+  int get saldoFinaleBassoCent => andamentoBasso.last;
+  int get saldoFinaleAltoCent => andamentoAlto.last;
 
   List<DateTime> get giorni => [
         for (var i = 0; i < andamento.length; i++) DateTime(oggi.year, oggi.month, oggi.day + i),
@@ -217,11 +253,10 @@ Map<DateTime, int> speseVariabiliPerGiorno(
   return out;
 }
 
-/// Spesa variabile media al giorno (negativa) dai movimenti non legati a
-/// scadenze degli ultimi [giorni] giorni prima di oggi. [movimenti]: giorno ->
-/// somma di uscite e rimborsi senza scadenza. [primoGiorno]: primo giorno con
-/// dati. Null se ci sono meno di [minimoGiorni] giorni di dati.
-int? spesaGiornalieraMedia({
+/// Spese variabili giorno per giorno negli ultimi [giorni] giorni prima di
+/// oggi (i giorni senza spese valgono zero), o null con meno di [minimoGiorni]
+/// giorni di dati. Base comune di [spesaGiornalieraMedia] e [deviazioneGiornaliera].
+List<int>? _giornate({
   required Map<DateTime, int> movimenti,
   required DateTime oggi,
   DateTime? primoGiorno,
@@ -233,10 +268,56 @@ int? spesaGiornalieraMedia({
   if (primoGiorno != null && _giorno(primoGiorno).isAfter(dal)) dal = _giorno(primoGiorno);
   final coperti = giorniTra(dal, o);
   if (coperti < minimoGiorni) return null;
-  var somma = 0;
+  final out = List<int>.filled(coperti, 0);
   for (final e in movimenti.entries) {
     final g = _giorno(e.key);
-    if (!g.isBefore(dal) && g.isBefore(o)) somma += e.value;
+    if (!g.isBefore(dal) && g.isBefore(o)) out[giorniTra(dal, g)] += e.value;
   }
-  return (somma / coperti).round().clamp(-1 << 40, 0);
+  return out;
+}
+
+/// Spesa variabile media al giorno (negativa) dai movimenti non legati a
+/// scadenze degli ultimi [giorni] giorni prima di oggi. [movimenti]: giorno ->
+/// somma di uscite e rimborsi senza scadenza. [primoGiorno]: primo giorno con
+/// dati. Null se ci sono meno di [minimoGiorni] giorni di dati.
+int? spesaGiornalieraMedia({
+  required Map<DateTime, int> movimenti,
+  required DateTime oggi,
+  DateTime? primoGiorno,
+  int giorni = 90,
+  int minimoGiorni = 14,
+}) {
+  final giornate = _giornate(
+    movimenti: movimenti,
+    oggi: oggi,
+    primoGiorno: primoGiorno,
+    giorni: giorni,
+    minimoGiorni: minimoGiorni,
+  );
+  if (giornate == null) return null;
+  final somma = giornate.fold<int>(0, (t, v) => t + v);
+  return (somma / giornate.length).round().clamp(-1 << 40, 0);
+}
+
+/// Quanto le spese variabili di un giorno si scostano di solito dalla media
+/// (deviazione standard, in centesimi, mai negativa), sugli stessi giorni di
+/// [spesaGiornalieraMedia]. Null con pochi dati.
+int? deviazioneGiornaliera({
+  required Map<DateTime, int> movimenti,
+  required DateTime oggi,
+  DateTime? primoGiorno,
+  int giorni = 90,
+  int minimoGiorni = 14,
+}) {
+  final giornate = _giornate(
+    movimenti: movimenti,
+    oggi: oggi,
+    primoGiorno: primoGiorno,
+    giorni: giorni,
+    minimoGiorni: minimoGiorni,
+  );
+  if (giornate == null || giornate.length < 2) return null;
+  final media = giornate.fold<int>(0, (t, v) => t + v) / giornate.length;
+  final varianza = giornate.fold<double>(0, (t, v) => t + (v - media) * (v - media)) / (giornate.length - 1);
+  return math.sqrt(varianza).round();
 }

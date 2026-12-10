@@ -48,12 +48,13 @@ class _RiquadroPrevisioneState extends State<RiquadroPrevisione> {
         if (elenco == null || elenco.isEmpty) return const SizedBox.shrink();
         final tutti = elenco.first;
         final avvisi = [for (final p in elenco.skip(elenco.length > 1 ? 1 : 0)) ?avvisoPrevisione(p)];
+        final v = tutti.previsione;
         return RigaModulo(
           icona: Icons.event_note_outlined,
           colore: avvisi.isEmpty ? ColoriApp.of(context).blu : schema.error,
-          titolo:
-              'A fine ${_mese.format(tutti.previsione.al)}: ${euro(tutti.previsione.saldoFinaleCent)} previsti',
+          titolo: 'A fine ${_mese.format(v.al)}: ${euro(v.saldoFinaleCent)} previsti',
           sottotitolo: [
+            if (v.conFascia) 'Di solito tra ${euro(v.saldoFinaleBassoCent)} e ${euro(v.saldoFinaleAltoCent)}',
             if (elenco.length > 1)
               elenco.skip(1).map((p) => '${p.nome} ${euro(p.previsione.saldoFinaleCent)}').join(' · '),
             ...avvisi,
@@ -77,6 +78,7 @@ class PrevisioneFineMese extends StatefulWidget {
 
 class _PrevisioneFineMeseState extends State<PrevisioneFineMese> {
   Stream<List<PrevisioneSpazio>>? _dati;
+  final _accuratezze = <String?, Future<AccuratezzaPrevisione?>>{};
   int _scelta = 0;
 
   @override
@@ -84,6 +86,10 @@ class _PrevisioneFineMeseState extends State<PrevisioneFineMese> {
     super.didChangeDependencies();
     _dati ??= Servizi.of(context).archivio.previsione.osserva();
   }
+
+  Future<AccuratezzaPrevisione?> _accuratezza(BuildContext context, String? tipoSpazio) =>
+      _accuratezze[tipoSpazio] ??= Servizi.of(context).archivio.previsione
+          .accuratezza(tipoSpazio: tipoSpazio);
 
   @override
   Widget build(BuildContext context) {
@@ -152,6 +158,12 @@ class _PrevisioneFineMeseState extends State<PrevisioneFineMese> {
         euro(v.saldoFinaleCent),
         style: testo.displaySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
       ),
+      if (v.conFascia)
+        Text(
+          'Di solito tra ${euro(v.saldoFinaleBassoCent)} e ${euro(v.saldoFinaleAltoCent)}: dipende da quanto '
+          'ballano le spese di tutti i giorni (${euro(v.scartoGiornalieroCent!)} al giorno, in più o in meno).',
+          style: testo.bodyMedium,
+        ),
       if (avviso != null)
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -205,11 +217,58 @@ class _PrevisioneFineMeseState extends State<PrevisioneFineMese> {
                   SerieLinea('Saldo reale', p.realeMese, colori.serie1),
                   SerieLinea('Previsto', p.previstoMese, colori.serie2),
                 ],
+                fascia: v.conFascia
+                    ? FasciaLinee(
+                        'Di solito',
+                        p.suiGiorniDelMese(v.andamentoBasso),
+                        p.suiGiorniDelMese(v.andamentoAlto),
+                        colori.serie2,
+                      )
+                    : null,
                 altezza: 220,
               ),
             ],
           ),
         ),
+      ),
+      FutureBuilder<AccuratezzaPrevisione?>(
+        future: _accuratezza(context, p.tipoSpazio),
+        builder: (context, s) {
+          final a = s.data;
+          if (a == null) return const SizedBox.shrink();
+          final scarto = a.scartoSulleUscite;
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Com\'è andata a ${_mese.format(a.mese)}', style: testo.titleMedium),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Il 1° ${_mese.format(a.mese)} la previsione diceva ${euro(a.previstoCent)} a fine mese'
+                    '${a.bassoCent != a.altoCent ? ' (tra ${euro(a.bassoCent)} e ${euro(a.altoCent)})' : ''}; '
+                    'il mese è finito a ${euro(a.realeCent)}: '
+                    '${a.scartoCent == 0 ? 'esatto.' : '${a.scartoCent > 0 ? 'meglio' : 'peggio'} di ${euro(a.scartoCent.abs())}'
+                              '${scarto == null ? '.' : ', il ${(scarto * 100).round()}% delle uscite del mese.'}'}'
+                    '${a.dentroLaFascia
+                        ? ' Dentro la fascia.'
+                        : a.bassoCent != a.altoCent
+                        ? ' Fuori dalla fascia.'
+                        : ''}',
+                    style: testo.bodyMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Rifatta oggi con il saldo di quel giorno, le scadenze come erano allora e le spese di tutti i '
+                    'giorni dei 90 giorni prima.',
+                    style: testo.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
       const SizedBox(height: 8),
       Text('In arrivo fino a fine mese', style: testo.titleMedium),

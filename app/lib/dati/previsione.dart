@@ -33,21 +33,159 @@ class PrevisioneSpazio {
   final bool entrateFisse;
 
   /// Saldo previsto sugli stessi giorni del mese (null prima di oggi).
-  List<int?> get previstoMese {
+  List<int?> get previstoMese => suiGiorniDelMese(previsione.andamento);
+
+  /// Un andamento della previsione (da oggi in avanti) riportato sui giorni del
+  /// mese: null prima di oggi.
+  List<int?> suiGiorniDelMese(List<int> andamento) {
     final o = previsione.oggi;
     return [
       for (final g in giorniMese)
-        g.isBefore(o)
-            ? null
-            : previsione.andamento[giorniTra(o, g).clamp(0, previsione.andamento.length - 1)],
+        g.isBefore(o) ? null : andamento[giorniTra(o, g).clamp(0, andamento.length - 1)],
     ];
   }
+}
+
+/// Com'e' andata la previsione fatta il primo giorno del mese scorso.
+class AccuratezzaPrevisione {
+  const AccuratezzaPrevisione({
+    required this.mese,
+    required this.previstoCent,
+    required this.realeCent,
+    required this.bassoCent,
+    required this.altoCent,
+    required this.usciteMeseCent,
+  });
+
+  /// Primo giorno del mese raccontato.
+  final DateTime mese;
+
+  /// Saldo di fine mese previsto il giorno 1, con la sua fascia.
+  final int previstoCent;
+  final int bassoCent;
+  final int altoCent;
+
+  /// Saldo vero a fine mese.
+  final int realeCent;
+
+  /// Uscite del mese (positive), per dire quanto pesa lo scarto.
+  final int usciteMeseCent;
+
+  /// Reale meno previsto: positivo se e' andata meglio del previsto.
+  int get scartoCent => realeCent - previstoCent;
+
+  /// Il reale e' rimasto nella fascia.
+  bool get dentroLaFascia => realeCent >= bassoCent && realeCent <= altoCent;
+
+  /// Scarto in rapporto alle uscite del mese (null senza uscite).
+  double? get scartoSulleUscite => usciteMeseCent <= 0 ? null : scartoCent.abs() / usciteMeseCent;
 }
 
 class ArchivioPrevisione {
   ArchivioPrevisione(this.archivio, {DateTime Function()? orologio}) : _adesso = orologio ?? DateTime.now;
   final Archivio archivio;
   final DateTime Function() _adesso;
+
+  /// Rifa' la previsione come il primo giorno del mese scorso (saldo di quel
+  /// giorno, scadenze con i pagamenti di allora, spese variabili dei 90 giorni
+  /// prima) e la confronta col saldo vero di fine mese. Per tutti i conti
+  /// ([tipoSpazio] null) o per uno spazio. Null senza dati per quel mese.
+  Future<AccuratezzaPrevisione?> accuratezza({String? tipoSpazio}) async {
+    final adesso = _adesso();
+    final mese = DateTime(adesso.year, adesso.month - 1);
+    final fineMese = DateTime(mese.year, mese.month + 1, 0);
+    final andamento = await archivio.patrimonio.calcola(dal: mese, al: fineMese, soloSpendibili: true);
+    final serie = tipoSpazio == null
+        ? andamento.totale
+        : (tipoSpazio == 'condiviso' ? andamento.condiviso : andamento.personale);
+    final saldoInizio = serie.firstOrNull;
+    final saldoFine = serie.lastOrNull;
+    if (saldoInizio == null || saldoFine == null) return null;
+    final primoMovimento = DateTime.tryParse(
+      '${(await archivio.db.get("SELECT MIN(data) AS primo FROM transactions WHERE deleted_at IS NULL AND stato = 'registrato'"))['primo'] ?? ''}',
+    );
+    // il mese scorso l'app non aveva ancora dati: niente da confrontare
+    if (primoMovimento == null || primoMovimento.isAfter(DateTime(mese.year, mese.month, 3))) return null;
+
+    final spazi = await archivio.db.getAll("SELECT id, tipo FROM spaces WHERE deleted_at IS NULL");
+    final mieiSpazi = {
+      for (final s in spazi)
+        if (tipoSpazio == null || s['tipo'] == tipoSpazio) s['id'] as String,
+    };
+    final scadenze = [
+      for (final s in await archivio.scadenze.elenco())
+        if (mieiSpazi.contains(s.spaceId))
+          // come le vedeva il giorno 1: senza i pagamenti arrivati dopo
+          ScadenzaPrevista(
+            id: s.id,
+            nome: s.nome,
+            importoCent: s.importoCent,
+            frequenza: s.frequenza,
+            inizio: s.inizio,
+            fine: s.fine,
+            pagamenti: [
+              for (final p in s.pagamenti)
+                if (p.isBefore(mese)) p,
+            ],
+            stimato: s.importoStimato,
+            importiPagati: [
+              for (final p in s.importiPagati)
+                if (p.$1.isBefore(mese)) p,
+            ],
+          ),
+    ];
+    final viaggi = await ArchivioViaggi(archivio, oggi: () => mese).previsti();
+    final variabili = await archivio.db.getAll(
+      '''
+      SELECT space_id, data, importo_cent AS importo
+      FROM transactions
+      WHERE deleted_at IS NULL AND stato = 'registrato' AND recurrence_id IS NULL
+        AND tipo IN ('uscita', 'rimborso') AND data >= ? AND data < ?
+      ''',
+      [_data(DateTime(mese.year, mese.month, mese.day - 90)), _data(mese)],
+    );
+    final movimenti = speseVariabiliPerGiorno([
+      for (final r in variabili)
+        if (mieiSpazi.contains(r['space_id']))
+          if (DateTime.tryParse('${r['data']}') case final DateTime g) (g, r['importo'] as int),
+    ]);
+    final previsione = Previsione.calcola(
+      oggi: mese,
+      al: fineMese,
+      saldoOggiCent: saldoInizio,
+      spesaGiornalieraCent: spesaGiornalieraMedia(
+        movimenti: movimenti,
+        oggi: mese,
+        primoGiorno: primoMovimento,
+      ),
+      scartoGiornalieroCent: deviazioneGiornaliera(
+        movimenti: movimenti,
+        oggi: mese,
+        primoGiorno: primoMovimento,
+      ),
+      scadenze: [
+        ...scadenze,
+        for (final v in viaggi)
+          if (mieiSpazi.contains(v.viaggio.spaceId)) v.prevista,
+      ],
+    );
+    final uscite = await archivio.db.get(
+      '''
+      SELECT COALESCE(-SUM(importo_cent), 0) AS uscite FROM transactions
+      WHERE deleted_at IS NULL AND stato = 'registrato' AND tipo IN ('uscita', 'rimborso')
+        AND data >= ? AND data <= ? AND (? IS NULL OR space_id IN (SELECT id FROM spaces WHERE tipo = ?))
+      ''',
+      [_data(mese), _data(fineMese), tipoSpazio, tipoSpazio],
+    );
+    return AccuratezzaPrevisione(
+      mese: mese,
+      previstoCent: previsione.saldoFinaleCent,
+      bassoCent: previsione.saldoFinaleBassoCent,
+      altoCent: previsione.saldoFinaleAltoCent,
+      realeCent: saldoFine,
+      usciteMeseCent: uscite['uscite'] as int,
+    );
+  }
 
   /// Le previsioni della sezione scelta: tutte, o solo quella del suo spazio.
   Stream<List<PrevisioneSpazio>> osserva() => archivio.perSezione(
@@ -170,6 +308,7 @@ class ArchivioPrevisione {
           al: fine,
           saldoOggiCent: saldoOggi,
           spesaGiornalieraCent: spesaGiornalieraMedia(movimenti: movimenti, oggi: oggi, primoGiorno: primo),
+          scartoGiornalieroCent: deviazioneGiornaliera(movimenti: movimenti, oggi: oggi, primoGiorno: primo),
           scadenze: [
             for (final s in mie) s.prevista,
             for (final v in viaggi)

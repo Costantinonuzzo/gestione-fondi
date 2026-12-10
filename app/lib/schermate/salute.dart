@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/moduli.dart';
 import '../comune/formati.dart';
+import '../comune/grafici.dart';
+import '../dati/consigli.dart';
 import '../dati/servizi.dart';
 import 'piani.dart' show apriEditorObiettivo;
 
@@ -69,23 +71,24 @@ class PaginaSalute extends StatefulWidget {
 }
 
 class _PaginaSaluteState extends State<PaginaSalute> {
-  Stream<SaluteFinanziaria>? _dati;
+  Stream<SaluteConStorico>? _dati;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _dati ??= Servizi.of(context).archivio.consigli.osservaSalute();
+    _dati ??= Servizi.of(context).archivio.consigli.osservaSaluteConStorico();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Salute finanziaria')),
-      body: StreamBuilder<SaluteFinanziaria>(
+      body: StreamBuilder<SaluteConStorico>(
         stream: _dati,
         builder: (context, s) {
-          final salute = s.data;
-          if (salute == null) return const Center(child: CircularProgressIndicator());
+          final conStorico = s.data;
+          final salute = conStorico?.salute;
+          if (conStorico == null || salute == null) return const Center(child: CircularProgressIndicator());
           if (!salute.datiSufficienti) {
             return const Center(
               child: Padding(
@@ -101,7 +104,8 @@ class _PaginaSaluteState extends State<PaginaSalute> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _Punteggio(salute),
+              _Punteggio(salute, rispettoAlMeseScorso: conStorico.rispettoAlMeseScorso),
+              if (conStorico.perMese.length > 1) _Storico(conStorico),
               _Fondo(salute.fondo),
               if (salute.autonomia case final a?) _Autonomia(a),
               if (salute.regola case final r?) _Regola(r),
@@ -135,8 +139,11 @@ class _Barra extends StatelessWidget {
 }
 
 class _Punteggio extends StatelessWidget {
-  const _Punteggio(this.s);
+  const _Punteggio(this.s, {this.rispettoAlMeseScorso});
   final SaluteFinanziaria s;
+
+  /// Punti in piu' o in meno rispetto al mese scorso (null se non c'e').
+  final int? rispettoAlMeseScorso;
 
   @override
   Widget build(BuildContext context) {
@@ -156,14 +163,51 @@ class _Punteggio extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 4, bottom: 6),
                   child: Text('/100', style: testo.titleMedium),
                 ),
-                const Spacer(),
-                Icon(icona, color: colore),
-                const SizedBox(width: 6),
-                Text(s.giudizio, style: testo.titleMedium),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Icon(icona, color: colore),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(s.giudizio, style: testo.titleMedium, textAlign: TextAlign.end),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
             _Barra(s.punteggio / 100, colore),
+            if (rispettoAlMeseScorso case final d?) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(
+                    d > 0
+                        ? Icons.trending_up
+                        : d < 0
+                        ? Icons.trending_down
+                        : Icons.trending_flat,
+                    size: 16,
+                    color: testo.bodySmall?.color,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      d == 0
+                          ? 'Come il mese scorso'
+                          : '${d > 0 ? '+' : ''}$d ${d.abs() == 1 ? 'punto' : 'punti'} dal mese scorso',
+                      style: testo.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             Text(
               'Sugli ultimi ${s.mesiAnalizzati == 1 ? 'mese intero' : '${s.mesiAnalizzati} mesi interi'}, '
@@ -414,6 +458,40 @@ class _Regola extends StatelessWidget {
             parte('Risparmio', 'Quello che resta', r.quotaRisparmio, r.risparmioCent, 0.2, minimo: true),
             const SizedBox(height: 10),
             Text(r.consiglio),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Il punteggio mese per mese, per vedere la strada fatta.
+class _Storico extends StatelessWidget {
+  const _Storico(this.c);
+  final SaluteConStorico c;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final mesi = c.perMese;
+    final ultimi = mesi.length > 12 ? mesi.sublist(mesi.length - 12) : mesi;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Il punteggio negli ultimi mesi', style: testo.titleMedium),
+            const SizedBox(height: 4),
+            Text('L\'ultimo valore calcolato in ogni mese, su questo dispositivo.', style: testo.bodySmall),
+            const SizedBox(height: 12),
+            ColonneMensili(
+              punti: [for (final (m, p) in ultimi) PuntoMese(m, 0, p * 100)],
+              serieUnica: 'Punteggio',
+              altezza: 160,
+              formatoAsse: (c) => '${c ~/ 100}',
+              formatoValore: (c) => '${c ~/ 100}/100',
+            ),
           ],
         ),
       ),

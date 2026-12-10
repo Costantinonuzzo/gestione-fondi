@@ -58,7 +58,47 @@ class ArchivioConsigli {
     final debiti = (await archivio.conti().first)
         .where((c) => c.tipo == 'prestito' && c.saldoCent < 0)
         .fold<int>(0, (t, c) => t - c.saldoCent);
-    return calcolaSalute(dati, debitiCent: debiti);
+    final s = calcolaSalute(dati, debitiCent: debiti);
+    if (s.datiSufficienti) await _registraPunteggio(dati.oggi, s.punteggio);
+    return s;
+  }
+
+  /// Salute con il punteggio dei mesi passati, per vedere la strada fatta.
+  Stream<SaluteConStorico> osservaSaluteConStorico() =>
+      osservaSalute().asyncMap((s) async => SaluteConStorico(s, await storicoPunteggio(), oggi: oggi()));
+
+  static const _chiaveStorico = 'salute_storico';
+
+  /// Punteggio per mese ("YYYY-MM" -> 0..100), l'ultimo calcolato in quel mese.
+  Future<Map<String, int>> storicoPunteggio() async {
+    final r = await archivio.db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [_chiaveStorico]);
+    final v = r?['valore'] as String?;
+    if (v == null) return const {};
+    try {
+      final j = jsonDecode(v);
+      return j is Map ? {for (final e in j.entries) '${e.key}': (e.value as num).toInt()} : const {};
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// Ricorda il punteggio del mese (sul dispositivo): un valore per mese, gli ultimi 24.
+  Future<void> _registraPunteggio(DateTime oggi, int punteggio) async {
+    final chiave = _data(oggi).substring(0, 7);
+    final storico = Map<String, int>.from(await storicoPunteggio());
+    if (storico[chiave] == punteggio) return;
+    storico[chiave] = punteggio;
+    final chiavi = storico.keys.toList()..sort();
+    for (final k in chiavi.take(chiavi.length > 24 ? chiavi.length - 24 : 0)) {
+      storico.remove(k);
+    }
+    await archivio.db.writeTransaction((tx) async {
+      await tx.execute('DELETE FROM impostazioni WHERE id = ?', [_chiaveStorico]);
+      await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [
+        _chiaveStorico,
+        jsonEncode(storico),
+      ]);
+    });
   }
 
   Future<List<Consiglio>> calcola() async {
@@ -239,6 +279,14 @@ class ArchivioConsigli {
       );
     }
 
+    // scadenze da pagare nei prossimi 30 giorni, per vedere se il saldo le copre
+    final prossime = -Previsione.calcola(
+      oggi: adesso,
+      al: DateTime(adesso.year, adesso.month, adesso.day + 30),
+      saldoOggiCent: 0,
+      scadenze: [for (final s in await archivio.scadenze.elenco()) s.prevista],
+    ).usciteFisseCent;
+
     // spese detraibili: fino a settembre quelle dell'anno prima (il 730 in corso)
     final anno = adesso.month <= 9 ? adesso.year - 1 : adesso.year;
     final detraibili = {
@@ -289,6 +337,7 @@ class ArchivioConsigli {
       oggi: adesso,
       mesi: mesi,
       entrateAbitualiCent: abituali,
+      prossimeScadenzeCent: prossime,
       spese: spese,
       nomiCategorie: {
         for (final c in albero.perId.values)
@@ -303,5 +352,30 @@ class ArchivioConsigli {
       annoDetraibili: anno,
       detraibili: detraibili,
     );
+  }
+}
+
+/// Salute di oggi e punteggi dei mesi passati ("YYYY-MM" -> punteggio).
+class SaluteConStorico {
+  const SaluteConStorico(this.salute, this.storico, {required this.oggi});
+  final SaluteFinanziaria salute;
+  final Map<String, int> storico;
+  final DateTime oggi;
+
+  /// Mesi con un punteggio, dal piu' vecchio, il mese in corso compreso.
+  List<(DateTime, int)> get perMese {
+    final chiavi = storico.keys.toList()..sort();
+    return [
+      for (final k in chiavi)
+        if (DateTime.tryParse('$k-01') case final DateTime m) (m, storico[k]!),
+    ];
+  }
+
+  /// Differenza col punteggio del mese scorso (null se non c'e').
+  int? get rispettoAlMeseScorso {
+    final scorso = DateTime(oggi.year, oggi.month - 1);
+    final k = '${scorso.year}-${scorso.month.toString().padLeft(2, '0')}';
+    final v = storico[k];
+    return v == null ? null : salute.punteggio - v;
   }
 }

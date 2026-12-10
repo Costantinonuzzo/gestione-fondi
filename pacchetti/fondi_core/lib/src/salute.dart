@@ -3,6 +3,8 @@
 /// pesano le spese fisse, mesi in rosso, debiti), ognuno con una spiegazione.
 library;
 
+import 'dart:math' as math;
+
 import 'consigli.dart';
 import 'denaro.dart';
 import 'ricorrenze.dart';
@@ -246,16 +248,16 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
               ? LivelloSalute.discreto
               : LivelloSalute.attenzione,
       punti: tasso >= 0.2
-          ? 30
+          ? 25
           : tasso >= 0.1
-              ? 20
+              ? 17
               : tasso > 0
-                  ? 10
+                  ? 8
                   : 0,
-      massimo: 30,
+      massimo: 25,
       spiegazione: entrate <= 0
           ? 'Ancora nessuna entrata negli ultimi mesi.'
-          : 'Di ${formattaEuro(entrate)} che entrano in media al mese ne restano '
+          : 'Di ${formattaEuro(entrate)} che entrano in un mese normale ne restano '
               '${formattaEuro(entrate - uscite)}. Un buon traguardo è almeno il 20%.',
     ),
   );
@@ -272,8 +274,8 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
           : mesi >= 1
               ? LivelloSalute.discreto
               : LivelloSalute.attenzione,
-      punti: (30 * (mesi >= 6 ? 1 : mesi / 6)).round(),
-      massimo: 30,
+      punti: (25 * (mesi >= 6 ? 1 : mesi / 6)).round(),
+      massimo: 25,
       spiegazione: fondo.speseMensiliCent <= 0
           ? 'Servono le spese di almeno un mese.'
           : 'I soldi sui conti coprono ${_mesi(mesi)} di '
@@ -298,11 +300,11 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
               ? LivelloSalute.discreto
               : LivelloSalute.attenzione,
       punti: peso <= 0.5
-          ? 20
+          ? 15
           : peso <= 0.7
-              ? 10
+              ? 8
               : 0,
-      massimo: 20,
+      massimo: 15,
       spiegazione: fisse == 0
           ? 'Nessuna scadenza fissa salvata: aggiungi affitto, bollette e abbonamenti per un quadro completo.'
           : 'Affitto, bollette e abbonamenti valgono ${formattaEuro(fisse)} al mese'
@@ -355,6 +357,67 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
       spiegazione: debitiCent <= 0
           ? 'Nessun prestito o debito tra i conti.'
           : 'Prestiti e debiti valgono ${_mesi(mesiDiDebito)} di entrate.',
+    ),
+  );
+
+  // 6. spese regolari: quanto ballano le uscite da un mese all'altro
+  final usciteSei = [for (final m in sei) m.usciteCent];
+  final mediaSei = usciteSei.isEmpty ? 0.0 : usciteSei.fold<int>(0, (t, v) => t + v) / usciteSei.length;
+  final variabilita = usciteSei.length < 3 || mediaSei <= 0
+      ? null
+      : math.sqrt(
+              usciteSei.fold<double>(0, (t, v) => t + (v - mediaSei) * (v - mediaSei)) / usciteSei.length) /
+          mediaSei;
+  indicatori.add(
+    IndicatoreSalute(
+      chiave: 'regolarita',
+      nome: 'Spese regolari',
+      valore: variabilita == null ? '—' : '±${_percento(variabilita)}',
+      livello: variabilita == null || variabilita <= 0.15
+          ? LivelloSalute.buono
+          : variabilita <= 0.3
+              ? LivelloSalute.discreto
+              : LivelloSalute.attenzione,
+      punti: variabilita == null || variabilita <= 0.15
+          ? 10
+          : variabilita <= 0.3
+              ? 5
+              : 0,
+      massimo: 10,
+      spiegazione: variabilita == null
+          ? 'Servono almeno tre mesi interi per vedere quanto cambiano le uscite da un mese all\'altro.'
+          : 'Negli ultimi ${usciteSei.length} mesi le uscite si sono scostate in media del '
+              '${_percento(variabilita)} dalla media di ${formattaEuro(mediaSei.round())}. '
+              '${variabilita <= 0.15 ? 'Mesi simili tra loro: facile fare piani.' : variabilita <= 0.3 ? 'Qualche mese pesa più degli altri: le spese annuali accantonate mese per mese aiutano.' : 'Mesi molto diversi tra loro: conviene accantonare le spese grandi un po\' per volta.'}',
+    ),
+  );
+
+  // 7. le scadenze dei prossimi 30 giorni sono coperte dal saldo dei conti correnti
+  final correnti = d.saldoCorrentiCent < 0 ? 0 : d.saldoCorrentiCent;
+  final copertura = d.prossimeScadenzeCent <= 0 ? null : correnti / d.prossimeScadenzeCent;
+  indicatori.add(
+    IndicatoreSalute(
+      chiave: 'copertura',
+      nome: 'Prossime scadenze',
+      valore: copertura == null ? 'Nessuna' : (copertura >= 1 ? 'Coperte' : _percento(copertura)),
+      livello: copertura == null || copertura >= 1
+          ? LivelloSalute.buono
+          : copertura >= 0.5
+              ? LivelloSalute.discreto
+              : LivelloSalute.attenzione,
+      punti: copertura == null || copertura >= 1
+          ? 5
+          : copertura >= 0.5
+              ? 3
+              : 0,
+      massimo: 5,
+      spiegazione: copertura == null
+          ? 'Nessuna scadenza da pagare nei prossimi 30 giorni.'
+          : copertura >= 1
+              ? 'Sui conti correnti ci sono ${formattaEuro(correnti)}: bastano per i '
+                  '${formattaEuro(d.prossimeScadenzeCent)} di scadenze dei prossimi 30 giorni.'
+              : 'Nei prossimi 30 giorni arrivano ${formattaEuro(d.prossimeScadenzeCent)} di scadenze e sui conti '
+                  'correnti ci sono ${formattaEuro(correnti)}: mancano ${formattaEuro(d.prossimeScadenzeCent - correnti)}.',
     ),
   );
 

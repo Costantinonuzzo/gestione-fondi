@@ -43,7 +43,7 @@ void main() {
     expect(perChiave['risparmio']!.livello, LivelloSalute.buono);
     expect(s.fondo.mesiCoperti, 6.5);
     expect(perChiave['fondo']!.valore, '6,5 mesi');
-    expect(perChiave['fondo']!.punti, 30);
+    expect(perChiave['fondo']!.punti, 25);
     // 70000 + 2000 su 300000 = 24%
     expect(perChiave['fisse']!.valore, '24%');
     expect(perChiave['rosso']!.valore, '0 su 3');

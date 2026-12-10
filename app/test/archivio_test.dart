@@ -36,6 +36,7 @@ import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
+import 'package:gestione_fondi/dati/spendibile.dart';
 import 'package:gestione_fondi/dati/viaggi.dart';
 import 'package:gestione_fondi/dati/widget_home.dart';
 import 'package:powersync/powersync.dart';
@@ -4731,6 +4732,196 @@ void main() {
       expect(ArchivioPianoRisparmio.entrateNormali(sei, meseCorrente: '2026-12'), 200000);
     },
   );
+
+  test('quanto posso spendere: saldo meno scadenze fino allo stipendio e piano del mese', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 150000,
+      dataSaldoIniziale: DateTime(2026, 9, 1),
+    );
+    await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Deposito',
+      tipo: 'risparmio',
+      saldoInizialeCent: 500000,
+      dataSaldoIniziale: DateTime(2026, 9, 1),
+    );
+    for (final mese in [9, 10, 11]) {
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: true,
+        importoCent: 200000,
+        data: DateTime(2026, mese, 27),
+        descrizione: 'Stipendio',
+      );
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 200000,
+        data: DateTime(2026, mese, 28),
+        descrizione: 'Spese del mese',
+      );
+    }
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'affitto',
+      nome: 'Affitto',
+      importoCent: -60000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 15),
+      accountId: conto,
+    );
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'stipendio',
+      nome: 'Stipendio',
+      importoCent: 200000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 27),
+      accountId: conto,
+      testo: 'stipendio',
+    );
+    DateTime oggi() => DateTime(2026, 12, 10, 9);
+    final s = (await ArchivioSpendibile(archivio, orologio: oggi).calcola())!;
+    // il deposito non conta; l'affitto del 15 si'; il periodo finisce il 26, prima dello stipendio
+    expect(s.saldoCent, 150000);
+    expect(s.alProssimoStipendio, isTrue);
+    expect(s.fino, DateTime(2026, 12, 26));
+    expect(s.giorni, 17);
+    expect(s.voci.map((v) => v.nome), ['Affitto']);
+    expect(s.speseFisseCent, -60000);
+    final piano = (await ArchivioPianoRisparmio(archivio, oggi: oggi).calcola()).piano;
+    expect(s.pianoCent, piano.mancanteCent);
+    expect(s.spendibileCent, 150000 - 60000 - piano.mancanteCent);
+    expect(s.alGiornoCent, s.spendibileCent ~/ 17);
+  });
+
+  test('previsione: fascia dalle spese variabili e com\'e\' andata il mese scorso', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: DateTime(2026, 9, 1),
+    );
+    // 9 spese da 10 € tra il 10 settembre e il 18 ottobre
+    for (var i = 0; i < 9; i++) {
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 1000,
+        data: DateTime(2026, 9 + i ~/ 5, 10 + i),
+        descrizione: 'Spesa',
+      );
+    }
+    final (affitto, _) = await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'affitto',
+      nome: 'Affitto',
+      importoCent: -70000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 15),
+      accountId: conto,
+    );
+    // a novembre: l'affitto pagato il 15 e una spesa il 20
+    await db.execute(
+      "INSERT INTO transactions (id, space_id, account_id, data, importo_cent, tipo, stato, descrizione, recurrence_id) "
+      "VALUES ('aff-nov', ?, ?, '2026-11-15', -70000, 'uscita', 'registrato', 'Affitto', ?)",
+      [personale, conto, affitto],
+    );
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: 5000,
+      data: DateTime(2026, 11, 20),
+      descrizione: 'Spesa',
+    );
+    final previsione = ArchivioPrevisione(archivio, orologio: () => DateTime(2026, 12, 8, 10));
+    final oggi = (await previsione.calcola()).first.previsione;
+    expect(oggi.conFascia, isTrue);
+    expect(oggi.saldoFinaleBassoCent, lessThan(oggi.saldoFinaleCent));
+    expect(oggi.saldoFinaleAltoCent, greaterThanOrEqualTo(oggi.saldoFinaleCent));
+
+    // il 1° novembre: saldo 910 €, affitto da pagare e 1,73 € al giorno di spese
+    // variabili (90 € sui 52 giorni dal 10 settembre al 31 ottobre) per i 29 giorni che restano
+    final a = (await previsione.accuratezza())!;
+    expect(a.mese, DateTime(2026, 11));
+    expect(a.previstoCent, 91000 - 70000 - 29 * 173);
+    expect(a.realeCent, 91000 - 70000 - 5000);
+    expect(a.scartoCent, 16000 - a.previstoCent);
+    expect(a.usciteMeseCent, 75000);
+    expect(a.dentroLaFascia, isTrue);
+    expect(a.scartoSulleUscite, closeTo(a.scartoCent.abs() / 75000, 0.0001));
+    // per lo spazio personale e' lo stesso conto
+    expect((await previsione.accuratezza(tipoSpazio: 'personale'))!.realeCent, 16000);
+    // senza dati nel mese scorso niente confronto
+    final prima = ArchivioPrevisione(archivio, orologio: () => DateTime(2026, 9, 20));
+    expect(await prima.accuratezza(), isNull);
+  });
+
+  test('salute: scadenze dei prossimi 30 giorni e storico del punteggio', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 50000,
+      dataSaldoIniziale: DateTime(2026, 8, 1),
+    );
+    for (final mese in [9, 10, 11]) {
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: true,
+        importoCent: 200000,
+        data: DateTime(2026, mese, 27),
+        descrizione: 'Stipendio',
+      );
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 150000,
+        data: DateTime(2026, mese, 3),
+        descrizione: 'Spese',
+      );
+    }
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'affitto',
+      nome: 'Affitto',
+      importoCent: -70000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 15),
+      accountId: conto,
+    );
+    final consigli = ArchivioConsigli(archivio, oggi: () => DateTime(2026, 12, 10, 9));
+    final dati = await consigli.leggiDati();
+    // l'affitto del 15 dicembre, non quello del 15 gennaio
+    expect(dati.prossimeScadenzeCent, 70000);
+    final s = await consigli.salute();
+    final copertura = s.indicatori.singleWhere((i) => i.chiave == 'copertura');
+    // sul conto 200.000 di saldo: coperto
+    expect(copertura.valore, 'Coperte');
+    expect(copertura.punti, 5);
+    expect(s.indicatori.singleWhere((i) => i.chiave == 'regolarita').valore, '±0%');
+    expect(s.indicatori.fold<int>(0, (t, i) => t + i.massimo), 100);
+    // il punteggio del mese resta sul dispositivo; con un mese prima si vede la differenza
+    expect(await consigli.storicoPunteggio(), {'2026-12': s.punteggio});
+    await db.execute('UPDATE impostazioni SET valore = ? WHERE id = ?', [
+      '{"2026-11": ${s.punteggio - 7}, "2026-12": ${s.punteggio}}',
+      'salute_storico',
+    ]);
+    final con = await consigli.osservaSaluteConStorico().first;
+    expect(con.rispettoAlMeseScorso, 7);
+    expect(con.perMese.map((x) => x.$1.month), [11, 12]);
+  });
 }
 
 /// Raccoglie quello che l'app manderebbe al widget della Home.
