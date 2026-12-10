@@ -33,6 +33,10 @@ class ImpostazioniInteressi {
   List<Scaglione> scaglioni({required bool cointestato}) =>
       tassoLordo != null ? [Scaglione(null, tassoLordo!)] : scaglioniRevolut(piano, cointestato: cointestato);
 
+  /// Tasso lordo medio di oggi su [saldoCent]: l'ultimo cambio se c'e', se no quello del piano.
+  double tassoOggi(int saldoCent, {required bool cointestato}) =>
+      cambi.isNotEmpty ? cambi.last.tassoLordo : tassoMedio(saldoCent, scaglioni(cointestato: cointestato));
+
   /// Le stesse impostazioni con un tasso nuovo da [dal] in poi.
   ImpostazioniInteressi conCambio(DateTime dal, double tasso) => ImpostazioniInteressi(
     piano: piano,
@@ -411,6 +415,21 @@ class ArchivioInteressiDeposito {
   }
 
   /// Andamento del conto [contoId] per la sua pagina; si aggiorna a ogni modifica.
+  /// Il tasso lordo medio piu' alto tra i conti deposito con gli interessi
+  /// calcolati, con il nome del conto; (0, 'nessun conto deposito') se non ce ne sono.
+  Future<(double, String)> tassoMigliore() async {
+    var migliore = (0.0, 'nessun conto deposito');
+    for (final c in await archivio.conti().first) {
+      if (c.tipo != 'risparmio') continue;
+      final a = await andamento(c.id);
+      final imp = a?.impostazioni;
+      if (a == null || imp == null) continue;
+      final tasso = imp.tassoOggi(a.saldoCent, cointestato: a.cointestato);
+      if (tasso > migliore.$1) migliore = (tasso, 'conto ${a.nome}');
+    }
+    return migliore;
+  }
+
   Stream<AndamentoDeposito?> osservaAndamento(String contoId) => archivio.db
       .watch('SELECT 1', triggerOnTables: const {'accounts', 'transactions', 'impostazioni', 'spaces'})
       .asyncMap((_) => andamento(contoId));

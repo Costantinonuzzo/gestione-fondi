@@ -6,6 +6,7 @@ import '../comune/formati.dart';
 import '../comune/grafici.dart';
 import '../dati/consigli.dart';
 import '../dati/servizi.dart';
+import 'fondo_emergenza.dart';
 import 'piani.dart' show apriEditorObiettivo;
 
 /// Livello mostrato con icona e parola, non solo col colore.
@@ -106,7 +107,7 @@ class _PaginaSaluteState extends State<PaginaSalute> {
             children: [
               _Punteggio(salute, rispettoAlMeseScorso: conStorico.rispettoAlMeseScorso),
               if (conStorico.perMese.length > 1) _Storico(conStorico),
-              _Fondo(salute.fondo),
+              _Fondo(salute.fondo, variabilita: salute.variabilitaEntrate),
               if (salute.autonomia case final a?) _Autonomia(a),
               if (salute.regola case final r?) _Regola(r),
               const SizedBox(height: 8),
@@ -223,8 +224,11 @@ class _Punteggio extends StatelessWidget {
 }
 
 class _Fondo extends StatelessWidget {
-  const _Fondo(this.f);
+  const _Fondo(this.f, {this.variabilita});
   final FondoEmergenza f;
+
+  /// Quanto cambiano le entrate da un mese all'altro (per le domande del fondo su misura).
+  final double? variabilita;
 
   @override
   Widget build(BuildContext context) {
@@ -240,6 +244,8 @@ class _Fondo extends StatelessWidget {
         ],
       ),
     );
+    final obiettivo = f.mesiObiettivo;
+    final meta = obiettivo <= 6 ? 3 : (obiettivo / 2).ceil();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -250,37 +256,50 @@ class _Fondo extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Copre ${_mesi(mesi)} di ${f.soloEssenziali ? 'spese essenziali' : 'spese'}. '
-              'L\'ideale è tra 3 e 6 mesi.',
+              '${f.suMisura ? 'Per la tua situazione l\'ideale sono $obiettivo mesi.' : 'L\'ideale è tra 3 e 6 mesi.'}',
             ),
             const SizedBox(height: 8),
-            _Barra(mesi / 6, mesi >= 3 ? schema.primary : schema.tertiary),
+            _Barra(mesi / obiettivo, mesi >= meta ? schema.primary : schema.tertiary),
             Row(
               children: [
                 const Text('0'),
                 const Spacer(),
-                Text('3 mesi', style: testo.bodySmall),
+                Text('$meta mesi', style: testo.bodySmall),
                 const Spacer(),
-                Text('6 mesi', style: testo.bodySmall),
+                Text('$obiettivo mesi', style: testo.bodySmall),
               ],
             ),
             const SizedBox(height: 4),
             riga('Soldi sui conti', f.liquidiCent),
             riga(f.soloEssenziali ? 'Spese essenziali al mese' : 'Spese al mese', f.speseMensiliCent),
-            riga('Obiettivo 3 mesi', f.treMesiCent),
-            riga('Obiettivo 6 mesi', f.seiMesiCent),
-            if (f.mancantePer(6) > 0)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: FilledButton.tonalIcon(
-                    onPressed: () =>
-                        apriEditorObiettivo(context, nome: 'Fondo emergenze', importoCent: f.seiMesiCent),
-                    icon: const Icon(Icons.savings_outlined),
-                    label: const Text('Crea l\'obiettivo Fondo emergenze'),
+            if (f.suMisura)
+              riga('Obiettivo su misura: $obiettivo mesi', f.obiettivoCent)
+            else ...[
+              riga('Obiettivo 3 mesi', f.treMesiCent),
+              riga('Obiettivo 6 mesi', f.seiMesiCent),
+            ],
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => apriFondoSuMisura(context, variabilita: variabilita),
+                    icon: const Icon(Icons.tune),
+                    label: Text(f.suMisura ? 'Cambia le risposte' : 'Quanti mesi servono a te?'),
                   ),
-                ),
+                  if (f.mancantePer(obiettivo) > 0)
+                    FilledButton.tonalIcon(
+                      onPressed: () =>
+                          apriEditorObiettivo(context, nome: 'Fondo emergenze', importoCent: f.obiettivoCent),
+                      icon: const Icon(Icons.savings_outlined),
+                      label: const Text('Crea l\'obiettivo Fondo emergenze'),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),

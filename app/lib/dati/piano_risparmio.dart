@@ -73,14 +73,21 @@ class ArchivioPianoRisparmio {
 
   Future<PianiRisparmio> calcola() async {
     final (dati, sufficienti) = await leggiDati();
+    final mesiFondo = await archivio.fondoEmergenza.mesiScelti();
     return PianiRisparmio(
       scelta: await intensita(),
       datiSufficienti: sufficienti,
       stipendioIl: await stipendioDelMese(dati.entrateAbitualiCent),
       abitualiManuali: await entrateAbitualiScritte() != null,
-      perIntensita: {for (final i in IntensitaRisparmio.values) i: calcolaPianoRisparmio(dati, intensita: i)},
+      perIntensita: {
+        for (final i in IntensitaRisparmio.values)
+          i: calcolaPianoRisparmio(dati, intensita: i, mesiFondo: mesiFondo),
+      },
     );
   }
+
+  /// Mesi del fondo emergenza su misura (null: quelli dell'intensita').
+  Future<int?> mesiFondo() => archivio.fondoEmergenza.mesiScelti();
 
   /// Primo giorno del mese con lo stipendio: un'entrata collegata a una scadenza
   /// "stipendio", nella categoria del lavoro o grande almeno meta' delle entrate abituali.

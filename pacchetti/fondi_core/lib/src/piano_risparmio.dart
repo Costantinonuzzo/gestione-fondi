@@ -139,6 +139,7 @@ class PianoRisparmio {
   const PianoRisparmio._({
     required this.dati,
     required this.intensita,
+    required this.mesiFondo,
     required this.entrateCent,
     required this.extraCent,
     required this.margineCent,
@@ -150,6 +151,9 @@ class PianoRisparmio {
 
   final DatiPianoRisparmio dati;
   final IntensitaRisparmio intensita;
+
+  /// Mesi di spese necessarie che il fondo emergenza deve coprire (dall'intensita' o su misura).
+  final int mesiFondo;
 
   /// Entrate usate per il mese (quelle vere, o le abituali se mancano).
   final int entrateCent;
@@ -228,7 +232,9 @@ int _max(int a, int b) => a > b ? a : b;
 
 /// Calcola il piano del mese con l'[intensita] scelta.
 PianoRisparmio calcolaPianoRisparmio(DatiPianoRisparmio d,
-    {IntensitaRisparmio intensita = IntensitaRisparmio.forte}) {
+    {IntensitaRisparmio intensita = IntensitaRisparmio.forte, int? mesiFondo}) {
+  // il fondo su misura (da 3 a 9 mesi) vince sui mesi dell'intensita'
+  final mesiDelFondo = mesiFondo ?? intensita.mesiFondo;
   final abituali = d.entrateAbitualiCent;
   final entrate = d.entrateMeseCent > 0 ? d.entrateMeseCent : abituali;
   // extra: oltre il 15% sopra un mese normale (variazioni piccole non contano)
@@ -275,15 +281,16 @@ PianoRisparmio calcolaPianoRisparmio(DatiPianoRisparmio d,
   for (final o in ordinati) {
     aggiungi(TipoQuota.obiettivo, o.nome, o.alMeseCent, richiesto: o.alMeseCent);
   }
-  if (!d.fondoComeObiettivo && intensita.mesiFondo > 3) {
-    final completo = _max(0, d.necessitaCent * intensita.mesiFondo - d.liquidiCent - minimoFondo);
-    aggiungi(TipoQuota.fondoCompleto, 'Fondo emergenza (${intensita.mesiFondo} mesi)', completo);
+  if (!d.fondoComeObiettivo && mesiDelFondo > 3) {
+    final completo = _max(0, d.necessitaCent * mesiDelFondo - d.liquidiCent - minimoFondo);
+    aggiungi(TipoQuota.fondoCompleto, 'Fondo emergenza ($mesiDelFondo mesi)', completo);
   }
   aggiungi(TipoQuota.libero, 'Risparmio libero o investimenti', resto);
 
   return PianoRisparmio._(
     dati: d,
     intensita: intensita,
+    mesiFondo: mesiDelFondo,
     entrateCent: entrate,
     extraCent: extra,
     margineCent: margine,
@@ -404,6 +411,7 @@ RisultatoSe simulaSe(
   DatiPianoRisparmio d,
   IpotesiSe ipotesi, {
   IntensitaRisparmio intensita = IntensitaRisparmio.forte,
+  int? mesiFondo,
 }) {
   final normali = d.entrateAbitualiCent > 0 ? d.entrateAbitualiCent : d.entrateMeseCent;
   final oggi = d.copia(entrateMeseCent: normali, entrateAbitualiCent: normali);
@@ -415,8 +423,8 @@ RisultatoSe simulaSe(
     liquidiCent: d.liquidiCent - ipotesi.unaTantumCent,
     desideriMediCent: (d.desideriMediCent * (1 - ipotesi.taglioDesideri.clamp(0, 1))).round(),
   );
-  final prima = calcolaPianoRisparmio(oggi, intensita: intensita);
-  final simulato = calcolaPianoRisparmio(dopo, intensita: intensita);
+  final prima = calcolaPianoRisparmio(oggi, intensita: intensita, mesiFondo: mesiFondo);
+  final simulato = calcolaPianoRisparmio(dopo, intensita: intensita, mesiFondo: mesiFondo);
   int resta(DatiPianoRisparmio x) => x.entrateAbitualiCent - x.necessitaCent - x.desideriMediCent;
   // in un anno: quello che resta tolte le spese annuali (bollo, assicurazione...) che arriveranno
   int anno(DatiPianoRisparmio x) => (resta(x) - x.accantonamentiCent) * 12;

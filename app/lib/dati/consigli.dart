@@ -49,6 +49,7 @@ class ArchivioConsigli {
           'accounts',
           'recurrences',
           'categories',
+          'impostazioni',
         },
       )
       .asyncMap((_) => salute());
@@ -60,7 +61,7 @@ class ArchivioConsigli {
         .where((c) => c.tipo == 'prestito' && c.saldoCent < 0)
         .fold<int>(0, (t, c) => t - c.saldoCent);
     final rate = (await ArchivioRate(archivio, oggi: oggi).inCorso()).residuoCent;
-    final s = calcolaSalute(dati, debitiCent: debiti + rate);
+    final s = calcolaSalute(dati, debitiCent: debiti + rate, fondoSuMisura: dati.fondoSuMisura);
     if (s.datiSufficienti) await _registraPunteggio(dati.oggi, s.punteggio);
     return s;
   }
@@ -335,11 +336,20 @@ class ArchivioConsigli {
           ),
     ];
 
+    // fondo emergenza su misura: le risposte salvate, piu' quanto variano le entrate dai dati
+    final profilo = (await archivio.fondoEmergenza.profilo()).copia(
+      variabilitaEntrate: variabilitaEntrate([
+        for (final m in mesi)
+          if (!m.vuoto) m.entrateCent,
+      ]),
+    );
+
     return DatiConsigli(
       oggi: adesso,
       mesi: mesi,
       entrateAbitualiCent: abituali,
       prossimeScadenzeCent: prossime,
+      fondoSuMisura: calcolaFondoSuMisura(profilo),
       spese: spese,
       nomiCategorie: {
         for (final c in albero.perId.values)

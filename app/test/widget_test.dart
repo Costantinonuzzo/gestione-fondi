@@ -2988,6 +2988,49 @@ void main() {
       await aspetta(tester, find.text('Le entrate di un mese normale le hai scritte tu: cambia'));
       expect(find.text('1.700,00 €'), findsWidgets);
       expect(await tester.runAsync(() => archivio.pianoRisparmio.entrateAbitualiScritte()), 250000);
+
+      // dal lordo al netto: nel dialogo delle entrate e come ipotesi del simulatore
+      const cambia = 'Le entrate di un mese normale le hai scritte tu: cambia';
+      await tester.ensureVisible(find.text(cambia));
+      await tester.tap(find.text(cambia));
+      await aspetta(tester, find.text('Dal lordo'));
+      await tester.tap(find.text('Dal lordo'));
+      await aspetta(tester, find.text('Stipendio: dal lordo al netto'));
+      await tester.enterText(find.widgetWithText(TextField, 'Retribuzione annua lorda, RAL (€)'), '30000');
+      await tester.pump();
+      // RAL 30.000 in 13 mensilita', addizionali al 2%: 1.805,88 € al mese
+      expect(find.text('Netto al mese: circa 1.805,88 €'), findsOneWidget);
+      expect(find.text('Taglio del cuneo: ulteriore detrazione'), findsOneWidget);
+      expect(
+        find.textContaining('IRPEF al 23% fino a 28.000 €, 33% fino a 50.000 €, 43% oltre'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Usa questo netto'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Importo al mese (€)'), findsOneWidget);
+      expect(
+        (tester.widget(find.widgetWithText(TextField, 'Importo al mese (€)')) as TextField).controller!.text,
+        '1.805,88',
+      );
+      await tester.tap(find.text('Annulla'));
+      await tester.pumpAndSettle();
+
+      const nuovoStipendio = 'Nuovo stipendio? Dal lordo al netto';
+      await tester.ensureVisible(find.text(nuovoStipendio));
+      await tester.tap(find.text(nuovoStipendio));
+      await aspetta(tester, find.text('Stipendio: dal lordo al netto'));
+      // dal netto al lordo: 1.800 € al mese chiedono una RAL di circa 29.900 €
+      await tester.tap(find.text('Scrivo il netto al mese'));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Netto al mese (€)'), '1800');
+      await tester.pump();
+      expect(find.textContaining('Serve una RAL di circa 29.'), findsOneWidget);
+      await tester.tap(find.text('Usa questo netto'));
+      await tester.pumpAndSettle();
+      // l'ipotesi del simulatore: il nuovo netto (circa 1.800 €) meno le entrate di oggi (2.500 €);
+      // oggi restano 2.500 - 800 = 1.700 € al mese
+      expect(find.textContaining('Oggi 1.700,00 € · -'), findsOneWidget);
+      expect(find.text('Ogni mese ti resterebbero'), findsOneWidget);
       await chiudi(tester);
     },
   );
@@ -3451,6 +3494,114 @@ void main() {
       () => db.get("SELECT importo_cent FROM recurrences WHERE nome = 'Spotify'"),
     );
     expect(r['importo_cent'], -1299);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
+
+  testWidgets('salute: fondo emergenza su misura dalle quattro domande', (tester) async {
+    tester.view.physicalSize = const Size(600, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final oggi = DateTime.now();
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      final conto = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Cointestato',
+        tipo: 'corrente',
+        saldoInizialeCent: 300000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month - 4, 1),
+      );
+      for (var i = 1; i <= 3; i++) {
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          importoCent: 200000,
+          data: DateTime(oggi.year, oggi.month - i, 27),
+          descrizione: 'Stipendio',
+        );
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 150000,
+          data: DateTime(oggi.year, oggi.month - i, 3),
+          descrizione: 'Spese',
+        );
+      }
+    });
+
+    await tester.pumpWidget(app(home: const PaginaSalute()));
+    await aspetta(tester, find.text('Quanti mesi servono a te?'));
+    expect(find.textContaining('L\'ideale è tra 3 e 6 mesi.'), findsOneWidget);
+    expect(find.text('Obiettivo 6 mesi'), findsOneWidget);
+    await tester.tap(find.text('Quanti mesi servono a te?'));
+    await aspetta(tester, find.text('Fondo emergenza su misura'));
+    expect(find.text('Senza risposte: tra 3 e 6 mesi'), findsOneWidget);
+    // entrate non garantite, un reddito solo, persone a carico: 3 + 3 + 1 + 1 = 8
+    final no = find.widgetWithText(ButtonSegment<bool>, 'No');
+    expect(no, findsNothing); // i segmenti non sono widget: si tocca il testo
+    final risposteNo = find.text('No');
+    await tester.tap(risposteNo.at(0));
+    await tester.pump();
+    await tester.tap(risposteNo.at(1));
+    await tester.pump();
+    await tester.tap(find.text('Sì').at(2));
+    await tester.pump();
+    expect(find.text('Per te: 8 mesi di spese essenziali'), findsOneWidget);
+    expect(find.textContaining('+3 mesi'), findsOneWidget);
+    expect(find.textContaining('Un solo reddito in casa'), findsOneWidget);
+    await tester.tap(find.text('Salva'));
+    await aspetta(tester, find.textContaining('Per la tua situazione l\'ideale sono 8 mesi.'));
+    expect(find.text('Obiettivo su misura: 8 mesi'), findsOneWidget);
+    expect(find.text('Cambia le risposte'), findsOneWidget);
+    final salvato = await leggi(tester, () => archivio.fondoEmergenza.profilo());
+    expect(salvato.lavoroStabile, isFalse);
+    expect(salvato.dueRedditi, isFalse);
+    expect(salvato.personeACarico, isTrue);
+    expect(salvato.speseFissePesanti, isNull);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
+
+  testWidgets('conto deposito: il piano conviene? e dove arriva fra 1, 3, 5 e 10 anni', (tester) async {
+    tester.view.physicalSize = const Size(900, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final adesso = DateTime.now();
+    late String deposito;
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      deposito = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Deposito',
+        tipo: 'risparmio',
+        saldoInizialeCent: 1000000,
+        dataSaldoIniziale: DateTime(adesso.year, adesso.month, adesso.day - 2),
+      );
+      await archivio.interessiDeposito.salva(
+        deposito,
+        const ImpostazioniInteressi(piano: PianoRevolut.metal),
+      );
+    });
+
+    await tester.pumpWidget(app(home: PaginaContoDeposito(contoId: deposito)));
+    await aspetta(tester, find.text('Il piano Metal conviene?'));
+    // cointestato: Metal 2,50% unico contro Standard 1,50%: con 10.000 € non si ripaga, servono 26.000 €
+    expect(find.textContaining('ma costa 191,88 €'), findsOneWidget);
+    expect(find.textContaining('servono almeno 26.000,00 € sul deposito'), findsOneWidget);
+    expect(find.text('Metal (il tuo)'), findsOneWidget);
+    expect(find.text('Standard'), findsOneWidget);
+    expect(find.textContaining('Rendimento reale del tuo deposito'), findsOneWidget);
+    // proiezione con il saldo di oggi e l'inflazione scelta
+    expect(find.text('Fra 1, 3, 5 e 10 anni'), findsOneWidget);
+    expect(find.text('10 anni'), findsOneWidget);
+    expect(find.text('Versamento al mese'), findsOneWidget);
+    await tester.tap(find.textContaining('ultimo dato ISTAT'));
+    await tester.pump();
+    expect(find.textContaining('tolta l\'inflazione del 5,5%'), findsOneWidget);
+    expect(find.textContaining('perdono potere d\'acquisto'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await chiudi(tester);
   });

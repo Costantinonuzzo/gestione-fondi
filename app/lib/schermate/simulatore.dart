@@ -5,6 +5,7 @@ import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
 import '../dati/servizi.dart';
+import 'irpef.dart';
 import 'piano_risparmio.dart';
 
 const _cifre = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
@@ -37,6 +38,7 @@ class SimulatoreVista extends StatefulWidget {
 
 class _SimulatoreVistaState extends State<SimulatoreVista> {
   Future<(DatiPianoRisparmio, bool, IntensitaRisparmio, bool)>? _dati;
+  int? _mesiFondo;
 
   // limiti dei cursori, in centesimi
   static const _entrateMax = 200000;
@@ -58,6 +60,7 @@ class _SimulatoreVistaState extends State<SimulatoreVista> {
   Future<(DatiPianoRisparmio, bool, IntensitaRisparmio, bool)> _leggi() async {
     final piano = Servizi.of(context).archivio.pianoRisparmio;
     final (dati, sufficienti) = await piano.leggiDati();
+    _mesiFondo = await piano.mesiFondo();
     return (dati, sufficienti, await piano.intensita(), await piano.entrateAbitualiScritte() != null);
   }
 
@@ -104,7 +107,7 @@ class _SimulatoreVistaState extends State<SimulatoreVista> {
             ),
           );
         }
-        final r = simulaSe(dati, _ipotesi, intensita: intensita);
+        final r = simulaSe(dati, _ipotesi, intensita: intensita, mesiFondo: _mesiFondo);
         final normali = r.pianoPrima.entrateCent;
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
@@ -160,17 +163,33 @@ class _SimulatoreVistaState extends State<SimulatoreVista> {
                               onChanged: (v) => setState(() => _entrate = v.round()),
                             ),
                           ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: () => _correggiEntrate(normali, manuali),
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              label: Text(
-                                manuali
-                                    ? 'Le entrate di un mese normale le hai scritte tu: cambia'
-                                    : 'Non tornano? Scrivi le entrate di un mese normale',
+                          Wrap(
+                            children: [
+                              TextButton.icon(
+                                onPressed: () => _correggiEntrate(normali, manuali),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                label: Text(
+                                  manuali
+                                      ? 'Le entrate di un mese normale le hai scritte tu: cambia'
+                                      : 'Non tornano? Scrivi le entrate di un mese normale',
+                                ),
                               ),
-                            ),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  // un lavoro nuovo: dal lordo del contratto al netto al mese
+                                  final c = await apriLordoNetto(context);
+                                  if (c == null || !mounted) return;
+                                  setState(() {
+                                    _entrate = (c.nettoMensileCent - normali).clamp(
+                                      -_entrateMax,
+                                      _entrateMax,
+                                    );
+                                  });
+                                },
+                                icon: const Icon(Icons.calculate_outlined, size: 18),
+                                label: const Text('Nuovo stipendio? Dal lordo al netto'),
+                              ),
+                            ],
                           ),
                           _Cursore(
                             titolo: 'Spese fisse al mese',

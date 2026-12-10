@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'consigli.dart';
 import 'denaro.dart';
+import 'fondo_emergenza.dart';
 import 'ricorrenze.dart';
 
 enum LivelloSalute { buono, discreto, attenzione }
@@ -43,6 +44,8 @@ class FondoEmergenza {
     required this.liquidiCent,
     required this.speseMensiliCent,
     required this.soloEssenziali,
+    this.mesiObiettivo = 6,
+    this.suMisura = false,
   });
 
   /// Conti correnti (se positivi) e risparmi.
@@ -52,9 +55,16 @@ class FondoEmergenza {
   final int speseMensiliCent;
   final bool soloEssenziali;
 
+  /// Mesi di spese che il fondo dovrebbe coprire (6 in generale, da 3 a 9 su misura).
+  final int mesiObiettivo;
+
+  /// L'obiettivo viene dalle risposte sulla propria situazione.
+  final bool suMisura;
+
   double get mesiCoperti => speseMensiliCent <= 0 ? 0 : liquidiCent / speseMensiliCent;
   int get treMesiCent => speseMensiliCent * 3;
   int get seiMesiCent => speseMensiliCent * 6;
+  int get obiettivoCent => speseMensiliCent * mesiObiettivo;
 
   /// Quanto manca per arrivare a [mesi] mesi; 0 se ci sei gia'.
   int mancantePer(int mesi) {
@@ -162,10 +172,15 @@ class SaluteFinanziaria {
     required this.usciteMensiliCent,
     this.regola,
     this.autonomia,
+    this.variabilitaEntrate,
   });
 
   final List<IndicatoreSalute> indicatori;
   final FondoEmergenza fondo;
+
+  /// Quanto cambiano le entrate da un mese all'altro (deviazione standard
+  /// diviso media degli ultimi mesi), null con meno di 3 mesi.
+  final double? variabilitaEntrate;
 
   /// Regola 50/30/20 sugli ultimi mesi interi (null senza entrate).
   final Regola503020? regola;
@@ -207,7 +222,7 @@ String _mesi(double m) {
 /// Calcola la salute finanziaria dai dati dei consigli (ultimi 6 mesi interi,
 /// saldi, scadenze). [debitiCent] e' quanto si deve (positivo): conti
 /// "prestito" in negativo e rate ancora da pagare degli acquisti a rate.
-SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
+SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0, FondoSuMisura? fondoSuMisura}) {
   final pieni = [
     for (final m in d.mesi)
       if (!m.vuoto) m,
@@ -231,6 +246,8 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
     liquidiCent: (d.saldoCorrentiCent < 0 ? 0 : d.saldoCorrentiCent) + d.saldoRisparmiCent,
     speseMensiliCent: essenziali > 0 ? essenziali : tutte,
     soloEssenziali: essenziali > 0,
+    mesiObiettivo: fondoSuMisura?.mesi ?? 6,
+    suMisura: fondoSuMisura?.suMisura ?? false,
   );
 
   final indicatori = <IndicatoreSalute>[];
@@ -262,25 +279,28 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
     ),
   );
 
-  // 2. fondo emergenza
+  // 2. fondo emergenza: su misura (da 3 a 9 mesi) se si conosce la situazione, se no 6 mesi
   final mesi = fondo.mesiCoperti;
+  final obiettivo = fondo.mesiObiettivo;
+  // "buono" da meta' dell'obiettivo (3 mesi su 6), mai sotto i 3 mesi se l'obiettivo e' piu' alto
+  final buono = obiettivo <= 6 ? 3.0 : obiettivo / 2;
   indicatori.add(
     IndicatoreSalute(
       chiave: 'fondo',
       nome: 'Fondo emergenza',
       valore: fondo.speseMensiliCent <= 0 ? '—' : _mesi(mesi),
-      livello: mesi >= 3
+      livello: mesi >= buono
           ? LivelloSalute.buono
           : mesi >= 1
               ? LivelloSalute.discreto
               : LivelloSalute.attenzione,
-      punti: (25 * (mesi >= 6 ? 1 : mesi / 6)).round(),
+      punti: (25 * (mesi >= obiettivo ? 1 : mesi / obiettivo)).round(),
       massimo: 25,
       spiegazione: fondo.speseMensiliCent <= 0
           ? 'Servono le spese di almeno un mese.'
           : 'I soldi sui conti coprono ${_mesi(mesi)} di '
               '${fondo.soloEssenziali ? 'spese essenziali' : 'spese'}. '
-              '${mesi >= 6 ? 'Sei oltre i 6 mesi consigliati.' : mesi >= 3 ? 'Bene: l\'ideale è tra 3 e 6 mesi.' : 'Per 3 mesi mancano ${formattaEuro(fondo.mancantePer(3))}.'}',
+              '${fondo.suMisura ? (mesi >= obiettivo ? 'Sei oltre i $obiettivo mesi su misura per te.' : mesi >= buono ? 'Bene: per te l\'ideale sono $obiettivo mesi.' : 'Per i $obiettivo mesi su misura per te mancano ${formattaEuro(fondo.mancantePer(obiettivo))}.') : (mesi >= 6 ? 'Sei oltre i 6 mesi consigliati.' : mesi >= 3 ? 'Bene: l\'ideale è tra 3 e 6 mesi.' : 'Per 3 mesi mancano ${formattaEuro(fondo.mancantePer(3))}.')}',
     ),
   );
 
@@ -448,6 +468,7 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
   return SaluteFinanziaria(
     indicatori: indicatori,
     fondo: fondo,
+    variabilitaEntrate: variabilitaEntrate([for (final m in pieni) m.entrateCent]),
     mesiAnalizzati: n,
     entrateMensiliCent: entrate,
     usciteMensiliCent: uscite,

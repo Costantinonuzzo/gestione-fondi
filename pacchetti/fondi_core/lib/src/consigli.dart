@@ -6,6 +6,7 @@ library;
 
 import 'abbonamenti.dart' show Rincaro, confrontoBolletta;
 import 'denaro.dart';
+import 'fondo_emergenza.dart';
 import 'regole.dart';
 import 'ricorrenze.dart';
 
@@ -183,11 +184,16 @@ class DatiConsigli {
     this.spese = const [],
     this.entrateAbitualiCent = 0,
     this.prossimeScadenzeCent = 0,
+    this.fondoSuMisura,
   });
 
   /// Scadenze da pagare nei prossimi 30 giorni (positivo), per vedere se il
   /// saldo dei conti correnti le copre.
   final int prossimeScadenzeCent;
+
+  /// Quanti mesi di spese deve coprire il fondo emergenza secondo la
+  /// situazione (null: consiglio generico, da 3 a 6 mesi).
+  final FondoSuMisura? fondoSuMisura;
 
   /// Spese singole degli ultimi mesi (senza scadenza), dal piu' vecchio.
   final List<SpesaConsigli> spese;
@@ -345,6 +351,10 @@ List<Consiglio> _fondoEmergenza(DatiConsigli d, List<MeseConsigli> mesi, DateTim
   final dato = 'Saldo dei conti ${_e(liquidi)} · $etichetta medie ${_e(base)} al mese $periodo'
       '${soloEssenziali ? ' (casa, utenze, spesa, salute, trasporti...)' : ''}';
   final chiave = 'fondo_emergenza:${_soglia(meseCorrente)}';
+  // su misura: i mesi dalle risposte sulla propria situazione; se no da 3 a 6
+  final suMisura = d.fondoSuMisura?.suMisura ?? false;
+  final mesiConsigliati = suMisura ? d.fondoSuMisura!.mesi : 6;
+  final consigliato = suMisura ? '$mesiConsigliati mesi' : 'da 3 a 6 mesi';
   if (coperti < 3) {
     final obiettivo = arrotondaDieci(base * 3);
     return [
@@ -356,9 +366,28 @@ List<Consiglio> _fondoEmergenza(DatiConsigli d, List<MeseConsigli> mesi, DateTim
         titolo: coperti < 0.1
             ? 'Fondo emergenza: ancora da costruire'
             : 'Fondo emergenza: copre ${_decimale(coperti)} ${coperti >= 0.95 && coperti < 1.05 ? 'mese' : 'mesi'}',
-        testo: 'Per gli imprevisti conviene avere da parte da 3 a 6 mesi di $etichetta, '
-            'cioè almeno ${_eTondo(obiettivo)}: ne mancano ${_eTondo(obiettivo - liquidi)}. '
+        testo: 'Per gli imprevisti conviene avere da parte $consigliato di $etichetta'
+            '${suMisura ? ' (su misura per la tua situazione)' : ''}, '
+            'per cominciare almeno ${_eTondo(obiettivo)}: ne mancano ${_eTondo(obiettivo - liquidi)}. '
             'Un obiettivo di risparmio ti aiuta ad arrivarci un po\' al mese.',
+        dato: dato,
+        periodo: meseCorrente,
+        azione: AzioneConsiglio.creaFondoEmergenze,
+        importoCent: suMisura ? arrotondaDieci(base * mesiConsigliati) : obiettivo,
+      ),
+    ];
+  }
+  if (suMisura && coperti < mesiConsigliati) {
+    final obiettivo = arrotondaDieci(base * mesiConsigliati);
+    return [
+      Consiglio(
+        chiave: chiave,
+        tipo: 'fondo_emergenza',
+        tono: TonoConsiglio.suggerimento,
+        priorita: 60,
+        titolo: 'Fondo emergenza: ${_decimale(coperti)} mesi, per te ne servono $mesiConsigliati',
+        testo: 'Con la tua situazione conviene avere da parte $mesiConsigliati mesi di $etichetta, '
+            'cioè ${_eTondo(obiettivo)}: ne mancano ${_eTondo(obiettivo - liquidi)}.',
         dato: dato,
         periodo: meseCorrente,
         azione: AzioneConsiglio.creaFondoEmergenze,
@@ -366,9 +395,9 @@ List<Consiglio> _fondoEmergenza(DatiConsigli d, List<MeseConsigli> mesi, DateTim
       ),
     ];
   }
-  // oltre 6 mesi di spese, più il mese da pagare: liquidità che potrebbe lavorare
-  final ferma = liquidi - base * 6 - uscite;
-  if (coperti > 6 && ferma >= 100000) {
+  // oltre i mesi consigliati, più il mese da pagare: liquidità che potrebbe lavorare
+  final ferma = liquidi - base * mesiConsigliati - uscite;
+  if (coperti > mesiConsigliati && ferma >= 100000) {
     return [
       Consiglio(
         chiave: 'liquidita_ferma:${_soglia(meseCorrente)}',
@@ -391,7 +420,9 @@ List<Consiglio> _fondoEmergenza(DatiConsigli d, List<MeseConsigli> mesi, DateTim
       tono: TonoConsiglio.positivo,
       priorita: 20,
       titolo: 'Fondo emergenza a posto: ${_decimale(coperti)} mesi',
-      testo: 'I conti coprono da 3 a 6 mesi di $etichetta: è la riserva consigliata per gli imprevisti.',
+      testo: suMisura
+          ? 'I conti coprono i $mesiConsigliati mesi di $etichetta su misura per la tua situazione.'
+          : 'I conti coprono da 3 a 6 mesi di $etichetta: è la riserva consigliata per gli imprevisti.',
       dato: dato,
       periodo: meseCorrente,
     ),

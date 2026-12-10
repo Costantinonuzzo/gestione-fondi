@@ -7,6 +7,7 @@ import '../comune/grafici.dart';
 import '../comune/moduli.dart';
 import '../dati/interessi_deposito.dart';
 import '../dati/servizi.dart';
+import 'proiezione.dart';
 
 /// Apre la pagina del conto deposito (o salvadanaio) [contoId].
 Future<void> apriContoDeposito(BuildContext context, String contoId) =>
@@ -170,6 +171,14 @@ class _PaginaContoDepositoState extends State<PaginaContoDeposito> {
         ),
       ),
       if (deposito || a.mesi.isNotEmpty) _Interessi(a),
+      if (deposito && imp != null && imp.tassoLordo == null) _ConfrontoPiani(a),
+      if (deposito)
+        CardProiezione(
+          capitaleCent: a.saldoCent,
+          tassoLordo: imp == null ? 0 : imp.tassoOggi(a.saldoCent, cointestato: a.cointestato),
+          notaTasso: imp == null ? 'interessi non calcolati' : 'il tasso di oggi di questo conto',
+          titolo: 'Fra 1, 3, 5 e 10 anni',
+        ),
       if (imp != null) ...[
         const SizedBox(height: 8),
         Text(
@@ -183,6 +192,113 @@ class _PaginaContoDepositoState extends State<PaginaContoDeposito> {
     ];
   }
 }
+
+/// Il piano Revolut conviene? Solo per gli interessi del deposito con questo
+/// saldo: interessi in piu' rispetto a Standard contro il canone.
+class _ConfrontoPiani extends StatelessWidget {
+  const _ConfrontoPiani(this.a);
+  final AndamentoDeposito a;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final schema = Theme.of(context).colorScheme;
+    final piano = a.impostazioni!.piano;
+    final confronti = confrontaPianiRevolut(a.saldoCent, cointestato: a.cointestato);
+    final mio = confronti.singleWhere((c) => c.piano == piano);
+    final pareggio = saldoDiPareggioRevolut(piano, cointestato: a.cointestato);
+    final cifre = testo.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final intestazione = testo.labelMedium?.copyWith(color: schema.onSurfaceVariant);
+    final reale2 = rendimentoReale(mio.tassoMedio, inflazione: inflazioneObiettivoBce);
+    final realeOggi = rendimentoReale(mio.tassoMedio, inflazione: inflazioneUltimaIstat);
+    final String giudizio;
+    if (piano == PianoRevolut.standard) {
+      giudizio = 'Con Standard non paghi canone: gli interessi sono tutti tuoi.';
+    } else if (mio.siRipaga) {
+      giudizio =
+          'Con ${euro(a.saldoCent)} sul deposito, ${piano.nome} rende ${euro(mio.inPiuDiStandardCent)} netti l\'anno '
+          'in più di Standard e costa ${euro(mio.canoneAnnoCent)}: il canone si ripaga con i soli interessi.';
+    } else if (pareggio == null) {
+      giudizio =
+          '${piano.nome} ha gli stessi tassi di Standard sul deposito: il canone di ${euro(mio.canoneAnnoCent)} '
+          'l\'anno va giustificato con gli altri vantaggi del piano.';
+    } else {
+      giudizio =
+          'Con ${euro(a.saldoCent)} sul deposito, ${piano.nome} rende ${euro(mio.inPiuDiStandardCent)} netti l\'anno '
+          'in più di Standard ma costa ${euro(mio.canoneAnnoCent)}: per ripagarlo con i soli interessi '
+          'servono almeno ${euro(pareggio)} sul deposito.';
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Il piano ${piano.nome} conviene?', style: testo.titleMedium),
+            const SizedBox(height: 4),
+            Text(giudizio),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Table(
+                defaultColumnWidth: const IntrinsicColumnWidth(),
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: [
+                  TableRow(
+                    children: [
+                      _cella(Text('Piano', style: intestazione)),
+                      _cella(Text('Tasso medio', style: intestazione)),
+                      _cella(Text('Interessi netti', style: intestazione)),
+                      _cella(Text('Canone', style: intestazione)),
+                      _cella(Text('Resta', style: intestazione)),
+                    ],
+                  ),
+                  for (final c in confronti)
+                    TableRow(
+                      decoration: c.piano == piano
+                          ? BoxDecoration(color: schema.primaryContainer.withValues(alpha: 0.4))
+                          : null,
+                      children: [
+                        _cella(
+                          Text(c.piano == piano ? '${c.piano.nome} (il tuo)' : c.piano.nome, style: cifre),
+                        ),
+                        _cella(
+                          Text('${c.tassoMedio.toStringAsFixed(2).replaceAll('.', ',')}%', style: cifre),
+                        ),
+                        _cella(Text(euro(c.nettiAnnoCent), style: cifre)),
+                        _cella(
+                          Text(c.canoneAnnoCent == 0 ? '—' : '-${euro(c.canoneAnnoCent)}', style: cifre),
+                        ),
+                        _cella(
+                          Text(
+                            euro(c.risultatoCent),
+                            style: cifre?.copyWith(color: c.risultatoCent < 0 ? schema.error : null),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Rendimento reale del tuo deposito: ${_conSegno(reale2)} l\'anno con l\'inflazione al 2% '
+              '(obiettivo BCE), ${_conSegno(realeOggi)} con il ${inflazioneUltimaIstat.toStringAsFixed(1).replaceAll('.', ',')}% '
+              'di $inflazioneIstatAggiornataAl (ISTAT). Interessi di un anno con il saldo di oggi fermo, al netto '
+              'della ritenuta del 26%; canoni del listino di $canoniRevolutAggiornatiAl, pagamento mensile. '
+              'Conta solo il deposito: assicurazioni, cambi, prelievi e gli altri vantaggi del piano non sono in questo conto.',
+              style: testo.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _cella(Widget w) => Padding(padding: const EdgeInsets.fromLTRB(0, 4, 16, 4), child: w);
+}
+
+String _conSegno(double x) => '${x >= 0 ? '+' : '-'}${x.abs().toStringAsFixed(2).replaceAll('.', ',')}%';
 
 class _Dato extends StatelessWidget {
   const _Dato({required this.titolo, required this.valore, this.nota});

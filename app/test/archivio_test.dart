@@ -5115,6 +5115,82 @@ void main() {
     expect((await piani.assegnazione(personale)).mese.inEccesso, isTrue);
     expect(await piani.senzaLimite(personale), isEmpty);
   });
+
+  test(
+    'fondo emergenza su misura: risposte salvate, salute e piano con i mesi su misura, tasso del deposito',
+    () async {
+      final personale = await spazioPersonale();
+      // sul conto 2.000 + 3 x (2.000 - 1.000) = 5.000 €: 5 mesi di spese
+      final conto = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Conto',
+        tipo: 'corrente',
+        saldoInizialeCent: 200000,
+        dataSaldoIniziale: DateTime(2026, 8, 1),
+      );
+      for (final mese in [9, 10, 11]) {
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          importoCent: 200000,
+          data: DateTime(2026, mese, 27),
+          descrizione: 'Stipendio',
+        );
+        // dal giorno 2: un primo mese che comincia dal 4 in poi conterebbe come parziale
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 100000,
+          data: DateTime(2026, mese, 2),
+          descrizione: 'Spese',
+        );
+      }
+      final consigli = ArchivioConsigli(archivio, oggi: () => DateTime(2026, 12, 10));
+      // senza risposte: consiglio generico, 6 mesi
+      var salute = await consigli.salute();
+      expect(salute.fondo.mesiObiettivo, 6);
+      expect(salute.fondo.suMisura, isFalse);
+      expect(salute.variabilitaEntrate, 0);
+      expect(await archivio.fondoEmergenza.mesiScelti(), isNull);
+      expect((await archivio.pianoRisparmio.calcola()).piano.mesiFondo, IntensitaRisparmio.forte.mesiFondo);
+
+      // entrate non garantite e un reddito solo: 3 + 3 + 1 = 7 mesi, dappertutto
+      await archivio.fondoEmergenza.salvaProfilo(const ProfiloFondo(lavoroStabile: false, dueRedditi: false));
+      expect((await archivio.fondoEmergenza.profilo()).lavoroStabile, isFalse);
+      expect(await archivio.fondoEmergenza.mesiScelti(), 7);
+      salute = await consigli.salute();
+      expect(salute.fondo.mesiObiettivo, 7);
+      expect(salute.fondo.suMisura, isTrue);
+      expect(salute.fondo.obiettivoCent, salute.fondo.speseMensiliCent * 7);
+      expect(salute.indicatori.singleWhere((i) => i.chiave == 'fondo').spiegazione, contains('7 mesi'));
+      final piani = await archivio.pianoRisparmio.calcola();
+      for (final p in piani.perIntensita.values) {
+        expect(p.mesiFondo, 7);
+      }
+      final c = await consigli.calcola();
+      final fondo = c.where((x) => x.tipo == 'fondo_emergenza').single;
+      expect(fondo.titolo, contains('per te ne servono 7'));
+      // azzerate le risposte si torna al generico
+      await archivio.fondoEmergenza.salvaProfilo(const ProfiloFondo());
+      expect(await archivio.fondoEmergenza.mesiScelti(), isNull);
+      expect((await consigli.salute()).fondo.mesiObiettivo, 6);
+
+      // tasso migliore tra i depositi: nessuno, poi il Metal al 2,50%
+      expect(await archivio.interessiDeposito.tassoMigliore(), (0.0, 'nessun conto deposito'));
+      final deposito = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Deposito',
+        tipo: 'risparmio',
+        saldoInizialeCent: 1000000,
+        dataSaldoIniziale: DateTime(2026, 11, 1),
+      );
+      await archivio.interessiDeposito.salva(
+        deposito,
+        const ImpostazioniInteressi(piano: PianoRevolut.metal),
+      );
+      expect(await archivio.interessiDeposito.tassoMigliore(), (2.5, 'conto Deposito'));
+    },
+  );
 }
 
 /// Raccoglie quello che l'app manderebbe al widget della Home.

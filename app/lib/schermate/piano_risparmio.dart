@@ -9,6 +9,8 @@ import '../comune/tema.dart';
 import '../dati/archivio.dart';
 import '../dati/piano_risparmio.dart';
 import '../dati/servizi.dart';
+import 'irpef.dart';
+import 'proiezione.dart';
 import 'simulatore.dart';
 
 final _formatoMese = DateFormat('MMMM', 'it_IT');
@@ -139,6 +141,7 @@ class _PianoRisparmioVistaState extends State<PianoRisparmioVista> {
                     ),
                   ),
                   _Calcolo(p, manuali: piani.abitualiManuali),
+                  _Proiezione(p),
                 ],
               ),
             ),
@@ -485,6 +488,42 @@ class _DaSpendere extends StatelessWidget {
   }
 }
 
+/// Dove arrivano i risparmi fra 1, 3, 5 e 10 anni mettendo da parte la quota
+/// del piano, al tasso del conto deposito se c'e' (altrimenti senza interessi).
+class _Proiezione extends StatefulWidget {
+  const _Proiezione(this.p);
+  final PianoRisparmio p;
+
+  @override
+  State<_Proiezione> createState() => _ProiezioneState();
+}
+
+class _ProiezioneState extends State<_Proiezione> {
+  Future<(double, String)>? _tasso;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tasso ??= Servizi.of(context).archivio.interessiDeposito.tassoMigliore();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<(double, String)>(
+    future: _tasso,
+    builder: (context, s) {
+      final (tasso, nota) = s.data ?? (0.0, 'nessun conto deposito');
+      final d = widget.p.dati;
+      return CardProiezione(
+        capitaleCent: d.liquidiCent < 0 ? 0 : d.liquidiCent,
+        versamentoMensileCent: widget.p.obiettivoCent,
+        tassoLordo: tasso,
+        notaTasso: nota,
+        titolo: 'Dove arrivi fra 1, 3, 5 e 10 anni',
+      );
+    },
+  );
+}
+
 /// I numeri da cui parte il piano, per capire perche' cambia da un mese all'altro.
 class _Calcolo extends StatelessWidget {
   const _Calcolo(this.p, {required this.manuali});
@@ -570,7 +609,7 @@ class _Calcolo extends StatelessWidget {
               nota: mesiFondo == null
                   ? null
                   : 'Copre ${mesiFondo.toStringAsFixed(1).replaceAll('.', ',')} mesi di spese necessarie '
-                        '(obiettivo: ${p.intensita.mesiFondo} mesi).',
+                        '(obiettivo: ${p.mesiFondo} mesi${p.mesiFondo == p.intensita.mesiFondo ? '' : ', su misura per te'}).',
             ),
             riga(
               'Già messo da parte nel mese',
@@ -844,6 +883,18 @@ class _EntrateAbitualiState extends State<_EntrateAbituali> {
       ),
     ),
     actions: [
+      TextButton(
+        onPressed: () async {
+          final c = await apriLordoNetto(context);
+          if (c != null && mounted) {
+            setState(() {
+              _campo.text = formattaEuro(c.nettoMensileCent, simbolo: '').trim();
+              _errore = null;
+            });
+          }
+        },
+        child: const Text('Dal lordo'),
+      ),
       if (widget.manuali)
         TextButton(onPressed: () => Navigator.pop(context, (true, null)), child: const Text('Calcola tu')),
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
