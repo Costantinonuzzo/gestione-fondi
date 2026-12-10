@@ -159,8 +159,14 @@ jobs:
             echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } > android/key.properties
           echo "firmato=true" >> "$GITHUB_OUTPUT"
-      # Maven Central a volte risponde 429 (troppe richieste) mentre Gradle scarica
-      # le librerie: non e' colpa dell'app, si riprova fino a tre volte
+      # Maven Central risponde spesso 429 (troppe richieste) ai server di GitHub e Gradle
+      # non riprova: uno script di avvio di Gradle (solo sul runner, l'app non cambia)
+      # fa scaricare le stesse librerie dalla copia di Maven Central tenuta da Google.
+      - name: Specchio di Maven Central
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp "$GITHUB_WORKSPACE/.github/gradle-init/specchio-maven-central.gradle" ~/.gradle/init.d/
+      # Se qualcosa va storto nella rete si riprova comunque fino a tre volte
       - name: flutter build apk
         run: |
           for tentativo in 1 2 3; do

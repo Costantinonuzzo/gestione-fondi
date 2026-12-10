@@ -1,0 +1,35 @@
+// Copiato dalla CI in ~/.gradle/init.d (vedi .github/workflows/test.yml, passo "Specchio di Maven Central").
+// Maven Central risponde spesso "429 Too Many Requests" ai runner di GitHub e Gradle
+// non riprova: le richieste a repo.maven.apache.org vanno alla copia di Google,
+// che contiene gli stessi file. Non cambia nulla nei file dell'app.
+def specchio = java.net.URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+def hostCentral = ['repo.maven.apache.org', 'repo1.maven.org']
+
+// Vale anche per i repository aggiunti dopo: "all" richiama la chiusura a ogni aggiunta.
+def reindirizza = { repos ->
+    repos.all { repo ->
+        if (repo instanceof MavenArtifactRepository && repo.url != null && hostCentral.contains(repo.url.host)) {
+            repo.setUrl(specchio)
+        }
+    }
+}
+
+// Prima che il file settings venga letto: cosi' vale gia' per i plugin del blocco plugins {}.
+beforeSettings { settings ->
+    reindirizza(settings.pluginManagement.repositories)
+    reindirizza(settings.dependencyResolutionManagement.repositories)
+}
+
+// Senza repository dichiarati (es. il plugin Gradle di Flutter) Gradle usa solo il Plugin
+// Portal, che per le librerie Kotlin rimanda a Maven Central: mettiamo prima lo specchio.
+settingsEvaluated { settings ->
+    if (settings.pluginManagement.repositories.isEmpty()) {
+        settings.pluginManagement.repositories.maven { name = 'SpecchioMavenCentral'; url = specchio }
+        settings.pluginManagement.repositories.gradlePluginPortal()
+    }
+}
+
+allprojects {
+    reindirizza(buildscript.repositories)
+    reindirizza(repositories)
+}

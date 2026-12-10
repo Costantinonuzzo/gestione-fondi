@@ -53,6 +53,18 @@ fissa (`supabase/setup-cli@v3`, `version` nei workflow): con `latest` l'azione
 chiedeva all'API di GitHub l'ultima release e nel run 74 ha superato il limite
 di richieste. Per aggiornarla, cambia il numero di versione nei due workflow.
 
+## Se la build Android fallisce con "429 Too Many Requests"
+
+Maven Central (il deposito delle librerie Java e Kotlin) limita le richieste
+che arrivano dai server di GitHub e a volte risponde 429; Gradle non riprova e
+la build Android fallisce senza che l'app abbia nulla di sbagliato. Per questo
+il job `android` copia in `~/.gradle/init.d` lo script
+`.github/gradle-init/specchio-maven-central.gradle`, che fa scaricare le
+stesse librerie dalla copia di Maven Central tenuta da Google
+(`maven-central.storage-download.googleapis.com`). Lo script vale solo sul
+runner: sul PC l'app si compila come prima. Se una build fallisce comunque per
+un errore di rete, basta **Re-run failed jobs**.
+
 ## La chiave di firma per il Play Store
 
 Google Play accetta solo pacchetti `.aab` firmati con una chiave tua (la "upload
