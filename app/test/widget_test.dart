@@ -393,7 +393,7 @@ void main() {
         expect(find.textContaining('saldo previsto -300,00'), findsOneWidget);
       }
       // il mese dopo c'e' di nuovo l'affitto
-      await tester.tap(find.byTooltip('Successivo'));
+      await tester.tap(find.byTooltip('Mese successivo'));
       await tester.pump();
       expect(find.text('Affitto'), findsOneWidget);
       await chiudi(tester);
