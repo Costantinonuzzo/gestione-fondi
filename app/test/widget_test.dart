@@ -2386,6 +2386,8 @@ void main() {
       await tester.tap(find.text('Bar Centrale').first);
       await attendi(tester);
       expect(find.text('Scontrini'), findsOneWidget);
+      // l'anteprima arriva dal database: puo' metterci un attimo
+      await aspetta(tester, find.text('PDF'));
       expect(find.text('PDF'), findsOneWidget);
       // nei test la piattaforma e' Android: foto dalla galleria (o dalla fotocamera)
       expect(find.text('Dalla galleria'), findsOneWidget);
