@@ -132,6 +132,33 @@ jobs:
           channel: stable
           # versione fissa: le build non cambiano da sole quando esce un Flutter nuovo
           flutter-version: 3.50.2
+      # Chiave di firma per il Play Store dai secret del repository (vedi docs/rilasci.md).
+      # Senza KEYSTORE_BASE64 l'APK resta firmato con la chiave di debug e niente .aab.
+      - name: Chiave di firma
+        id: firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::notice::Nessuna chiave di firma (secret KEYSTORE_BASE64): APK con la chiave di debug, niente .aab per il Play Store."
+            echo "firmato=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::C'e' KEYSTORE_BASE64 ma manca il secret KEYSTORE_PASSWORD."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=${KEY_ALIAS:-upload}"
+            echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } > android/key.properties
+          echo "firmato=true" >> "$GITHUB_OUTPUT"
       # Maven Central a volte risponde 429 (troppe richieste) mentre Gradle scarica
       # le librerie: non e' colpa dell'app, si riprova fino a tre volte
       - name: flutter build apk
@@ -146,6 +173,18 @@ jobs:
         with:
           name: gestione-fondi-android
           path: app/build/app/outputs/flutter-apk/app-release.apk
+      # Il pacchetto per il Play Store (.aab), solo con la chiave di firma vera
+      - name: flutter build appbundle
+        if: steps.firma.outputs.firmato == 'true'
+        run: flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        if: steps.firma.outputs.firmato == 'true'
+        with:
+          name: gestione-fondi-aab
+          path: app/build/app/outputs/bundle/release/app-release.aab
+      - name: Togli la chiave di firma
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/key.properties
 
   rilascio:
     # Ogni versione di main va anche in GitHub > Releases: zip per Windows e APK per Android,
@@ -166,6 +205,8 @@ jobs:
           (cd gestione-fondi-windows && zip -qr ../GestioneFondi-Windows.zip .)
           cp gestione-fondi-setup/GestioneFondi-Setup.exe GestioneFondi-Setup.exe
           cp gestione-fondi-android/app-release.apk GestioneFondi-Android.apk
+          # il pacchetto per il Play Store c'e' solo se la build e' firmata con la chiave vera
+          if [ -f gestione-fondi-aab/app-release.aab ]; then cp gestione-fondi-aab/app-release.aab GestioneFondi-PlayStore.aab; fi
       - name: Pubblica la release
         env:
           # Il token delle Actions non puo' creare il tag se dall'ultima release sono cambiati i
@@ -181,6 +222,9 @@ jobs:
             echo "  Se Windows avvisa che l'app non è riconosciuta: \"Ulteriori informazioni\" > \"Esegui comunque\"."
             echo "  In alternativa \`GestioneFondi-Windows.zip\`, da estrarre al posto della cartella vecchia."
             echo "- **Android:** scarica \`GestioneFondi-Android.apk\` sul telefono e installalo sopra la versione vecchia."
+            if [ -f artefatti/GestioneFondi-PlayStore.aab ]; then
+              echo "- **Play Store:** \`GestioneFondi-PlayStore.aab\` e' il pacchetto da caricare nella Play Console (non si installa a mano)."
+            fi
             echo
             echo "Commit ${GITHUB_SHA::7}"
           } > note.md
@@ -189,6 +233,7 @@ jobs:
             echo "::notice::La release build-$NUMERO esiste gia': passo ad annunciarla alle app."
           elif ! gh release create "build-$NUMERO" \
             artefatti/GestioneFondi-Setup.exe artefatti/GestioneFondi-Windows.zip artefatti/GestioneFondi-Android.apk \
+            $(ls artefatti/GestioneFondi-PlayStore.aab 2>/dev/null) \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Versione $NUMERO del $(TZ=Europe/Rome date +%d/%m/%Y)" \
             --notes-file note.md; then

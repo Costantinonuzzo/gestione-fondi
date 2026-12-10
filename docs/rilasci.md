@@ -53,6 +53,41 @@ fissa (`supabase/setup-cli@v3`, `version` nei workflow): con `latest` l'azione
 chiedeva all'API di GitHub l'ultima release e nel run 74 ha superato il limite
 di richieste. Per aggiornarla, cambia il numero di versione nei due workflow.
 
+## La chiave di firma per il Play Store
+
+Google Play accetta solo pacchetti `.aab` firmati con una chiave tua (la "upload
+key"). La chiave si crea una volta sola e **va conservata**: se si perde, le
+versioni successive dell'app non si possono più pubblicare sullo stesso nome.
+
+1. Crea la chiave sul PC (il comando `keytool` sta nel JDK di Android Studio, di
+   solito `C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe`). Scegli
+   una password lunga e rispondi alle domande (nome, città, paese):
+
+   ```
+   keytool -genkey -v -keystore %USERPROFILE%\gestione-fondi-upload.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   ```
+
+2. Trasforma il file in testo per metterlo nei secret (PowerShell, lo copia negli appunti):
+
+   ```
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\gestione-fondi-upload.jks")) | Set-Clipboard
+   ```
+
+3. Repository > **Settings** > **Secrets and variables** > **Actions** > **New repository secret**:
+   - `KEYSTORE_BASE64`: il testo copiato al passo 2;
+   - `KEYSTORE_PASSWORD`: la password scelta al passo 1;
+   - `KEY_ALIAS`: `upload` (facoltativo, è il valore predefinito);
+   - `KEY_PASSWORD`: solo se diversa da quella del keystore.
+
+4. Conserva `gestione-fondi-upload.jks` e la password in un posto sicuro (gestore
+   di password, chiavetta): non vanno mai nel repository (`.gitignore` li esclude).
+
+Dalla build successiva la CI firma l'APK con questa chiave e pubblica nella release
+anche `GestioneFondi-PlayStore.aab`, da caricare nella Play Console. Attenzione:
+un APK firmato con la chiave nuova **non si installa sopra** quello firmato con la
+chiave di debug: sui telefoni che hanno già l'app va disinstallata e reinstallata
+una volta (i dati stanno sul server e tornano con la sincronizzazione).
+
 ## Versioni bloccate
 
 Le build usano sempre la stessa versione di Flutter (`flutter-version` in
