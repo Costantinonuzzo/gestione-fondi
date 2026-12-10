@@ -11,3 +11,8 @@ verify_jwt = false
 [functions.versione]
 # Ultima versione dell'app: un numero pubblico, nessun dato degli utenti.
 verify_jwt = false
+
+[functions.elimina-account]
+# Cancella l'account di chi chiama (richiesta da Google Play): controlla il
+# token dell'utente nel codice, come la funzione banca.
+verify_jwt = false

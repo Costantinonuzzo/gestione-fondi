@@ -182,6 +182,32 @@ class Sincronizzazione {
     await auth.signOut();
   }
 
+  /// Cancella l'account e tutti i suoi dati sul server (funzione Edge
+  /// "elimina-account", richiesta da Google Play), poi svuota questo
+  /// dispositivo e dimentica la sessione. Se il server rifiuta, lancia
+  /// un'eccezione col messaggio da mostrare e non tocca niente in locale.
+  Future<void> eliminaAccount() async {
+    try {
+      await client.functions.invoke('elimina-account', method: HttpMethod.post);
+    } on FunctionsFetchException catch (e) {
+      throw Exception('Server non raggiungibile: ${e.details}');
+    } on FunctionException catch (e) {
+      final d = e.details;
+      if (d is Map && d['errore'] != null) throw Exception('${d['errore']}');
+      if (e.status == 404) {
+        throw Exception('La funzione "elimina-account" non è ancora pubblicata su Supabase.');
+      }
+      throw Exception('Errore del server (${e.status})');
+    }
+    await db.disconnectAndClear();
+    try {
+      // l'utente sul server non c'e' piu': basta dimenticare la sessione qui
+      await auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      // la sessione era gia' sparita
+    }
+  }
+
   /// Crea un invito nello spazio condiviso e ne restituisce il codice.
   Future<String> creaInvito(String spaceId, String email) async {
     final riga = await client

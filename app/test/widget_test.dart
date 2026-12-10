@@ -1792,6 +1792,42 @@ void main() {
       await chiudi(tester);
     },
   );
+  testWidgets('profilo: eliminare l\'account chiede la parola ELIMINA e spiega cosa sparisce', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app());
+    await attendi(tester);
+    await tester.tap(find.text('Profilo').first);
+    await attendi(tester);
+    expect(find.text('Elimina account'), findsOneWidget);
+    await tester.tap(find.text('Elimina account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Eliminare l\'account?'), findsOneWidget);
+    expect(find.textContaining('Vengono cancellati per sempre dal server'), findsOneWidget);
+    expect(
+      find.textContaining('Lo spazio di coppia, se c\'è un\'altra persona, passa a lei'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('prima esporta un backup'), findsOneWidget);
+    // il bottone rosso si accende solo con la parola giusta
+    FilledButton bottone() =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Elimina per sempre'));
+    expect(bottone().onPressed, isNull);
+    await tester.enterText(find.widgetWithText(TextField, 'Scrivi ELIMINA per confermare'), 'elimino');
+    await tester.pump();
+    expect(bottone().onPressed, isNull);
+    await tester.enterText(find.widgetWithText(TextField, 'Scrivi ELIMINA per confermare'), 'elimina');
+    await tester.pump();
+    expect(bottone().onPressed, isNotNull);
+    await tester.tap(find.text('Annulla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Eliminare l\'account?'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
   testWidgets(
     'profilo: promemoria attivabili, ora e notifica di prova',
     timeout: const Timeout(Duration(seconds: 60)),

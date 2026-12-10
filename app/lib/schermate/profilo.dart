@@ -155,6 +155,40 @@ class _ProfiloState extends State<Profilo> {
     await servizi.sinc.esci();
   }
 
+  /// Cancellazione dell'account: spiega cosa sparisce, chiede di scrivere
+  /// ELIMINA, poi chiama il server e svuota il dispositivo.
+  Future<void> _eliminaAccount() async {
+    final conferma = await showDialog<bool>(context: context, builder: (_) => const _DialogoEliminaAccount());
+    if (conferma != true || !mounted) return;
+    final servizi = Servizi.of(context);
+    final messaggi = ScaffoldMessenger.of(context);
+    final navigatore = Navigator.of(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 16),
+              Expanded(child: Text('Cancellazione in corso…')),
+            ],
+          ),
+        ),
+      ),
+    );
+    try {
+      await servizi.blocco?.togli();
+      await servizi.sinc.eliminaAccount();
+      messaggi.showSnackBar(const SnackBar(content: Text('Account cancellato. Ci dispiace vederti andare.')));
+    } catch (e) {
+      if (navigatore.mounted) navigatore.pop();
+      messaggi.showSnackBar(SnackBar(content: Text(messaggioErrore(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final servizi = Servizi.of(context);
@@ -164,7 +198,12 @@ class _ProfiloState extends State<Profilo> {
       body: ListView(
         padding: paddingImpostazioni(context),
         children: [
-          _Account(email: sinc.email ?? '', onCambiaPassword: () => cambiaPassword(context), onEsci: _esci),
+          _Account(
+            email: sinc.email ?? '',
+            onCambiaPassword: () => cambiaPassword(context),
+            onEsci: _esci,
+            onElimina: _eliminaAccount,
+          ),
           // una modifica rifiutata va vista subito, anche se i dettagli stanno in Avanzate
           const _Rifiuto(),
           GruppoImpostazioni(
@@ -393,10 +432,16 @@ EdgeInsets paddingImpostazioni(BuildContext context) {
 
 /// Intestazione del profilo: iniziale, email, stato in breve e azioni dell'account.
 class _Account extends StatelessWidget {
-  const _Account({required this.email, required this.onCambiaPassword, required this.onEsci});
+  const _Account({
+    required this.email,
+    required this.onCambiaPassword,
+    required this.onEsci,
+    required this.onElimina,
+  });
   final String email;
   final VoidCallback onCambiaPassword;
   final VoidCallback onEsci;
+  final VoidCallback onElimina;
 
   @override
   Widget build(BuildContext context) {
@@ -458,6 +503,7 @@ class _Account extends StatelessWidget {
             children: [
               TextButton(onPressed: onCambiaPassword, child: const Text('Cambia password')),
               TextButton(onPressed: onEsci, child: const Text('Esci')),
+              TextButton(onPressed: onElimina, child: const Text('Elimina account')),
             ],
           ),
         ],
@@ -933,6 +979,78 @@ class _StatoSincronizzazione extends StatelessWidget {
                 '${ultima.hour.toString().padLeft(2, '0')}:${ultima.minute.toString().padLeft(2, '0')}',
               ),
       ),
+    );
+  }
+}
+
+/// Conferma della cancellazione dell'account: cosa sparisce e la parola ELIMINA.
+class _DialogoEliminaAccount extends StatefulWidget {
+  const _DialogoEliminaAccount();
+
+  @override
+  State<_DialogoEliminaAccount> createState() => _DialogoEliminaAccountState();
+}
+
+class _DialogoEliminaAccountState extends State<_DialogoEliminaAccount> {
+  final _parola = TextEditingController();
+
+  @override
+  void dispose() {
+    _parola.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final schema = Theme.of(context).colorScheme;
+    final pronta = _parola.text.trim().toUpperCase() == 'ELIMINA';
+    return AlertDialog(
+      title: const Text('Eliminare l\'account?'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Vengono cancellati per sempre dal server il tuo account e tutti i dati dei tuoi spazi '
+                'personali: conti, movimenti, scadenze, obiettivi, budget, scontrini, garanzie, viaggi, '
+                'collegamenti con la banca. Anche i dati su questo dispositivo vengono cancellati.',
+                style: testo.bodyMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Lo spazio di coppia, se c\'è un\'altra persona, passa a lei e resta con i suoi dati. '
+                'Se ci sei solo tu, viene cancellato anche quello.',
+                style: testo.bodyMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Non si può annullare. Se vuoi tenere una copia, prima esporta un backup da Profilo > Backup.',
+                style: testo.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _parola,
+                autofocus: true,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(labelText: 'Scrivi ELIMINA per confermare'),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: schema.error, foregroundColor: schema.onError),
+          onPressed: pronta ? () => Navigator.pop(context, true) : null,
+          child: const Text('Elimina per sempre'),
+        ),
+      ],
     );
   }
 }
