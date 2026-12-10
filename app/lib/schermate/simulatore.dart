@@ -6,6 +6,7 @@ import '../comune/moduli.dart';
 import '../comune/tema.dart';
 import '../dati/servizi.dart';
 import 'irpef.dart';
+import 'mutuo.dart';
 import 'piano_risparmio.dart';
 
 const _cifre = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
@@ -205,6 +206,25 @@ class _SimulatoreVistaState extends State<SimulatoreVista> {
                               label: _conSegno(_spese),
                               onChanged: (v) => setState(() => _spese = v.round()),
                             ),
+                          ),
+                          Wrap(
+                            children: [
+                              TextButton.icon(
+                                onPressed: () async {
+                                  // un mutuo o un prestito: la rata finisce nelle spese fisse
+                                  final rata = await apriSimulatoreMutuo(
+                                    context,
+                                    entrateMensiliCent: normali,
+                                  );
+                                  if (rata == null || !mounted) return;
+                                  setState(() {
+                                    _spese = (_spese + rata).clamp(_speseMin, _speseMax);
+                                  });
+                                },
+                                icon: const Icon(Icons.home_work_outlined, size: 18),
+                                label: const Text('Un mutuo o un prestito? Quanto costa la rata'),
+                              ),
+                            ],
                           ),
                           _Cursore(
                             titolo: 'Meno desideri',

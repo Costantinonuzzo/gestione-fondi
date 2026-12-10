@@ -22,6 +22,7 @@ import 'garanzie.dart';
 import 'giacenze.dart';
 import 'consigli.dart';
 import 'conto_deposito.dart';
+import 'mutuo.dart';
 import 'coppia.dart';
 import 'detraibili.dart';
 import 'dettaglio_categoria.dart';
@@ -935,6 +936,8 @@ class _ElencoContiState extends State<_ElencoConti> {
                 child: ListTile(
                   onTap: () => ArchivioSottoconti.tipi.contains(c.tipo)
                       ? apriContoDeposito(context, c.id)
+                      : c.tipo == 'prestito'
+                      ? apriMutuo(context, c.id)
                       : apriConto(context, c),
                   contentPadding: const EdgeInsets.fromLTRB(14, 4, 16, 4),
                   leading: IconaModulo(

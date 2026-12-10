@@ -7,6 +7,7 @@ import '../comune/grafici.dart';
 import '../dati/servizi.dart';
 import '../dati/sottoconti.dart' show ArchivioSottoconti;
 import 'conto_deposito.dart';
+import 'mutuo.dart';
 
 Future<void> apriPatrimonio(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Patrimonio()));
@@ -255,7 +256,11 @@ class _PatrimonioState extends State<Patrimonio> {
       for (final c in a.conti)
         Card(
           child: ListTile(
-            onTap: ArchivioSottoconti.tipi.contains(c.tipo) ? () => apriContoDeposito(context, c.id) : null,
+            onTap: ArchivioSottoconti.tipi.contains(c.tipo)
+                ? () => apriContoDeposito(context, c.id)
+                : c.tipo == 'prestito'
+                ? () => apriMutuo(context, c.id)
+                : null,
             leading: Icon(iconaConto(c.tipo)),
             title: Text(c.nome),
             subtitle: Text(

@@ -12,6 +12,7 @@ import 'avvisi.dart';
 import 'consigli.dart';
 import 'giacenze.dart';
 import 'interessi_deposito.dart';
+import 'mutui.dart';
 import 'sottoconti.dart';
 import 'fondo_emergenza.dart';
 import 'rate.dart';
@@ -351,6 +352,7 @@ class Archivio {
   late final interessiDeposito = ArchivioInteressiDeposito(this);
   late final spendibile = ArchivioSpendibile(this);
   late final rate = ArchivioRate(this);
+  late final mutui = ArchivioMutui(this);
   late final fondoEmergenza = ArchivioFondoEmergenza(this);
 
   // ---------------------------------------------------------------- sezione

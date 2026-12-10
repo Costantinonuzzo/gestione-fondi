@@ -25,6 +25,7 @@ export 'src/irpef.dart';
 export 'src/lettura_scontrino.dart';
 export 'src/letture.dart';
 export 'src/mensilita.dart';
+export 'src/mutui.dart';
 export 'src/patrimonio.dart';
 export 'src/pdf.dart';
 export 'src/piani.dart';

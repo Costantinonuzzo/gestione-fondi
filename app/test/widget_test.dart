@@ -12,6 +12,7 @@ import 'package:gestione_fondi/comune/conti.dart';
 import 'package:gestione_fondi/comune/grafici.dart';
 import 'package:gestione_fondi/dati/coppia.dart';
 import 'package:gestione_fondi/dati/interessi_deposito.dart';
+import 'package:gestione_fondi/dati/mutui.dart';
 import 'package:gestione_fondi/dati/letture.dart';
 import 'package:gestione_fondi/dati/lettura_scontrini.dart';
 import 'package:gestione_fondi/dati/notifiche.dart';
@@ -37,6 +38,7 @@ import 'package:gestione_fondi/schermate/accesso.dart';
 import 'package:gestione_fondi/schermate/aggiornamento.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/conto_deposito.dart';
+import 'package:gestione_fondi/schermate/mutuo.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/flusso.dart';
 import 'package:gestione_fondi/schermate/importa_estratto.dart';
@@ -3604,6 +3606,97 @@ void main() {
     await tester.pump();
     expect(find.textContaining('tolta l\'inflazione del 5,5%'), findsOneWidget);
     expect(find.textContaining('perdono potere d\'acquisto'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
+
+  testWidgets('mutuo: piano alla francese, prossima rata, estinzione anticipata e simulatore', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 3600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final adesso = DateTime.now();
+    late String mutuo;
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      mutuo = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Mutuo casa',
+        tipo: 'prestito',
+        saldoInizialeCent: -9000000,
+        dataSaldoIniziale: DateTime(adesso.year, adesso.month, adesso.day - 2),
+      );
+      // 100.000 € al 3% per 20 anni, prima rata il 1° di questo mese tre anni fa: 37 rate pagate
+      await archivio.mutui.salva(
+        mutuo,
+        ImpostazioniMutuo(
+          importoCent: 10000000,
+          tassoAnnuo: 3,
+          mesi: 240,
+          primaRata: DateTime(adesso.year - 3, adesso.month, 1),
+        ),
+      );
+    });
+
+    await tester.pumpWidget(app(home: PaginaMutuo(contoId: mutuo)));
+    await aspetta(tester, find.text('La prossima rata'));
+    expect(find.text('Quanto devi ancora'), findsOneWidget);
+    expect(find.text('90.000,00 €'), findsOneWidget);
+    expect(find.text('554,60 €'), findsWidgets); // la rata, e la prossima rata
+    expect(find.text('203 su 240'), findsOneWidget);
+    expect(find.textContaining('TAN 3,00%'), findsOneWidget);
+    expect(find.textContaining('TAEG'), findsWidgets);
+    // il conto segna 90.000 ma il piano dopo 37 rate dice circa 88.000: si puo' allineare
+    expect(find.textContaining('Il conto segna 90.000,00 €, il piano dice'), findsOneWidget);
+    expect(find.text('Allinea'), findsOneWidget);
+    expect(find.text('Estinguere prima conviene?'), findsOneWidget);
+    expect(find.textContaining('Interessi che non paghi più'), findsOneWidget);
+    // senza depositi con interessi, estinguere conviene sempre
+    expect(find.textContaining('Conviene estinguere'), findsOneWidget);
+    expect(find.text('Il piano anno per anno'), findsOneWidget);
+    expect(find.text('${adesso.year - 3}'), findsOneWidget);
+    expect(find.textContaining('In tutto restituisci 133.1'), findsOneWidget);
+    // il dialogo del piano riparte dai valori salvati
+    await tester.tap(find.byTooltip('Piano del prestito'));
+    await tester.pumpAndSettle();
+    expect(find.text('Il piano di Mutuo casa'), findsOneWidget);
+    expect(find.textContaining('554,60 € al mese per 240 rate'), findsOneWidget);
+    expect(find.text('Togli il piano'), findsOneWidget);
+    await tester.tap(find.text('Annulla'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+
+    // il simulatore di un prestito nuovo: 150.000 € al 3,2% per 25 anni con 2.000 € di entrate
+    int? rataScelta;
+    await tester.pumpWidget(
+      app(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  rataScelta = await apriSimulatoreMutuo(context, entrateMensiliCent: 200000),
+              child: const Text('Apri'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Apri'));
+    await tester.pumpAndSettle();
+    expect(find.text('Un mutuo o un prestito: quanto costa?'), findsOneWidget);
+    final rata = rataFrancese(15000000, 3.2, 300);
+    expect(find.text(formattaEuro(rata)), findsOneWidget);
+    expect(
+      find.textContaining('delle tue entrate di un mese normale (2.000,00 €): eccessiva'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('potresti chiedere fino a'), findsOneWidget);
+    await tester.tap(find.text('Usa questa rata'));
+    await tester.pumpAndSettle();
+    expect(rataScelta, rata);
     expect(tester.takeException(), isNull);
     await chiudi(tester);
   });
