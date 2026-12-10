@@ -132,7 +132,16 @@ jobs:
           channel: stable
           # versione fissa: le build non cambiano da sole quando esce un Flutter nuovo
           flutter-version: 3.50.2
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
+      # Maven Central a volte risponde 429 (troppe richieste) mentre Gradle scarica
+      # le librerie: non e' colpa dell'app, si riprova fino a tre volte
+      - name: flutter build apk
+        run: |
+          for tentativo in 1 2 3; do
+            flutter build apk --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }} && exit 0
+            echo "Build fallita (tentativo $tentativo di 3): riprovo tra 60 secondi"
+            sleep 60
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: gestione-fondi-android
