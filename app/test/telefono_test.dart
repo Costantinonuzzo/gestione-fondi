@@ -1,0 +1,609 @@
+// Schermate a misura di telefono: apre le aree principali e le pagine piu'
+// usate su uno schermo da 360x780 punti e controlla che niente esca dai
+// bordi (overflow). Con la variabile d'ambiente SCHERMATE=<cartella> salva
+// anche un PNG per ogni schermata, coi caratteri veri, per guardarle:
+//
+//   SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_test.dart
+//
+// I dati sono inventati e creati qui, non vengono da nessuna banca.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fondi_core/fondi_core.dart';
+import 'package:gestione_fondi/comune/moduli.dart';
+import 'package:gestione_fondi/dati/archivio.dart';
+import 'package:gestione_fondi/dati/piani.dart';
+import 'package:gestione_fondi/dati/schema.dart';
+import 'package:gestione_fondi/dati/servizi.dart';
+import 'package:gestione_fondi/dati/sincronizzazione.dart';
+import 'package:gestione_fondi/guscio.dart';
+import 'package:gestione_fondi/main.dart';
+import 'package:gestione_fondi/schermate/analisi.dart';
+import 'package:gestione_fondi/schermate/piani.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:powersync/powersync.dart' hide Column;
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, SupabaseClient;
+
+const _utente = '11111111-1111-1111-1111-111111111111';
+const _personale = '99999999-0000-0000-0000-000000000001';
+const _schermo = Key('schermo-telefono');
+
+/// Un telefono comune, in punti logici.
+const _telefono = Size(360, 780);
+
+void main() {
+  final cartellaSchermate = Platform.environment['SCHERMATE'];
+  late Directory cartella;
+  late PowerSyncDatabase db;
+
+  setUpAll(() async {
+    await initializeDateFormatting('it_IT');
+    if (cartellaSchermate != null) await _caricaCaratteri();
+  });
+
+  setUp(() async {
+    cartella = await Directory.systemTemp.createTemp('telefono_test');
+    db = PowerSyncDatabase(schema: schema, path: '${cartella.path}/prova.db');
+    await db.initialize();
+  });
+
+  tearDown(() => cartella.delete(recursive: true));
+
+  Widget app({Widget home = const Guscio()}) {
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'chiave-di-prova',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    final archivio = Archivio(db, utenteId: () => _utente);
+    return RepaintBoundary(
+      key: _schermo,
+      child: Servizi(
+        archivio: archivio,
+        sinc: Sincronizzazione(db, client),
+        child: GestioneFondiApp(home: home),
+      ),
+    );
+  }
+
+  testWidgets(
+    'telefono: le cinque aree e le loro schede stanno nello schermo',
+    timeout: const Timeout(Duration(minutes: 8)),
+    (tester) async {
+      final oggi = DateTime.now();
+      await tester.runAsync(() => _semina(db, oggi));
+      final foto = _Fotografo(tester, cartellaSchermate);
+
+      tester.view.physicalSize = _telefono;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(app());
+      await _aspetta(tester, find.text('Saldo disponibile'));
+      await foto.scatta('01-cruscotto');
+      await foto.intera('01-cruscotto-intera');
+
+      await tester.tap(find.text('Movimenti').first);
+      await _aspetta(tester, find.text('Farmacia'));
+      await foto.scatta('02-movimenti');
+      await foto.intera('02-movimenti-intera');
+
+      await tester.tap(find.text('Pianifica').first);
+      await _aspetta(tester, find.text('Scadenze'));
+      final schedePiani = find.descendant(of: find.byType(Piani), matching: find.byType(TabBarView));
+      for (final (i, nome) in _schedePianifica.indexed) {
+        if (i > 0) {
+          DefaultTabController.of(tester.element(schedePiani)).animateTo(i);
+          await _attendi(tester);
+        }
+        await foto.scatta('03-pianifica-$i-${_nomeFile(nome)}');
+        await foto.intera('03-pianifica-$i-${_nomeFile(nome)}-intera');
+      }
+
+      await tester.tap(find.text('Analisi').first);
+      await _aspetta(tester, find.text('Questo mese'));
+      final schedeAnalisi = find.descendant(of: find.byType(Analisi), matching: find.byType(TabBarView));
+      for (final (i, nome) in _schedeAnalisi.indexed) {
+        if (i > 0) {
+          DefaultTabController.of(tester.element(schedeAnalisi)).animateTo(i);
+          await _attendi(tester);
+        }
+        await foto.scatta('04-analisi-$i-${_nomeFile(nome)}');
+        await foto.intera('04-analisi-$i-${_nomeFile(nome)}-intera');
+      }
+
+      await tester.tap(find.text('Profilo').first);
+      await _aspetta(tester, find.text('Cambia password'));
+      await foto.scatta('05-profilo');
+      await foto.intera('05-profilo-intera');
+
+      await _chiudi(tester);
+      foto.raccogli('fine');
+      expect(
+        foto.problemi,
+        isEmpty,
+        reason: 'Qualcosa esce dallo schermo del telefono:\n${foto.problemi.join('\n')}',
+      );
+    },
+  );
+
+  testWidgets(
+    'telefono: le pagine piu\' usate stanno nello schermo',
+    timeout: const Timeout(Duration(minutes: 8)),
+    (tester) async {
+      final oggi = DateTime.now();
+      await tester.runAsync(() => _semina(db, oggi));
+      final foto = _Fotografo(tester, cartellaSchermate);
+
+      tester.view.physicalSize = _telefono;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(app());
+      await _aspetta(tester, find.text('Saldo disponibile'));
+
+      NavigatorState navigatore() => tester.state<NavigatorState>(find.byType(Navigator).first);
+
+      /// Apre una pagina toccando [apri], la fotografa e torna indietro.
+      /// Se [apri] non si trova (una ListView costruisce solo quello che si vede),
+      /// riparte dall'inizio della pagina e scorre finche' non compare.
+      Future<void> pagina(String nome, Finder apri, {Finder? attesa}) async {
+        if (apri.evaluate().isEmpty) {
+          final elenco = find.byType(Scrollable).first;
+          await tester.drag(elenco, const Offset(0, 4000));
+          await _attendi(tester);
+          try {
+            await tester.scrollUntilVisible(apri, 200, scrollable: elenco);
+          } catch (_) {}
+        }
+        if (apri.evaluate().isEmpty) {
+          foto.problemi.add('$nome: non trovato da dove aprirla');
+          return;
+        }
+        await tester.ensureVisible(apri);
+        await tester.pump();
+        await tester.tap(apri, warnIfMissed: false);
+        await _attendi(tester);
+        if (attesa != null) await _aspetta(tester, attesa);
+        await foto.scatta('10-$nome');
+        await foto.intera('10-$nome-intera');
+        navigatore().pop();
+        await _attendi(tester);
+      }
+
+      Finder scorciatoia(String nome) =>
+          find.descendant(of: find.byType(GrigliaScorciatoie), matching: find.text(nome));
+      await pagina('patrimonio', scorciatoia('Patrimonio'));
+      await pagina('salute', scorciatoia('Salute'));
+      await pagina('e-se', scorciatoia('E se…'));
+      await pagina('spese-730', scorciatoia('Spese 730'));
+      await pagina('isee-e-bollo', scorciatoia('ISEE e bollo'));
+      await pagina('garanzie', scorciatoia('Garanzie'));
+      await pagina('amici', scorciatoia('Amici'));
+      await pagina('coppia', scorciatoia('Coppia'));
+      await pagina('anno-in-breve', find.textContaining('in breve').first);
+      await pagina(
+        'conto-deposito',
+        find.text('Deposito Revolut').first,
+        attesa: find.textContaining('anni'),
+      );
+      await pagina('salvadanaio', find.text('Salvadanaio viaggio').first);
+
+      // dal cruscotto: quanto posso spendere, previsione, piano di risparmio
+      for (final (nome, testo) in [
+        ('spendibile', 'Quanto posso spendere'),
+        ('previsione', 'Previsione'),
+        ('piano-di-risparmio', 'Piano di risparmio'),
+      ]) {
+        final f = find.textContaining(testo);
+        if (f.evaluate().isNotEmpty) await pagina(nome, f.first);
+      }
+
+      // movimenti: dettaglio di una spesa e nuovo movimento
+      await tester.tap(find.text('Movimenti').first);
+      await _aspetta(tester, find.text('Farmacia'));
+      await pagina('dettaglio-movimento', find.text('Farmacia').first, attesa: find.textContaining('18,50'));
+      await pagina('nuovo-movimento', find.byType(FloatingActionButton).first, attesa: find.text('Importo'));
+
+      // scadenze: l'editor
+      await tester.tap(find.text('Pianifica').first);
+      await _aspetta(tester, find.text('Scadenze'));
+      await pagina('nuova-scadenza', find.byType(FloatingActionButton).first, attesa: find.text('Salva'));
+
+      await _chiudi(tester);
+      foto.raccogli('fine');
+      expect(
+        foto.problemi,
+        isEmpty,
+        reason: 'Qualcosa esce dallo schermo del telefono:\n${foto.problemi.join('\n')}',
+      );
+    },
+  );
+}
+
+const _schedePianifica = [
+  'Scadenze',
+  'Piano di risparmio',
+  'Budget del mese',
+  'Obiettivi di risparmio',
+  'Da mettere da parte',
+  'Viaggi ed eventi',
+];
+const _schedeAnalisi = ['Mese', 'Anno', 'Flusso dei soldi', 'Calendario'];
+
+String _nomeFile(String nome) =>
+    nome.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
+
+/// Lascia lavorare il database (che gira fuori dal tempo finto dei test) e ridisegna.
+Future<void> _attendi(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// Aspetta che spariscano le rotelle di caricamento (al massimo qualche secondo).
+Future<void> _caricato(WidgetTester tester) async {
+  bool caricando() =>
+      find.byType(CircularProgressIndicator).evaluate().isNotEmpty ||
+      find.byType(LinearProgressIndicator).evaluate().isNotEmpty;
+  for (var i = 0; i < 24 && caricando(); i++) {
+    await _attendi(tester);
+  }
+}
+
+/// Aspetta che compaia [f].
+Future<void> _aspetta(WidgetTester tester, Finder f) async {
+  await tester.pump();
+  for (var i = 0; i < 20 && f.evaluate().isEmpty; i++) {
+    await _attendi(tester);
+  }
+  expect(f, findsWidgets);
+}
+
+/// Smonta le schermate, cosi' le letture in ascolto sul database si chiudono.
+Future<void> _chiudi(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await _attendi(tester);
+}
+
+/// Raccoglie gli errori di disegno (overflow e simili) e, se e' stata data una
+/// cartella, salva un PNG di quello che si vede.
+class _Fotografo {
+  _Fotografo(this.tester, this.cartella);
+  final WidgetTester tester;
+  final String? cartella;
+  final problemi = <String>[];
+
+  Future<void> scatta(String nome) async {
+    await _caricato(tester);
+    raccogli(nome);
+    if (cartella == null) return;
+    await tester.runAsync(() async {
+      final limite = tester.renderObject<RenderRepaintBoundary>(find.byKey(_schermo));
+      final immagine = await limite.toImage(pixelRatio: 2);
+      final png = await immagine.toByteData(format: ui.ImageByteFormat.png);
+      File('$cartella/$nome.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(png!.buffer.asUint8List());
+    });
+  }
+
+  /// Allunga lo schermo per vedere la pagina per intero, poi torna al telefono.
+  Future<void> intera(String nome) async {
+    tester.view.physicalSize = Size(_telefono.width, 2800);
+    await tester.pump();
+    await _attendi(tester);
+    await scatta(nome);
+    tester.view.physicalSize = _telefono;
+    await tester.pump();
+    await _attendi(tester);
+  }
+
+  void raccogli(String nome) {
+    for (var e = tester.takeException(); e != null; e = tester.takeException()) {
+      problemi.add('$nome: ${'$e'.trim().split('\n').first}');
+    }
+  }
+}
+
+/// I caratteri veri (Inter e le icone Material), altrimenti i test disegnano
+/// solo rettangoli al posto delle lettere.
+Future<void> _caricaCaratteri() async {
+  final inter = FontLoader('Inter');
+  for (final peso in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    final f = File('assets/font/Inter-$peso.ttf');
+    if (f.existsSync()) inter.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+  }
+  await inter.load();
+  final icone = _fileIcone();
+  if (icone != null) {
+    final caricatore = FontLoader('MaterialIcons')
+      ..addFont(Future.value(ByteData.sublistView(icone.readAsBytesSync())));
+    await caricatore.load();
+  }
+}
+
+/// Il carattere delle icone sta nella cache di Flutter.
+File? _fileIcone() {
+  final radici = <String>[];
+  if (Platform.environment['FLUTTER_ROOT'] case final r?) radici.add(r);
+  var d = File(Platform.resolvedExecutable).parent;
+  for (var i = 0; i < 8; i++) {
+    radici.add(d.path);
+    d = d.parent;
+  }
+  for (final r in radici) {
+    for (final f in [
+      File('$r/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf'),
+      File('$r/artifacts/material_fonts/MaterialIcons-Regular.otf'),
+    ]) {
+      if (f.existsSync()) return f;
+    }
+  }
+  return null;
+}
+
+/// Le categorie vere (dal seed di Supabase), se il file c'e'; altrimenti poche a mano.
+Future<void> _caricaCategorie(PowerSyncDatabase db) async {
+  final file = File('../supabase/seed/categorie.sql');
+  if (file.existsSync()) {
+    // solo l'INSERT: il resto del file (on conflict, blocco do $$) e' per Postgres
+    final testo = file.readAsStringSync();
+    final da = testo.indexOf('insert into public.categories');
+    final a = testo.indexOf('\non conflict', da);
+    if (da >= 0) {
+      final sql = testo
+          .substring(da, a > da ? a : testo.length)
+          .replaceFirst('insert into public.categories', 'INSERT INTO categories')
+          .replaceAll(RegExp(r'\btrue\b'), '1')
+          .replaceAll(RegExp(r'\bfalse\b'), '0');
+      await db.execute(sql);
+      return;
+    }
+  }
+  for (final (chiave, parent, livello, tipo, nome) in [
+    ('spesa.casa', null, 1, 'spesa', 'Casa'),
+    ('spesa.casa.abitazione', 'spesa.casa', 2, 'spesa', 'Abitazione'),
+    ('spesa.casa.abitazione.affitto', 'spesa.casa.abitazione', 3, 'spesa', 'Affitto'),
+    ('spesa.alimentari', null, 1, 'spesa', 'Alimentari'),
+    ('spesa.alimentari.spesa', 'spesa.alimentari', 2, 'spesa', 'Spesa'),
+    ('spesa.alimentari.spesa.supermercato', 'spesa.alimentari.spesa', 3, 'spesa', 'Supermercato'),
+    ('entrata.lavoro', null, 1, 'entrata', 'Lavoro'),
+    ('entrata.lavoro.stipendio', 'entrata.lavoro', 2, 'entrata', 'Stipendio'),
+  ]) {
+    await db.execute(
+      'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+      [idCategoria(chiave), parent == null ? null : idCategoria(parent), livello, tipo, nome, chiave],
+    );
+  }
+}
+
+/// Otto mesi di una famiglia inventata: stipendio, affitto, spesa, bollette,
+/// abbonamenti, un deposito e un salvadanaio, il conto cointestato, le
+/// scadenze e due obiettivi.
+Future<void> _semina(PowerSyncDatabase db, DateTime oggi) async {
+  final archivio = Archivio(db, utenteId: () => _utente);
+  await db.execute("INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)", [
+    _personale,
+    _utente,
+  ]);
+  await _caricaCategorie(db);
+  final coppia = await archivio.creaSpazioCondiviso('Coppia');
+  final inizio = DateTime(oggi.year, oggi.month - 7, 1);
+
+  Future<String> conto(
+    String spazio,
+    String nome,
+    String tipo,
+    int saldo, {
+    String? istituto,
+    String? padre,
+  }) => archivio.creaConto(
+    spaceId: spazio,
+    nome: nome,
+    tipo: tipo,
+    istituto: istituto,
+    saldoInizialeCent: saldo,
+    dataSaldoIniziale: inizio,
+    contoPadreId: padre,
+  );
+  final revolut = await conto(_personale, 'Revolut', 'corrente', 185000, istituto: 'Revolut');
+  final contanti = await conto(_personale, 'Contanti', 'contanti', 6000);
+  final deposito = await conto(
+    _personale,
+    'Deposito Revolut',
+    'risparmio',
+    240000,
+    istituto: 'Revolut',
+    padre: revolut,
+  );
+  final salvadanaio = await conto(
+    _personale,
+    'Salvadanaio viaggio',
+    'salvadanaio',
+    42000,
+    istituto: 'Revolut',
+    padre: revolut,
+  );
+  final comune = await conto(coppia, 'Cointestato', 'corrente', 73000, istituto: 'Revolut');
+
+  Future<String?> cat(String chiave) async {
+    final r = await db.getOptional(
+      'SELECT id FROM categories WHERE chiave = ? OR chiave LIKE ? ORDER BY livello DESC LIMIT 1',
+      [chiave, '%$chiave%'],
+    );
+    return r?['id'] as String?;
+  }
+
+  final stipendio = await cat('entrata.lavoro.stipendio');
+  final affitto = await cat('spesa.casa.abitazione.affitto');
+  final luce = await cat('energia_elettrica');
+  final gas = await cat('utenze.gas');
+  final internet = await cat('internet_casa');
+  final supermercato = await cat('supermercato');
+  final ristorante = await cat('ristorante');
+  final carburante = await cat('carburante');
+  final farmacia = await cat('farmacia');
+  final palestra = await cat('palestra');
+  final streaming = await cat('streaming');
+  final abbigliamento = await cat('abbigliamento');
+
+  Future<void> movimento(
+    String conto,
+    DateTime data,
+    int cent,
+    String descrizione,
+    String? categoria, {
+    bool entrata = false,
+  }) async {
+    if (data.isAfter(oggi)) return;
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: entrata,
+      importoCent: cent,
+      data: data,
+      descrizione: descrizione,
+      categoryId: categoria,
+    );
+  }
+
+  Future<void> giro(String da, String a, DateTime data, int cent, String descrizione) async {
+    if (data.isAfter(oggi)) return;
+    await archivio.creaTrasferimento(
+      daContoId: da,
+      aContoId: a,
+      importoCent: cent,
+      data: data,
+      descrizione: descrizione,
+    );
+  }
+
+  for (var i = 7; i >= 0; i--) {
+    final m = DateTime(oggi.year, oggi.month - i, 1);
+    DateTime d(int giorno) => DateTime(m.year, m.month, giorno);
+    final v = m.month; // variazione da mese a mese
+    await movimento(revolut, d(27), 165000, 'Stipendio', stipendio, entrata: true);
+    await movimento(revolut, d(1), 65000, 'Affitto', affitto);
+    for (final g in [4, 11, 18, 25]) {
+      await movimento(revolut, d(g), 6800 + (g * 37 + v * 53) % 2500, 'Supermercato', supermercato);
+    }
+    await movimento(revolut, d(5), 2790, 'Internet casa', internet);
+    await movimento(revolut, d(15), 1299, 'Streaming video', streaming);
+    await movimento(revolut, d(3), 3500, 'Palestra', palestra);
+    if (v.isEven) await movimento(revolut, d(12), 6400 + (v * 311) % 2000, 'Bolletta della luce', luce);
+    await movimento(revolut, d(8), 6000, 'Carburante', carburante);
+    await movimento(revolut, d(22), 5500, 'Carburante', carburante);
+    await movimento(revolut, d(20), 4200 + (v * 173) % 1800, 'Pizzeria', ristorante);
+    await movimento(contanti, d(9), 1850, 'Farmacia', farmacia);
+    await movimento(contanti, d(16), 1200, 'Caffè e cornetti', null);
+    if (i == 2) await movimento(revolut, d(14), 8900, 'Abbigliamento', abbigliamento);
+    if (i == 4) await movimento(revolut, d(10), 4000, 'Rimborso spese', null, entrata: true);
+    await giro(revolut, deposito, d(28), 20000, 'Al deposito');
+    await giro(revolut, salvadanaio, d(28), 5000, 'Per il viaggio');
+    await giro(revolut, comune, d(2), 30000, 'Quota spese di casa');
+    await movimento(comune, d(6), 11000 + (v * 97) % 3000, 'Spesa settimanale', supermercato);
+    await movimento(comune, d(19), 9800, 'Spesa settimanale', supermercato);
+    if (v.isOdd) await movimento(comune, d(13), 8700, 'Bolletta del gas', gas);
+    await movimento(comune, d(24), 5600, 'Cena fuori', ristorante);
+  }
+
+  Future<void> scadenza(
+    String tipo,
+    String nome,
+    int cent,
+    Frequenza frequenza,
+    DateTime inizio, {
+    String? conto,
+    String? categoria,
+    bool stimato = false,
+    String? spazio,
+  }) => archivio.scadenze.salva(
+    spaceId: spazio ?? _personale,
+    tipo: tipo,
+    nome: nome,
+    // le uscite hanno l'importo negativo, come le salva l'editor
+    importoCent: -cent,
+    importoStimato: stimato,
+    frequenza: frequenza,
+    inizio: inizio,
+    accountId: conto,
+    categoryId: categoria,
+  );
+  await scadenza('affitto', 'Affitto', 65000, Frequenza.mensile, inizio, conto: revolut, categoria: affitto);
+  await scadenza(
+    'abbonamento',
+    'Internet casa',
+    2790,
+    Frequenza.mensile,
+    DateTime(inizio.year, inizio.month, 5),
+    conto: revolut,
+    categoria: internet,
+  );
+  await scadenza(
+    'abbonamento',
+    'Streaming video',
+    1299,
+    Frequenza.mensile,
+    DateTime(inizio.year, inizio.month, 15),
+    conto: revolut,
+    categoria: streaming,
+  );
+  await scadenza(
+    'abbonamento',
+    'Palestra',
+    3500,
+    Frequenza.mensile,
+    DateTime(inizio.year, inizio.month, 3),
+    conto: revolut,
+    categoria: palestra,
+  );
+  await scadenza(
+    'bolletta',
+    'Luce',
+    7000,
+    Frequenza.bimestrale,
+    DateTime(inizio.year, inizio.month + 1, 12),
+    conto: revolut,
+    categoria: luce,
+    stimato: true,
+  );
+  await scadenza(
+    'assicurazione',
+    'Assicurazione auto',
+    42000,
+    Frequenza.annuale,
+    DateTime(oggi.year - 1, oggi.month + 2, 10),
+    conto: revolut,
+  );
+  await scadenza(
+    'bolletta',
+    'Gas',
+    8700,
+    Frequenza.bimestrale,
+    DateTime(inizio.year, inizio.month, 13),
+    conto: comune,
+    categoria: gas,
+    stimato: true,
+    spazio: coppia,
+  );
+
+  final piani = ArchivioPiani(archivio);
+  await piani.salvaObiettivo(
+    spaceId: _personale,
+    nome: 'Fondo emergenze',
+    importoCent: 600000,
+    accountId: deposito,
+  );
+  await piani.salvaObiettivo(
+    spaceId: _personale,
+    nome: 'Viaggio in Portogallo',
+    importoCent: 180000,
+    scadenza: DateTime(oggi.year + 1, 6, 1),
+    accountId: salvadanaio,
+  );
+}

@@ -170,6 +170,7 @@ class _EsportaState extends State<_Esporta> {
                 Text('Formato', style: testo.labelLarge),
                 const SizedBox(height: 8),
                 SegmentedButton<bool>(
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(value: false, icon: Icon(Icons.table_chart_outlined), label: Text('Excel')),
                     ButtonSegment(value: true, icon: Icon(Icons.picture_as_pdf_outlined), label: Text('PDF')),
@@ -181,6 +182,7 @@ class _EsportaState extends State<_Esporta> {
                 Text('Periodo', style: testo.labelLarge),
                 const SizedBox(height: 8),
                 SegmentedButton<int>(
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(value: 1, label: Text('1 mese')),
                     ButtonSegment(value: 3, label: Text('3 mesi')),

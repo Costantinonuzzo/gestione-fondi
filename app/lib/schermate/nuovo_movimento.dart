@@ -316,6 +316,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                 children: [
                   if (!_modifica) ...[
                     SegmentedButton<TipoInserimento>(
+                      showSelectedIcon: false,
                       segments: const [
                         ButtonSegment(
                           value: TipoInserimento.spesa,

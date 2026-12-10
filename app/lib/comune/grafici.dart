@@ -226,6 +226,12 @@ class ColonneMensili extends StatelessWidget {
   static final _mese = DateFormat('MMM', 'it_IT');
   static final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
 
+  static int _passoEtichette(double larghezzaColonna) => larghezzaColonna >= 30
+      ? 1
+      : larghezzaColonna >= 17
+      ? 2
+      : 3;
+
   /// Passo "tondo" della griglia (1, 2, 2,5 o 5 per una potenza di 10) e
   /// numero di linee, cosi' che l'asse copra il valore massimo con 3-5 linee.
   static (int passo, int linee) _asse(int massimoCent) {
@@ -285,6 +291,8 @@ class ColonneMensili extends StatelessWidget {
             builder: (context, v) {
               const sopra = 10.0; // spazio per l'etichetta della linea piu' alta
               final area = v.maxHeight - 24 - sopra; // sotto: i nomi dei mesi
+              // colonne strette (telefono): un nome di mese ogni due o tre, l'ultimo sempre
+              final passo = _passoEtichette((v.maxWidth - 58) / punti.length);
               double y(int i) => sopra + area * (1 - i / linee);
               return Stack(
                 children: [
@@ -311,7 +319,7 @@ class ColonneMensili extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final p in punti)
+                        for (final (i, p) in punti.indexed)
                           Expanded(
                             child: Tooltip(
                               message: serieUnica != null
@@ -367,7 +375,10 @@ class ColonneMensili extends StatelessWidget {
                                     SizedBox(
                                       height: 24,
                                       child: Center(
-                                        child: Text(_mese.format(p.mese), style: testo.labelSmall),
+                                        child: Text(
+                                          (punti.length - 1 - i) % passo == 0 ? _mese.format(p.mese) : '',
+                                          style: testo.labelSmall,
+                                        ),
                                       ),
                                     ),
                                   ],

@@ -109,6 +109,7 @@ class _PrevisioneFineMeseState extends State<PrevisioneFineMese> {
             children: [
               if (elenco.length > 1) ...[
                 SegmentedButton<int>(
+                  showSelectedIcon: false,
                   segments: [
                     for (final (k, p) in elenco.indexed) ButtonSegment(value: k, label: Text(p.nome)),
                   ],

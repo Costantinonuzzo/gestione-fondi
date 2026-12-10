@@ -11,6 +11,8 @@ import '../dati/servizi.dart';
 import 'anno_in_breve.dart';
 import 'esporta.dart';
 import 'flusso.dart';
+import '../comune/fab.dart';
+import '../comune/schede.dart';
 
 Future<void> apriAnalisi(BuildContext context, {DateTime? oggi}) =>
     Navigator.of(context)
@@ -33,11 +35,8 @@ class Analisi extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Analisi'),
-          bottom: const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            tabs: [
+          bottom: const BarraSchede(
+            schede: [
               Tab(text: 'Mese'),
               Tab(text: 'Anno'),
               Tab(text: 'Flusso dei soldi'),
@@ -201,24 +200,30 @@ class _TabellaConfronto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
+    // sul telefono quattro colonne stanno strette: testi piu' piccoli e intestazioni corte
+    // (che il confronto e' "a oggi" lo dice la nota sotto la tabella)
+    final stretto = schermoStretto(context);
+    final intestazione = stretto ? testo.labelSmall : testo.labelMedium;
+    final forte = stretto ? testo.bodyMedium?.copyWith(fontWeight: FontWeight.w600) : testo.titleSmall;
+    final spazio = EdgeInsets.symmetric(vertical: 6, horizontal: stretto ? 2 : 4);
     Widget cella(String t, {TextStyle? stile, TextAlign allinea = TextAlign.right}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      padding: spazio,
       child: Text(t, textAlign: allinea, style: stile),
     );
     Widget valore(int? cent, double? v, {bool piuEBene = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      padding: spazio,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(cent == null ? '—' : euro(cent), style: testo.bodyMedium),
+          Text(cent == null ? '—' : euro(cent), style: stretto ? testo.bodySmall : testo.bodyMedium),
           _variazione(context, v, piuEBene: piuEBene),
         ],
       ),
     );
     TableRow riga(String nome, Confronto x, {bool piuEBene = false}) => TableRow(
       children: [
-        cella(nome, stile: testo.titleSmall, allinea: TextAlign.left),
-        cella(euro(x.attualeCent), stile: testo.titleSmall),
+        cella(nome, stile: forte, allinea: TextAlign.left),
+        cella(euro(x.attualeCent), stile: forte),
         valore(x.annoScorsoCent, x.suAnnoScorso, piuEBene: piuEBene),
         valore(x.mediaCent, x.suMedia, piuEBene: piuEBene),
       ],
@@ -227,15 +232,15 @@ class _TabellaConfronto extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Table(
-          columnWidths: const {0: FlexColumnWidth(1.1)},
+          columnWidths: {0: FlexColumnWidth(stretto ? 0.9 : 1.1)},
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
             TableRow(
               children: [
                 cella(''),
-                cella('Questo mese', stile: testo.labelMedium),
-                cella(c.parziale ? 'Anno scorso a oggi' : 'Anno scorso', stile: testo.labelMedium),
-                cella(c.parziale ? 'Media a oggi' : 'Media', stile: testo.labelMedium),
+                cella('Questo mese', stile: intestazione),
+                cella(c.parziale && !stretto ? 'Anno scorso a oggi' : 'Anno scorso', stile: intestazione),
+                cella(c.parziale && !stretto ? 'Media a oggi' : 'Media', stile: intestazione),
               ],
             ),
             riga('Uscite', c.uscite),
@@ -428,8 +433,12 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
       builder: (context, s) {
         final dati = s.data;
         final r = dati == null ? null : resocontoAnno(_anno, totali: dati.totali, categorie: dati.macro);
+        // sul telefono due riquadri per riga, invece di tre colonne da 180
+        final larghezzaRiquadro = schermoStretto(context)
+            ? (MediaQuery.sizeOf(context).width - 44) / 2
+            : 180.0;
         Widget riquadro(String nome, Confronto x, Color colore, {bool piuEBene = false}) => SizedBox(
-          width: 180,
+          width: larghezzaRiquadro,
           child: Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -457,28 +466,34 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
           padding: const EdgeInsets.all(16),
           children: [
             const SceltaSezione(padding: EdgeInsets.only(bottom: 8)),
-            Row(
+            // sul telefono i bottoni vanno a capo sotto l'anno
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _Selettore(
                   titolo: '$_anno',
                   indietro: () => _vai(-1),
                   avanti: _anno < widget.oggi.year ? () => _vai(1) : null,
                 ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => apriIlTuoAnno(context, _anno),
-                  icon: const Icon(Icons.celebration_outlined),
-                  label: const Text('In breve'),
-                ),
-                TextButton.icon(
-                  onPressed: () => _esporta(pdf: true),
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('PDF'),
-                ),
-                TextButton.icon(
-                  onPressed: _esporta,
-                  icon: const Icon(Icons.file_download_outlined),
-                  label: const Text('Excel'),
+                Wrap(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => apriIlTuoAnno(context, _anno),
+                      icon: const Icon(Icons.celebration_outlined),
+                      label: const Text('In breve'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _esporta(pdf: true),
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('PDF'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _esporta,
+                      icon: const Icon(Icons.file_download_outlined),
+                      label: const Text('Excel'),
+                    ),
+                  ],
                 ),
               ],
             ),

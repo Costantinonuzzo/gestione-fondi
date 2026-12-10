@@ -34,6 +34,7 @@ import 'previsione.dart';
 import 'salute.dart';
 import 'spendibile.dart';
 import 'viaggi.dart';
+import '../comune/fab.dart';
 
 /// Saldi dei conti e totali del mese. Al primo avvio guida la creazione
 /// dello spazio di coppia e dei conti.
@@ -58,32 +59,36 @@ class _CruscottoState extends State<Cruscotto> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'nuovo-dal-cruscotto',
-        tooltip: 'Nuovo movimento',
-        onPressed: () => apriNuovoMovimento(context),
-        child: const Icon(Icons.add),
-      ),
-      appBar: AppBar(
-        title: const Text('Cruscotto'),
-        actions: [
-          IconButton(
-            tooltip: 'Esporta il resoconto (Excel o PDF)',
-            onPressed: () => apriEsportazione(context),
-            icon: const Icon(Icons.file_download_outlined),
+    return NascondiScorrendo(
+      builder: (context, nascosto) => Scaffold(
+        floatingActionButton: nascosto
+            ? null
+            : FloatingActionButton(
+                heroTag: 'nuovo-dal-cruscotto',
+                tooltip: 'Nuovo movimento',
+                onPressed: () => apriNuovoMovimento(context),
+                child: const Icon(Icons.add),
+              ),
+        appBar: AppBar(
+          title: const Text('Cruscotto'),
+          actions: [
+            IconButton(
+              tooltip: 'Esporta il resoconto (Excel o PDF)',
+              onPressed: () => apriEsportazione(context),
+              icon: const Icon(Icons.file_download_outlined),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: StreamBuilder<List<Spazio>>(
+          stream: _spazi,
+          builder: (context, s) => StreamBuilder<List<Conto>>(
+            stream: _conti,
+            builder: (context, c) {
+              if (!s.hasData || !c.hasData) return const Center(child: CircularProgressIndicator());
+              return _Contenuto(spazi: s.data!, conti: c.data!);
+            },
           ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: StreamBuilder<List<Spazio>>(
-        stream: _spazi,
-        builder: (context, s) => StreamBuilder<List<Conto>>(
-          stream: _conti,
-          builder: (context, c) {
-            if (!s.hasData || !c.hasData) return const Center(child: CircularProgressIndicator());
-            return _Contenuto(spazi: s.data!, conti: c.data!);
-          },
         ),
       ),
     );
@@ -342,7 +347,7 @@ class _CifraVelo extends StatelessWidget {
     final colori = ColoriApp.of(context);
     final testo = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
       decoration: BoxDecoration(color: colori.velo, borderRadius: BorderRadius.circular(14)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,10 +357,13 @@ class _CifraVelo extends StatelessWidget {
               Icon(icona, size: 14, color: colore),
               const SizedBox(width: 4),
               Flexible(
-                child: Text(
-                  etichetta,
-                  overflow: TextOverflow.ellipsis,
-                  style: testo.labelSmall?.copyWith(color: colori.testoSuGradiente.withValues(alpha: 0.8)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    etichetta,
+                    style: testo.labelSmall?.copyWith(color: colori.testoSuGradiente.withValues(alpha: 0.8)),
+                  ),
                 ),
               ),
             ],
@@ -677,6 +685,11 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> {
     super.dispose();
   }
 
+  bool get _meseCorrente {
+    final oggi = DateTime.now();
+    return _mese.year == oggi.year && _mese.month == oggi.month;
+  }
+
   void _vaiA(DateTime mese) {
     setState(() {
       _mese = DateTime(mese.year, mese.month);
@@ -746,21 +759,23 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> {
             ],
           ),
         ),
-        Row(
-          children: [
-            Expanded(child: Riquadro('Entrate', t.entrateCent, schema.primary)),
-            const SizedBox(width: 8),
-            Expanded(child: Riquadro('Uscite', t.usciteCent, schema.error)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Riquadro(
-                'Risparmio',
-                t.risparmioCent,
-                t.risparmioCent >= 0 ? schema.primary : schema.error,
+        // sul telefono il mese in corso e' gia' nel riquadro in alto: qui solo le categorie
+        if (!schermoStretto(context) || !_meseCorrente)
+          Row(
+            children: [
+              Expanded(child: Riquadro('Entrate', t.entrateCent, schema.primary)),
+              const SizedBox(width: 8),
+              Expanded(child: Riquadro('Uscite', t.usciteCent, schema.error)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Riquadro(
+                  'Risparmio',
+                  t.risparmioCent,
+                  t.risparmioCent >= 0 ? schema.primary : schema.error,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         if (t.accantonatoCent > 0)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),

@@ -539,6 +539,7 @@ class _SezioneCoppiaState extends State<_SezioneCoppia> {
                   const Text('Di chi è questa spesa?'),
                   const SizedBox(height: 6),
                   SegmentedButton<String>(
+                    showSelectedIcon: false,
                     segments: [
                       const ButtonSegment(value: '', label: Text('Comune')),
                       for (final p in dati.membri)
@@ -561,6 +562,7 @@ class _SezioneCoppiaState extends State<_SezioneCoppia> {
                 const Text('Chi ha versato questi soldi sul conto comune?'),
                 const SizedBox(height: 6),
                 SegmentedButton<String>(
+                  showSelectedIcon: false,
                   segments: [
                     const ButtonSegment(value: '', label: Text('Automatico')),
                     for (final p in dati.membri) ButtonSegment(value: p.userId, label: Text(p.nome)),

@@ -11,6 +11,7 @@ import '../dati/coppia.dart';
 import '../dati/servizi.dart';
 import 'regole_coppia.dart';
 import 'resoconto_coppia.dart';
+import '../comune/fab.dart';
 
 Future<void> apriCoppia(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConteggioCoppia()));
@@ -145,13 +146,12 @@ class _ConteggioCoppiaState extends State<ConteggioCoppia> {
           return _contenuto(context, dati);
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: BottoneNuovo(
         onPressed: () async {
           final dati = await Servizi.of(context).archivio.coppia.calcola();
           if (dati != null && dati.completa && context.mounted) await _nuovaVoce(context, dati);
         },
-        icon: const Icon(Icons.add),
-        label: const Text('Aggiungi'),
+        testo: 'Aggiungi',
       ),
     );
   }
@@ -168,6 +168,7 @@ class _ConteggioCoppiaState extends State<ConteggioCoppia> {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       children: [
         SegmentedButton<_Periodo>(
+          showSelectedIcon: false,
           segments: [for (final e in _nomiPeriodo.entries) ButtonSegment(value: e.key, label: Text(e.value))],
           selected: {_periodo},
           onSelectionChanged: (v) => setState(() {

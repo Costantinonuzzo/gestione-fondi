@@ -10,6 +10,7 @@ import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import '../dati/viaggi.dart';
 import 'dettaglio_movimento.dart';
+import '../comune/fab.dart';
 
 final _breve = DateFormat('d MMM', 'it_IT');
 final _lungo = DateFormat('d MMM yyyy', 'it_IT');
@@ -58,14 +59,13 @@ class _PaginaViaggiState extends State<PaginaViaggi> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: BottoneNuovo(
         heroTag: 'viaggi',
         onPressed: () async {
           final id = await apriEditorViaggio(context);
           if (id != null && context.mounted) await apriViaggio(context, id);
         },
-        icon: const Icon(Icons.add),
-        label: const Text('Nuovo viaggio o evento'),
+        testo: 'Nuovo viaggio o evento',
       ),
       body: StreamBuilder<List<Viaggio>>(
         stream: _viaggi,
@@ -271,11 +271,10 @@ class _DettaglioViaggioState extends State<DettaglioViaggio> {
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
+          floatingActionButton: BottoneNuovo(
             heroTag: 'spesa-viaggio',
             onPressed: () => _nuovaSpesa(context, v),
-            icon: const Icon(Icons.add),
-            label: const Text('Spesa'),
+            testo: 'Spesa',
           ),
           body: StreamBuilder<RiepilogoViaggio>(
             stream: _riepilogo,
@@ -604,10 +603,7 @@ class _EditorViaggioState extends State<_EditorViaggio> {
   );
   late final _cambio = TextEditingController(text: e?.cambio == null ? '' : testoCambio(e!.cambio!));
   late final _note = TextEditingController(text: e?.note ?? '');
-  late DateTimeRange _periodo = DateTimeRange(
-    start: e?.dal ?? _oggi(),
-    end: e?.al ?? piuGiorni(_oggi(), 6),
-  );
+  late DateTimeRange _periodo = DateTimeRange(start: e?.dal ?? _oggi(), end: e?.al ?? piuGiorni(_oggi(), 6));
   late String _valuta = e?.valuta ?? 'EUR';
   List<Spazio> _spazi = const [];
   String? _spazio;
@@ -874,6 +870,7 @@ class _NuovaSpesaState extends State<_NuovaSpesa> {
                 ),
               if (v.conValuta)
                 SegmentedButton<bool>(
+                  showSelectedIcon: false,
                   segments: [
                     ButtonSegment(value: true, label: Text(v.valuta!)),
                     const ButtonSegment(value: false, label: Text('€')),

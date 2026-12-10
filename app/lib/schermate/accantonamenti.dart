@@ -10,6 +10,7 @@ import '../dati/servizi.dart';
 import '../dati/viaggi.dart';
 import 'scadenze.dart' show apriEditorScadenza;
 import 'viaggi.dart' show apriViaggio;
+import '../comune/fab.dart';
 
 /// Quanto mettere da parte ogni mese per le spese che non arrivano ogni mese
 /// (bollo, assicurazione, TARI) e per le spese previste una volta sola.
@@ -78,16 +79,19 @@ class _DaMettereDaParteState extends State<DaMettereDaParte> {
   Widget build(BuildContext context) {
     final scadenze = _scadenze;
     final archivio = Servizi.of(context).archivio;
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'spese_previste',
-        onPressed: () => _apri(null, nuova: true),
-        icon: const Icon(Icons.add),
-        label: const Text('Spesa prevista'),
+    return NascondiScorrendo(
+      builder: (context, nascosto) => Scaffold(
+        floatingActionButton: nascosto
+            ? null
+            : BottoneNuovo(
+                heroTag: 'spese_previste',
+                onPressed: () => _apri(null, nuova: true),
+                testo: 'Spesa prevista',
+              ),
+        body: scadenze == null
+            ? const Center(child: CircularProgressIndicator())
+            : _contenuto(archivio, scadenze),
       ),
-      body: scadenze == null
-          ? const Center(child: CircularProgressIndicator())
-          : _contenuto(archivio, scadenze),
     );
   }
 

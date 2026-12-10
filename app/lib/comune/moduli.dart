@@ -126,7 +126,7 @@ class GrigliaScorciatoie extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
         child: LayoutBuilder(
           builder: (context, vincoli) {
-            final perRiga = (vincoli.maxWidth / 92).floor().clamp(3, 8);
+            final perRiga = (vincoli.maxWidth / 78).floor().clamp(3, 8);
             final larghezza = vincoli.maxWidth / perRiga;
             return Wrap(
               children: [

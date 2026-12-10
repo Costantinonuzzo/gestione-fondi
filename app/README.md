@@ -1,17 +1,24 @@
-# gestione_fondi
+# App Gestione Fondi
 
-Gestione dei fondi del conto cointestato Revolut
+App Flutter per PC (Windows) e telefono (Android). Il resto del progetto, i comandi
+e la struttura delle cartelle sono descritti nel [README principale](../README.md).
 
-## Getting Started
+## Test
 
-This project is a starting point for a Flutter application.
+```bash
+flutter analyze
+TZ=Europe/Rome flutter test            # tutti i test (circa 20 minuti)
+TZ=Europe/Rome flutter test test/widget_test.dart --name "movimenti"   # solo alcuni
+```
 
-A few resources to get you started if this is your first Flutter project:
+### Com'è l'app sul telefono
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+`test/telefono_test.dart` apre le cinque aree, tutte le schede e le pagine più usate a
+360×780 punti (uno schermo di telefono) e fallisce se qualcosa esce dai bordi. Con la
+variabile `SCHERMATE` salva anche le schermate come PNG, utili per controllare a occhio:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_test.dart
+```
+
+I dati del test sono inventati; le categorie sono quelle vere di `supabase/seed/categorie.sql`.

@@ -13,6 +13,8 @@ import 'accantonamenti.dart';
 import 'piano_risparmio.dart';
 import 'scadenze.dart';
 import 'viaggi.dart';
+import '../comune/fab.dart';
+import '../comune/schede.dart';
 
 final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
 String _maiuscola(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
@@ -54,11 +56,8 @@ class _Barra extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     return AppBar(
       title: const Text('Pianifica'),
-      bottom: const TabBar(
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        padding: EdgeInsets.symmetric(horizontal: 8),
-        tabs: [
+      bottom: const BarraSchede(
+        schede: [
           Tab(text: 'Scadenze'),
           Tab(text: 'Piano di risparmio'),
           Tab(text: 'Budget del mese'),
@@ -295,98 +294,101 @@ class _BudgetState extends State<_Budget> {
     }
     final budget = _budget;
     final testo = Theme.of(context).textTheme;
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'budget',
-        onPressed: () => _aggiungi(),
-        icon: const Icon(Icons.add),
-        label: const Text('Nuovo limite'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-        children: [
-          if (spazi.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: SegmentedButton<String>(
-                segments: [for (final s in spazi) ButtonSegment(value: s.id, label: Text(s.nome))],
-                selected: {?_spazio},
-                onSelectionChanged: (v) => _scegliSpazio(v.first),
-              ),
-            ),
-          if (budget == null)
-            const Center(child: CircularProgressIndicator())
-          else ...[
-            _Riepilogo(budget),
-            FutureBuilder<AssegnazioneSpazio>(
-              future: _assegnazione,
-              builder: (context, a) => a.data == null ? const SizedBox.shrink() : _Assegnazione(a.data!),
-            ),
-            FutureBuilder<List<(Categoria, int)>>(
-              future: _senzaLimite,
-              builder: (context, s) => s.data == null || s.data!.isEmpty
-                  ? const SizedBox.shrink()
-                  : _SenzaLimite(
-                      s.data!,
-                      albero: _albero,
-                      onLimite: (c, speso) => _aggiungi(categoria: c, suggerito: limiteSuggerito([speso])),
-                    ),
-            ),
-            if (budget.righe.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Nessun limite ancora.\nDai un tetto mensile alle categorie che vuoi tenere d\'occhio '
-                  '(es. spesa, ristoranti, shopping): qui vedrai quanto ti resta e se stai andando troppo veloce.',
-                  textAlign: TextAlign.center,
+    return NascondiScorrendo(
+      builder: (context, nascosto) => Scaffold(
+        floatingActionButton: nascosto
+            ? null
+            : BottoneNuovo(heroTag: 'budget', onPressed: () => _aggiungi(), testo: 'Nuovo limite'),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          children: [
+            if (spazi.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [for (final s in spazi) ButtonSegment(value: s.id, label: Text(s.nome))],
+                  selected: {?_spazio},
+                  onSelectionChanged: (v) => _scegliSpazio(v.first),
                 ),
               ),
-            for (final r in budget.righe) _RigaLimite(r, albero: _albero, onTap: () => _modifica(r)),
-          ],
-          FutureBuilder<List<(Categoria, int)>>(
-            future: _suggerimenti,
-            builder: (context, s) {
-              final proposte = s.data ?? const [];
-              if (proposte.isEmpty) return const SizedBox.shrink();
-              return Card(
-                margin: const EdgeInsets.only(top: 16),
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.auto_awesome_outlined),
-                        title: Text('Limiti proposti dalle tue spese', style: testo.titleSmall),
-                        subtitle: const Text('Media degli ultimi 3 mesi interi, arrotondata.'),
+            if (budget == null)
+              const Center(child: CircularProgressIndicator())
+            else ...[
+              _Riepilogo(budget),
+              FutureBuilder<AssegnazioneSpazio>(
+                future: _assegnazione,
+                builder: (context, a) => a.data == null ? const SizedBox.shrink() : _Assegnazione(a.data!),
+              ),
+              FutureBuilder<List<(Categoria, int)>>(
+                future: _senzaLimite,
+                builder: (context, s) => s.data == null || s.data!.isEmpty
+                    ? const SizedBox.shrink()
+                    : _SenzaLimite(
+                        s.data!,
+                        albero: _albero,
+                        onLimite: (c, speso) => _aggiungi(categoria: c, suggerito: limiteSuggerito([speso])),
                       ),
-                      for (final (c, limite) in proposte.take(8))
-                        ListTile(
-                          dense: true,
-                          leading: _albero == null
-                              ? null
-                              : Icon(iconaCategoria(_albero!, c.id), color: coloreCategoria(_albero!, c.id)),
-                          title: Text(_albero?.nomeCompleto(c.id) ?? c.nome),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('${euro(limite)} al mese'),
-                              const SizedBox(width: 8),
-                              TextButton(
-                                onPressed: () => _aggiungi(categoria: c, suggerito: limite),
-                                child: const Text('Usa'),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
+              ),
+              if (budget.righe.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Nessun limite ancora.\nDai un tetto mensile alle categorie che vuoi tenere d\'occhio '
+                    '(es. spesa, ristoranti, shopping): qui vedrai quanto ti resta e se stai andando troppo veloce.',
+                    textAlign: TextAlign.center,
                   ),
                 ),
-              );
-            },
-          ),
-        ],
+              for (final r in budget.righe) _RigaLimite(r, albero: _albero, onTap: () => _modifica(r)),
+            ],
+            FutureBuilder<List<(Categoria, int)>>(
+              future: _suggerimenti,
+              builder: (context, s) {
+                final proposte = s.data ?? const [];
+                if (proposte.isEmpty) return const SizedBox.shrink();
+                return Card(
+                  margin: const EdgeInsets.only(top: 16),
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.auto_awesome_outlined),
+                          title: Text('Limiti proposti dalle tue spese', style: testo.titleSmall),
+                          subtitle: const Text('Media degli ultimi 3 mesi interi, arrotondata.'),
+                        ),
+                        for (final (c, limite) in proposte.take(8))
+                          ListTile(
+                            dense: true,
+                            leading: _albero == null
+                                ? null
+                                : Icon(
+                                    iconaCategoria(_albero!, c.id),
+                                    color: coloreCategoria(_albero!, c.id),
+                                  ),
+                            title: Text(_albero?.nomeCompleto(c.id) ?? c.nome),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('${euro(limite)} al mese'),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: () => _aggiungi(categoria: c, suggerito: limite),
+                                  child: const Text('Usa'),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -556,36 +558,39 @@ class _ObiettiviState extends State<_Obiettivi> {
   @override
   Widget build(BuildContext context) {
     final elenco = _elenco;
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'obiettivi',
-        onPressed: () => apriEditorObiettivo(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Nuovo obiettivo'),
-      ),
-      body: elenco == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              children: [
-                if (elenco.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Nessun obiettivo ancora.\nUn viaggio, il fondo emergenze, una macchina nuova: '
-                      'scegli quanto e per quando, e l\'app ti dice quanto mettere da parte ogni mese.',
-                      textAlign: TextAlign.center,
+    return NascondiScorrendo(
+      builder: (context, nascosto) => Scaffold(
+        floatingActionButton: nascosto
+            ? null
+            : BottoneNuovo(
+                heroTag: 'obiettivi',
+                onPressed: () => apriEditorObiettivo(context),
+                testo: 'Nuovo obiettivo',
+              ),
+        body: elenco == null
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                children: [
+                  if (elenco.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Nessun obiettivo ancora.\nUn viaggio, il fondo emergenze, una macchina nuova: '
+                        'scegli quanto e per quando, e l\'app ti dice quanto mettere da parte ogni mese.',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ),
-                for (final o in elenco)
-                  _SchedaObiettivo(
-                    o,
-                    onVersa: () => _versa(o),
-                    onPreleva: () => _versa(o, preleva: true),
-                    onModifica: () => apriEditorObiettivo(context, esistente: o),
-                  ),
-              ],
-            ),
+                  for (final o in elenco)
+                    _SchedaObiettivo(
+                      o,
+                      onVersa: () => _versa(o),
+                      onPreleva: () => _versa(o, preleva: true),
+                      onModifica: () => apriEditorObiettivo(context, esistente: o),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 }

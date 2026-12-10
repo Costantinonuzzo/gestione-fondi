@@ -89,6 +89,7 @@ class _TabFlussoState extends State<TabFlusso> with AutomaticKeepAliveClientMixi
           runSpacing: 8,
           children: [
             SegmentedButton<bool>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: false, label: Text('Mese')),
                 ButtonSegment(value: true, label: Text('Anno')),

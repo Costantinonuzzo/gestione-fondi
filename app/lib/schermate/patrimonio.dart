@@ -150,6 +150,7 @@ class _PatrimonioState extends State<Patrimonio> {
             padding: const EdgeInsets.all(16),
             children: [
               SegmentedButton<int>(
+                showSelectedIcon: false,
                 segments: [
                   for (final e in _periodi.entries) ButtonSegment(value: e.key, label: Text(e.value)),
                 ],

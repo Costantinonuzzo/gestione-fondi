@@ -9,6 +9,7 @@ import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
+import '../comune/fab.dart';
 
 final _giorno = DateFormat('d MMM', 'it_IT');
 
@@ -82,11 +83,10 @@ class _PaginaAmiciState extends State<PaginaAmici> {
     final testo = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Amici e rimborsi')),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: BottoneNuovo(
         heroTag: 'amici',
         onPressed: () => apriNuovoPrestito(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Aggiungi'),
+        testo: 'Aggiungi',
       ),
       body: StreamBuilder<List<Prestito>>(
         stream: _prestiti,

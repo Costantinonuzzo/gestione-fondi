@@ -222,6 +222,7 @@ class _NuovaRegolaState extends State<_NuovaRegola> {
                 child: Text(_errore!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
             SegmentedButton<_Tipo>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: _Tipo.categoria, label: Text('Categoria')),
                 ButtonSegment(value: _Tipo.scadenza, label: Text('Scadenza')),

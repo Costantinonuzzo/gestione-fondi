@@ -185,21 +185,39 @@ class _GuscioState extends State<Guscio> {
       body: SafeArea(child: pagina),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(border: Border(top: bordo)),
-        child: NavigationBar(
-          selectedIndex: _indice,
-          onDestinationSelected: _apri,
-          destinations: [
-            for (final s in _sezioni)
-              NavigationDestination(
-                icon: Icon(s.icona),
-                selectedIcon: Icon(s.iconaSelezionata),
-                label: s.titolo,
-              ),
-          ],
+        child: Theme(
+          data: _temaBarra(context, compatta: larghezza < 400),
+          child: NavigationBar(
+            selectedIndex: _indice,
+            onDestinationSelected: _apri,
+            destinations: [
+              for (final s in _sezioni)
+                NavigationDestination(
+                  icon: Icon(s.icona),
+                  selectedIcon: Icon(s.iconaSelezionata),
+                  label: s.titolo,
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Sui telefoni stretti le etichette della barra in basso sono un po' piu'
+/// piccole, cosi' "Movimenti" sta su una riga anche in grassetto.
+ThemeData _temaBarra(BuildContext context, {required bool compatta}) {
+  final tema = Theme.of(context);
+  if (!compatta) return tema;
+  final base = tema.navigationBarTheme;
+  return tema.copyWith(
+    navigationBarTheme: base.copyWith(
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (stati) => base.labelTextStyle?.resolve(stati)?.copyWith(fontSize: 11, letterSpacing: 0),
+      ),
+    ),
+  );
 }
 
 /// Logo dell'app in cima alla barra laterale: quadratino blu-viola e nome.

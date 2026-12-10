@@ -9,6 +9,7 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'dettaglio_movimento.dart';
+import '../comune/fab.dart';
 
 Future<void> apriGaranzie(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PaginaGaranzie()));
@@ -100,11 +101,10 @@ class _PaginaGaranzieState extends State<PaginaGaranzie> {
     final testo = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Garanzie')),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: BottoneNuovo(
         heroTag: 'garanzie',
         onPressed: () => apriEditorGaranzia(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Aggiungi'),
+        testo: 'Aggiungi',
       ),
       body: StreamBuilder<List<Garanzia>>(
         stream: _garanzie,

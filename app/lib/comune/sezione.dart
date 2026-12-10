@@ -43,25 +43,27 @@ class _SceltaSezioneState extends State<SceltaSezione> {
             }
             return const SizedBox.shrink();
           }
+          // sul telefono le icone non ci stanno: "Personale" andava a capo
+          final stretto = MediaQuery.sizeOf(context).width < 420;
           return Padding(
             padding: widget.padding,
             child: SegmentedButton<Sezione>(
               showSelectedIcon: false,
               segments: [
-                const ButtonSegment(
+                ButtonSegment(
                   value: Sezione.tutto,
-                  icon: Icon(Icons.account_balance_wallet_outlined),
-                  label: Text('Tutto'),
+                  icon: stretto ? null : const Icon(Icons.account_balance_wallet_outlined),
+                  label: const Text('Tutto'),
                 ),
-                const ButtonSegment(
+                ButtonSegment(
                   value: Sezione.personale,
-                  icon: Icon(Icons.person_outline),
-                  label: Text('Personale'),
+                  icon: stretto ? null : const Icon(Icons.person_outline),
+                  label: const Text('Personale'),
                   tooltip: 'Solo i tuoi conti personali: li vedi solo tu',
                 ),
                 ButtonSegment(
                   value: Sezione.coppia,
-                  icon: const Icon(Icons.people_outline),
+                  icon: stretto ? null : const Icon(Icons.people_outline),
                   label: Text(coppia.nome),
                   tooltip: 'Solo i conti condivisi',
                 ),

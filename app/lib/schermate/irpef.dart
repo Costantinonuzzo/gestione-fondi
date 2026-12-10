@@ -93,6 +93,7 @@ class _DialogoLordoNettoState extends State<_DialogoLordoNetto> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SegmentedButton<bool>(
+                showSelectedIcon: false,
                 segments: const [
                   ButtonSegment(value: false, label: Text('Scrivo il lordo annuo')),
                   ButtonSegment(value: true, label: Text('Scrivo il netto al mese')),
@@ -125,6 +126,7 @@ class _DialogoLordoNettoState extends State<_DialogoLordoNetto> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SegmentedButton<int>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: 13, label: Text('13 mensilità')),
                       ButtonSegment(value: 14, label: Text('14 mensilità')),
@@ -133,6 +135,7 @@ class _DialogoLordoNettoState extends State<_DialogoLordoNetto> {
                     onSelectionChanged: (s) => setState(() => _mensilita = s.first),
                   ),
                   SegmentedButton<bool>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: false, label: Text('Indeterminato')),
                       ButtonSegment(value: true, label: Text('A termine')),

@@ -8,6 +8,7 @@ import '../comune/grafici.dart';
 import '../dati/letture.dart';
 import '../dati/scadenze.dart';
 import '../dati/servizi.dart';
+import '../comune/fab.dart';
 
 final _numero = NumberFormat('#,##0.###', 'it_IT');
 final _decimale = NumberFormat('#,##0.0', 'it_IT');
@@ -91,11 +92,7 @@ class _LettureContatoreState extends State<LettureContatore> {
       final a = s.data;
       return Scaffold(
         appBar: AppBar(title: Text('Consumi: ${widget.scadenza.nome}')),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => _nuova(a),
-          icon: const Icon(Icons.add),
-          label: const Text('Nuova lettura'),
-        ),
+        floatingActionButton: BottoneNuovo(onPressed: () => _nuova(a), testo: 'Nuova lettura'),
         body: a == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: _contenuto(context, a)),
@@ -342,6 +339,7 @@ class _DialogoLetturaState extends State<_DialogoLettura> {
             ),
             const SizedBox(height: 12),
             SegmentedButton<String>(
+              showSelectedIcon: false,
               segments: [for (final u in unitaContatore) ButtonSegment(value: u, label: Text(nomeUnita(u)))],
               selected: {_unita},
               onSelectionChanged: (s) => setState(() => _unita = s.first),

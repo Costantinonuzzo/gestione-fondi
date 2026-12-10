@@ -101,6 +101,7 @@ class _SceltaCategoriaState extends State<_SceltaCategoria> {
             child: Column(
               children: [
                 SegmentedButton<String>(
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(value: 'spesa', label: Text('Spese'), icon: Icon(Icons.arrow_upward)),
                     ButtonSegment(value: 'entrata', label: Text('Entrate'), icon: Icon(Icons.arrow_downward)),
