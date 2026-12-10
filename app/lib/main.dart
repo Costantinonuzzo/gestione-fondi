@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -159,8 +159,40 @@ class GestioneFondiApp extends StatelessWidget {
       darkTheme: TemaApp.scuro(),
       themeMode: modo,
       home: home,
+      // Esc chiude anche le pagine intere, non solo dialoghi e fogli
+      shortcuts: _scorciatoie,
+      actions: {
+        ...WidgetsApp.defaultActions,
+        _ChiudiIntent: CallbackAction<_ChiudiIntent>(onInvoke: _chiudi),
+      },
       // PIN o impronta sopra a tutte le pagine
       builder: (context, child) => CopriBlocco(child: child ?? const SizedBox.shrink()),
     );
   }
 }
+
+/// Esc: chiude il dialogo o il foglio aperto, come fa Flutter da solo, e se
+/// non ce n'e' uno chiude la pagina intera tornando a quella sotto.
+class _ChiudiIntent extends Intent {
+  const _ChiudiIntent();
+}
+
+Object? _chiudi(_ChiudiIntent _) {
+  final contesto = primaryFocus?.context;
+  if (contesto == null) return null;
+  // prima dialoghi e fogli, che Flutter chiude da solo con Esc
+  final chiuso = Actions.maybeInvoke(contesto, const DismissIntent());
+  if (chiuso != null) return chiuso;
+  // poi le pagine intere, che Flutter non chiude
+  final pagina = ModalRoute.of(contesto);
+  if (pagina is PageRoute && !pagina.isFirst) return Navigator.of(contesto).maybePop();
+  return null;
+}
+
+/// Le scorciatoie di Flutter, con Esc che passa da [_chiudi].
+final Map<ShortcutActivator, Intent> _scorciatoie = {
+  for (final e in WidgetsApp.defaultShortcuts.entries)
+    if (e.key is! SingleActivator || (e.key as SingleActivator).trigger != LogicalKeyboardKey.escape)
+      e.key: e.value,
+  const SingleActivator(LogicalKeyboardKey.escape): const _ChiudiIntent(),
+};

@@ -1169,6 +1169,18 @@ class Archivio {
     });
   }
 
+  /// Mese in cui l'app ha cominciato ad avere movimenti, se e' iniziato a meta'
+  /// (banca collegata o estratto importato da quel giorno): racconta solo un
+  /// pezzo di mese e nelle medie e nei confronti non conta. Chiave "YYYY-MM",
+  /// null se il primo mese e' intero (movimenti dal giorno 1, 2 o 3).
+  Future<String?> meseParziale() async {
+    final r = await db.get(
+      "SELECT MIN(data) AS primo FROM transactions WHERE deleted_at IS NULL AND stato = 'registrato'",
+    );
+    final primo = DateTime.tryParse('${r['primo'] ?? ''}');
+    return primo != null && primo.day > 3 ? _data(primo).substring(0, 7) : null;
+  }
+
   /// Nuovo valore di un bene, un investimento o un prestito: un giroconto
   /// senza controparte con la differenza dal saldo di quel giorno, cosi' non
   /// conta ne' come spesa ne' come entrata. Null se il valore e' gia' quello.
@@ -1201,8 +1213,33 @@ class Archivio {
       final differenza = valoreCent - (r['saldo'] as int);
       if (differenza == 0) return null;
       final info = await _infoConto(tx.getAll, accountId);
-      final id = _uuid.v4();
       final comeInteressi = interessi && differenza > 0;
+      final testo = comeInteressi ? 'Interessi' : (descrizione ?? descrizioneAggiornamentoValore);
+      if (!comeInteressi) {
+        // due correzioni nello stesso giorno (es. allineamento alla banca prima e dopo
+        // aver registrato il movimento che mancava) diventano una sola; se si
+        // annullano a vicenda non resta niente
+        final stessa = await tx.getOptional(
+          "SELECT id, importo_cent FROM transactions WHERE account_id = ? AND data = ? AND tipo = 'giroconto' "
+          "AND stato = 'registrato' AND descrizione = ? AND giroconto_id IS NULL AND deleted_at IS NULL",
+          [accountId, _data(data), testo],
+        );
+        if (stessa != null) {
+          final id = stessa['id'] as String;
+          final somma = (stessa['importo_cent'] as int) + differenza;
+          if (somma == 0) {
+            await _cancellaMovimenti(tx.execute, {id});
+          } else {
+            await tx.execute('UPDATE transactions SET importo_cent = ?, importo_eur_cent = ? WHERE id = ?', [
+              somma,
+              somma,
+              id,
+            ]);
+          }
+          return id;
+        }
+      }
+      final id = _uuid.v4();
       await _inserisci(tx.execute, 'transactions', {
         'id': id,
         'space_id': info.spaceId,
@@ -1213,7 +1250,7 @@ class Archivio {
         'importo_cent': differenza,
         'valuta': 'EUR',
         'importo_eur_cent': differenza,
-        'descrizione': comeInteressi ? 'Interessi' : (descrizione ?? descrizioneAggiornamentoValore),
+        'descrizione': testo,
         'pagato_da': info.personale ? utente : null,
         'created_by': utente,
       });

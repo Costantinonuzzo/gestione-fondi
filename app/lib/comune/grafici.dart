@@ -53,12 +53,16 @@ String euroCompatto(int centesimi) {
 }
 
 /// Etichette dell'asse dei valori: compatte (12k €) finche' restano diverse
-/// fra loro, altrimenti in euro interi (10.050 €) per scale strette.
+/// fra loro, altrimenti in euro interi (10.050 €) per scale strette, o con i
+/// centesimi (0,20 €) per grandezze piccole come gli interessi di un mese.
 List<String> etichetteAsse(List<int> valori) {
   final compatte = [for (final v in valori) euroCompatto(v)];
   if (compatte.toSet().length == compatte.length) return compatte;
   final f = NumberFormat('#,##0', 'it_IT');
-  return [for (final v in valori) '${f.format(v / 100)} €'];
+  final interi = [for (final v in valori) '${f.format(v / 100)} €'];
+  if (interi.toSet().length == interi.length) return interi;
+  final c = NumberFormat('#,##0.00', 'it_IT');
+  return [for (final v in valori) '${c.format(v / 100)} €'];
 }
 
 class VoceBarra {
@@ -204,16 +208,16 @@ class ColonneMensili extends StatelessWidget {
     this.altezza = 220,
     this.onTapMese,
     this.serieUnica,
-    this.formatoAsse = euroCompatto,
+    this.formatoAsse,
     this.formatoValore = euro,
   });
   final List<PuntoMese> punti;
   final double altezza;
   final ValueChanged<DateTime>? onTapMese;
 
-  /// Testo dei valori, in centesimi (per grandezze diverse dagli euro:
-  /// valore x 100).
-  final String Function(int centesimi) formatoAsse;
+  /// Testo dei valori dell'asse, in centesimi (per grandezze diverse dagli
+  /// euro: valore x 100). Senza, le etichette di [etichetteAsse].
+  final String Function(int centesimi)? formatoAsse;
   final String Function(int centesimi) formatoValore;
 
   /// Con un nome (es. "Spesa") mostra solo le uscite, in una serie, senza legenda.
@@ -250,6 +254,10 @@ class ColonneMensili extends StatelessWidget {
       ),
     );
     final massimo = passo * linee;
+    final formato = formatoAsse;
+    final asse = formato == null
+        ? etichetteAsse([for (var i = 0; i <= linee; i++) passo * i])
+        : [for (var i = 0; i <= linee; i++) formato(passo * i)];
 
     Widget legenda(Color c, String nome) => Row(
       mainAxisSize: MainAxisSize.min,
@@ -292,11 +300,7 @@ class ColonneMensili extends StatelessWidget {
                       left: 0,
                       width: 52,
                       top: y(i) - 8,
-                      child: Text(
-                        formatoAsse(passo * i),
-                        textAlign: TextAlign.right,
-                        style: testo.labelSmall,
-                      ),
+                      child: Text(asse[i], textAlign: TextAlign.right, style: testo.labelSmall),
                     ),
                   ],
                   Positioned(

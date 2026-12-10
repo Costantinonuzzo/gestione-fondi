@@ -91,4 +91,32 @@ void main() {
     expect(s.fondo.mesiCoperti, 0);
     expect(s.fondo.mancantePer(3), 0);
   });
+
+  test('entrate di un mese normale dal piano e consiglio 50/30/20 col risparmio sopra il 20%', () {
+    final s = calcolaSalute(
+      DatiConsigli(
+        oggi: DateTime(2026, 12, 8),
+        // tre mesi da 2.000 € di entrate, ma il mese normale (come nel piano) e' 2.500 €
+        mesi: [
+          for (final m in [9, 10, 11]) mese(m, 200000, 150000, essenziali: 60000)
+        ],
+        entrateAbitualiCent: 250000,
+        saldoCorrentiCent: 100000,
+      ),
+    );
+    expect(s.entrateMensiliCent, 250000);
+    expect(s.usciteMensiliCent, 150000);
+    final perChiave = {for (final i in s.indicatori) i.chiave: i};
+    expect(perChiave['risparmio']!.valore, '40%');
+    final r = s.regola!;
+    expect(r.rispettata, isFalse); // desideri al 36%
+    expect(r.quotaRisparmio, closeTo(0.4, 0.001));
+    // niente "mancano -X €": il risparmio e' a posto, sono i desideri a pesare
+    expect(
+      r.consiglio,
+      'Metti da parte il 40% delle entrate, più del 20%: bene. '
+      'I desideri pesano il 36%, sopra il 30%: va bene finché il risparmio regge.',
+    );
+    expect(r.consiglio, isNot(contains('mancano')));
+  });
 }

@@ -313,10 +313,25 @@ void main() {
       await tester.pumpWidget(app(home: Analisi(oggi: DateTime(2026, 12, 8))));
       await aspetta(tester, find.text('Questo mese'));
       expect(find.text('Dicembre 2026'), findsOneWidget);
-      // uscite: 400 € contro 100 € l'anno scorso (+300%) e 150 € di media (+167%)
-      expect(find.text('+300%'), findsWidgets);
-      expect(find.text('+167%'), findsWidgets);
+      // il mese non e' finito: 100 € dell'anno scorso e 150 € di media sono riportati
+      // ai primi 8 giorni (25,81 € e 38,71 €) e le uscite (400 €) si confrontano con quelli
+      expect(find.text('Anno scorso a oggi'), findsOneWidget);
+      expect(find.text('Media a oggi'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^25,81.€$')), findsWidgets);
+      expect(find.textContaining(RegExp(r'^38,71.€$')), findsWidgets);
+      expect(find.text('+1450%'), findsWidgets);
+      expect(find.text('+933%'), findsWidgets);
+      expect(find.textContaining('riportati ai primi 8 giorni'), findsOneWidget);
       expect(find.text('Svago'), findsOneWidget);
+
+      // un mese passato si confronta per intero
+      await tester.tap(find.byTooltip('Precedente'));
+      await aspetta(tester, find.text('Novembre 2026'));
+      expect(find.text('Media'), findsOneWidget);
+      expect(find.text('Anno scorso'), findsOneWidget);
+      expect(find.text('+100%'), findsWidgets); // 200 € contro la media di 100 € (dicembre 2025)
+      await tester.tap(find.byTooltip('Successivo'));
+      await aspetta(tester, find.text('Dicembre 2026'));
 
       await tester.tap(find.text('Svago'));
       await aspetta(tester, find.textContaining('Ultimi 12 mesi'));
@@ -378,7 +393,7 @@ void main() {
         expect(find.textContaining('saldo previsto -300,00'), findsOneWidget);
       }
       // il mese dopo c'e' di nuovo l'affitto
-      await tester.tap(find.byTooltip('Mese successivo'));
+      await tester.tap(find.byTooltip('Successivo'));
       await tester.pump();
       expect(find.text('Affitto'), findsOneWidget);
       await chiudi(tester);
@@ -3015,6 +3030,87 @@ void main() {
       await chiudi(tester);
     },
   );
+
+  testWidgets('Esc chiude prima il dialogo aperto e poi la pagina intera, mai la prima', (tester) async {
+    await tester.pumpWidget(
+      app(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Pagina intera')),
+                      body: Builder(
+                        builder: (c) => TextButton(
+                          onPressed: () => showDialog<void>(
+                            context: c,
+                            builder: (_) => const AlertDialog(title: Text('Dialogo')),
+                          ),
+                          child: const Text('Apri dialogo'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('Apri'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apri'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pagina intera'), findsOneWidget);
+    await tester.tap(find.text('Apri dialogo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dialogo'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Dialogo'), findsNothing);
+    expect(find.text('Pagina intera'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Pagina intera'), findsNothing);
+    expect(find.text('Apri'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Apri'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ISEE: se l\'anno scorso non ha conti si apre sull\'ultimo anno che li ha', (tester) async {
+    final adesso = DateTime.now();
+    await tester.runAsync(() async {
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final personale = await archivio.creaSpazioCondiviso('Coppia');
+      await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Revolut',
+        tipo: 'corrente',
+        saldoInizialeCent: 100000,
+        dataSaldoIniziale: DateTime(adesso.year, 1, 15),
+      );
+    });
+    await tester.pumpWidget(app(home: const PaginaGiacenze()));
+    await aspetta(tester, find.text('Per l\'ISEE ${adesso.year + 2}'));
+    expect(find.text('Per l\'ISEE ${adesso.year + 2}'), findsOneWidget);
+    expect(find.text('${adesso.year - 1}'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('etichette dell\'asse: compatte, in euro interi o con i centesimi quando si ripetono', () {
+    expect(etichetteAsse([0, 500000, 1000000, 1500000]), ['0 €', '5k €', '10k €', '15k €']);
+    expect(etichetteAsse([1000000, 1005000, 1010000]), ['10.000 €', '10.050 €', '10.100 €']);
+    // interessi di pochi centesimi al mese: con gli euro interi sarebbe sempre "0 €"
+    expect(etichetteAsse([0, 20, 40, 60]), ['0,00 €', '0,20 €', '0,40 €', '0,60 €']);
+  });
 }
 
 class _ImprontaFinta implements Biometria {

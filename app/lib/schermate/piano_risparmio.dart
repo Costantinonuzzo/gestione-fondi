@@ -61,9 +61,11 @@ class _RiquadroPianoRisparmioState extends State<RiquadroPianoRisparmio> {
           colore: p.raggiunto ? colori.positivo : colori.viola,
           titolo: p.obiettivoCent <= 0
               ? 'Piano di risparmio: questo mese non c\'è margine'
+              : p.raggiunto
+              ? 'Piano di risparmio: fatto per questo mese'
               : 'Piano di risparmio: ${euro(p.obiettivoCent)} da mettere da parte',
           sottotitolo: p.raggiunto
-              ? 'Fatto: questo mese hai già messo da parte ${euro(messo)}'
+              ? 'Hai già messo da parte ${euro(messo)} sui ${euro(p.obiettivoCent)} del piano'
               : p.obiettivoCent <= 0
               ? p.consiglio
               : 'Fatti ${euro(messo < 0 ? 0 : messo)} · mancano ${euro(p.mancanteCent)} · '
@@ -315,6 +317,15 @@ class _Intensita extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(piani.scelta.descrizione, style: testo.bodySmall),
+            if (piani.piano.guidatoDalleRichieste) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Questo mese le spese previste e gli obiettivi con una data chiedono già '
+                '${euro(piani.piano.obiettivoCent)}: l\'intensità da sola darebbe '
+                '${euro(piani.piano.obiettivoIntensitaCent)} e conta quando il margine supera queste richieste.',
+                style: testo.bodySmall,
+              ),
+            ],
           ],
         ),
       ),

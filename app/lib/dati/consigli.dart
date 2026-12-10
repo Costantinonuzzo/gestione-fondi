@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import 'archivio.dart';
 import 'piani.dart' show contiPerObiettivi;
+import 'piano_risparmio.dart' show ArchivioPianoRisparmio;
 
 const _uuid = Uuid();
 
@@ -169,19 +170,31 @@ class ArchivioConsigli {
       if (x['essenza'] == 'importante') importanti.update(mese, (v) => v + spesa, ifAbsent: () => spesa);
     }
 
+    // il primo mese, se e' cominciato a meta' (banca collegata o estratto importato
+    // da quel giorno), racconta solo un pezzo di mese: quando ci sono altri mesi
+    // resta vuoto, come nel piano di risparmio e in Analisi
+    final parziale = await archivio.meseParziale();
+    final conDati = totali.keys.where((k) => k != parziale).length;
     final mesi = [
       for (var i = 0; i < 6; i++)
         if (DateTime(da.year, da.month + i) case final m)
           if (_data(m).substring(0, 7) case final k)
-            MeseConsigli(
-              mese: m,
-              entrateCent: totali[k]?.$1 ?? 0,
-              usciteCent: totali[k]?.$2 ?? 0,
-              essenzialiCent: essenziali[k] ?? 0,
-              importantiCent: importanti[k] ?? 0,
-              perCategoria: perMese[k] ?? const {},
-            ),
+            if (k == parziale && conDati > 0)
+              MeseConsigli(mese: m, entrateCent: 0, usciteCent: 0)
+            else
+              MeseConsigli(
+                mese: m,
+                entrateCent: totali[k]?.$1 ?? 0,
+                usciteCent: totali[k]?.$2 ?? 0,
+                essenzialiCent: essenziali[k] ?? 0,
+                importantiCent: importanti[k] ?? 0,
+                perCategoria: perMese[k] ?? const {},
+              ),
     ];
+    // entrate di un mese normale: le stesse del piano di risparmio
+    final abituali = await ArchivioPianoRisparmio(archivio, oggi: oggi).entrateAbituali({
+      for (final e in totali.entries) e.key: e.value.$1,
+    }, meseCorrente: _data(meseCorrente).substring(0, 7));
 
     final conti = await archivio.conti().first;
     final perObiettivi = await contiPerObiettivi(archivio);
@@ -275,6 +288,7 @@ class ArchivioConsigli {
     return DatiConsigli(
       oggi: adesso,
       mesi: mesi,
+      entrateAbitualiCent: abituali,
       spese: spese,
       nomiCategorie: {
         for (final c in albero.perId.values)

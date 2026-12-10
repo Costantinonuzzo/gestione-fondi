@@ -167,8 +167,8 @@ class _Punteggio extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Sugli ultimi ${s.mesiAnalizzati == 1 ? 'mese intero' : '${s.mesiAnalizzati} mesi interi'}, '
-              'tutti i conti: in media ${euro(s.entrateMensiliCent)} di entrate e '
-              '${euro(s.usciteMensiliCent)} di uscite al mese.',
+              'tutti i conti: ${euro(s.entrateMensiliCent)} di entrate in un mese normale (come nel piano '
+              'di risparmio) e in media ${euro(s.usciteMensiliCent)} di uscite al mese.',
               style: testo.bodySmall,
             ),
           ],
@@ -394,7 +394,7 @@ class _Regola extends StatelessWidget {
             Text('Regola 50/30/20', style: testo.titleMedium),
             const SizedBox(height: 4),
             Text(
-              'Come si dividono in media le entrate (${euro(r.entrateCent)} al mese) negli ultimi mesi interi.',
+              'Come si dividono le entrate di un mese normale (${euro(r.entrateCent)}) negli ultimi mesi interi.',
               style: testo.bodySmall,
             ),
             parte(

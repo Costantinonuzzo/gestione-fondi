@@ -3216,11 +3216,12 @@ void main() {
         data: DateTime(adesso.year, adesso.month - i, 27),
         descrizione: 'Stipendio',
       );
+      // il giorno 3: dal 4 in poi il primo mese conterebbe come cominciato a meta'
       await archivio.creaMovimento(
         accountId: conto,
         entrata: false,
         importoCent: 150000,
-        data: DateTime(adesso.year, adesso.month - i, 5),
+        data: DateTime(adesso.year, adesso.month - i, 3),
         descrizione: 'Spese',
       );
     }
@@ -4563,6 +4564,171 @@ void main() {
       final voce = previsione.voci.singleWhere((v) => v.nome == 'Viaggio: Firenze');
       expect(voce.importoCent, -45000);
       expect(voce.data, DateTime(2026, 12, 19));
+    },
+  );
+
+  test(
+    'due correzioni del saldo nello stesso giorno diventano una sola, e spariscono se si annullano',
+    () async {
+      final personale = await spazioPersonale();
+      final deposito = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Deposito',
+        tipo: 'risparmio',
+        saldoInizialeCent: 1000000,
+        dataSaldoIniziale: DateTime(2026, 11, 1),
+      );
+      const testo = ArchivioInteressiDeposito.descrizioneAllineamento;
+      final giorno = DateTime(2026, 12, 9);
+      Future<List<Map<String, Object?>>> correzioni() => db.getAll(
+        'SELECT id, importo_cent, deleted_at FROM transactions WHERE account_id = ? AND descrizione = ?',
+        [deposito, testo],
+      );
+
+      // la banca dice 13.500 € in piu': un bonifico non ancora registrato
+      final prima = await archivio.aggiornaValore(
+        deposito,
+        valoreCent: 2350000,
+        data: giorno,
+        descrizione: testo,
+      );
+      expect((await correzioni()).single['importo_cent'], 1350000);
+      // si registra il bonifico vero e si riallinea: la correzione si annulla invece di raddoppiare
+      await archivio.creaMovimento(
+        accountId: deposito,
+        entrata: true,
+        importoCent: 1350000,
+        data: giorno,
+        descrizione: 'Bonifico',
+      );
+      final seconda = await archivio.aggiornaValore(
+        deposito,
+        valoreCent: 2350000,
+        data: giorno,
+        descrizione: testo,
+      );
+      expect(seconda, prima);
+      expect((await correzioni()).single['deleted_at'], isNotNull);
+      expect((await archivio.conti().first).single.saldoCent, 2350000);
+
+      // due ritocchi piccoli lo stesso giorno: una riga sola con la somma
+      final terza = await archivio.aggiornaValore(
+        deposito,
+        valoreCent: 2350500,
+        data: giorno,
+        descrizione: testo,
+      );
+      expect(terza, isNot(prima));
+      final quarta = await archivio.aggiornaValore(
+        deposito,
+        valoreCent: 2351000,
+        data: giorno,
+        descrizione: testo,
+      );
+      expect(quarta, terza);
+      final vive = (await correzioni()).where((r) => r['deleted_at'] == null).toList();
+      expect(vive.single['importo_cent'], 1000);
+      // un altro giorno e' un'altra correzione
+      final domani = await archivio.aggiornaValore(
+        deposito,
+        valoreCent: 2351500,
+        data: DateTime(2026, 12, 10),
+        descrizione: testo,
+      );
+      expect(domani, isNot(terza));
+    },
+  );
+
+  test('una scadenza con categoria di entrata resta un\'entrata anche se salvata col meno', () async {
+    final personale = await spazioPersonale();
+    const chiave = 'entrata.lavoro.mensilita_bonus.tredicesima';
+    await db.execute(
+      'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, NULL, 1, ?, ?, ?)',
+      [idCategoria(chiave), 'entrata', 'Tredicesima', chiave],
+    );
+    final conto = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'altro',
+      nome: 'Tredicesima',
+      importoCent: -150000,
+      importoStimato: false,
+      frequenza: Frequenza.annuale,
+      inizio: DateTime(2026, 12, 16),
+      accountId: conto,
+      categoryId: idCategoria(chiave),
+      testo: 'tredicesima',
+    );
+    final t = (await archivio.scadenze.scadenze().first).single;
+    expect(t.entrata, isTrue);
+    expect(t.importoCent, 150000);
+  });
+
+  test(
+    'mese cominciato a meta\' e mese normale: piano di risparmio, salute e Analisi raccontano lo stesso',
+    () async {
+      final personale = await spazioPersonale();
+      final conto = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Revolut',
+        tipo: 'corrente',
+        saldoInizialeCent: 100000,
+        dataSaldoIniziale: DateTime(2026, 9, 15),
+      );
+      Future<void> m(DateTime data, int cent, {bool entrata = false}) => archivio.creaMovimento(
+        accountId: conto,
+        entrata: entrata,
+        importoCent: cent,
+        data: data,
+        descrizione: entrata ? 'Stipendio' : 'Spese',
+      );
+      // banca collegata il 15 settembre: di settembre c'e' solo mezzo mese
+      await m(DateTime(2026, 9, 15), 20000);
+      await m(DateTime(2026, 9, 27), 50000, entrata: true);
+      await m(DateTime(2026, 10, 27), 200000, entrata: true);
+      await m(DateTime(2026, 10, 5), 120000);
+      await m(DateTime(2026, 11, 27), 240000, entrata: true);
+      await m(DateTime(2026, 11, 5), 140000);
+      await m(DateTime(2026, 12, 5), 30000);
+      DateTime oggi() => DateTime(2026, 12, 10, 9);
+
+      expect(await archivio.meseParziale(), '2026-09');
+      // mese normale: media di ottobre e novembre, settembre (parziale) e dicembre (in corso) fuori
+      final (piano, _) = await ArchivioPianoRisparmio(archivio, oggi: oggi).leggiDati();
+      expect(piano.entrateAbitualiCent, 220000);
+      final consigli = await ArchivioConsigli(archivio, oggi: oggi).leggiDati();
+      expect(consigli.entrateAbitualiCent, 220000);
+      expect(consigli.mesi.where((x) => !x.vuoto).map((x) => x.mese.month), [10, 11]);
+      final salute = calcolaSalute(consigli);
+      expect(salute.entrateMensiliCent, 220000);
+      expect(salute.mesiAnalizzati, 2);
+      final analisi = await archivio.analisi(da: DateTime(2026, 1), a: DateTime(2026, 12)).first;
+      expect(analisi.meseParziale, '2026-09');
+
+      // con le entrate scritte a mano vincono quelle, dappertutto
+      await ArchivioPianoRisparmio(archivio).scriviEntrateAbituali(250000);
+      expect((await ArchivioConsigli(archivio, oggi: oggi).leggiDati()).entrateAbitualiCent, 250000);
+      expect(
+        ArchivioPianoRisparmio.entrateNormali(
+          {'2026-09': 50000, '2026-10': 200000, '2026-11': 240000, '2026-12': 999},
+          meseCorrente: '2026-12',
+          meseParziale: '2026-09',
+        ),
+        220000,
+      );
+      // senza altri mesi il parziale resta l'unico dato
+      expect(
+        ArchivioPianoRisparmio.entrateNormali(
+          {'2026-09': 50000},
+          meseCorrente: '2026-12',
+          meseParziale: '2026-09',
+        ),
+        50000,
+      );
+      // con sei mesi la mediana: una tredicesima non la sposta
+      final sei = {for (var mese = 5; mese <= 10; mese++) '2026-${mese.toString().padLeft(2, '0')}': 200000};
+      sei['2026-11'] = 450000;
+      expect(ArchivioPianoRisparmio.entrateNormali(sei, meseCorrente: '2026-12'), 200000);
     },
   );
 }

@@ -5,6 +5,7 @@ library;
 import 'giorni.dart';
 import 'regole.dart';
 import 'ricorrenze.dart';
+import 'settori.dart' show riconosciFornitore;
 
 class MovimentoStorico {
   const MovimentoStorico({
@@ -125,10 +126,16 @@ List<RicorrenzaProposta> rilevaRicorrenze(
     if (importi.any((i) => (i - medianoImporto).abs() > medianoImporto * scarto)) continue;
 
     final breve = frequenza == Frequenza.settimanale || frequenza == Frequenza.mensile;
-    final minimo = frequenza == Frequenza.settimanale ? 4 : (breve && !tuttiUguali ? 3 : 2);
+    final ultimo = serie.last;
+    var minimo = frequenza == Frequenza.settimanale ? 4 : (breve && !tuttiUguali ? 3 : 2);
+    if (riconosciFornitore(ultimo.descrizione, importoCent: ultimo.importoCent) == null) {
+      // senza un fornitore conosciuto servono piu' prove: due pagamenti a mesi di
+      // distanza possono essere un caso, e un bonifico a una persona non e' un abbonamento
+      if (!breve && minimo < 3) minimo = 3;
+      if (sembraNomeDiPersona(ultimo.descrizione) && minimo < 4) minimo = 4;
+    }
     if (serie.length < minimo) continue;
 
-    final ultimo = serie.last;
     // ricorrenza interrotta: nessun pagamento da piu' di un periodo e mezzo
     if (giorniTra(ultimo.data, oggi) > frequenza.giorniPeriodo * 1.5) continue;
 
@@ -153,6 +160,32 @@ List<RicorrenzaProposta> rilevaRicorrenze(
   }
   proposte.sort((a, b) => b.importoCent.abs().compareTo(a.importoCent.abs()));
   return proposte;
+}
+
+/// La descrizione sembra il nome di una persona (un bonifico a un amico, non
+/// un abbonamento): da due a quattro parole di sole lettere, ognuna con
+/// l'iniziale maiuscola oppure tutte maiuscole, senza numeri ne' sigle di
+/// societa'.
+bool sembraNomeDiPersona(String descrizione) {
+  final parole = descrizione.trim().split(RegExp(r'\s+'));
+  if (parole.length < 2 || parole.length > 4) return false;
+  const societa = {
+    'srl', 'srls', 'spa', 'snc', 'sas', 'ss', 'sapa', 'ltd', 'plc', 'gmbh', 'inc', 'llc', 'bv', 'nv', 'ag', //
+    'sa', 'sl', 'sarl', 'coop', 'onlus', 'aps', 'asd', 'shop', 'store', 'market', 'bar', 'cafe', 'caffe',
+    'pizzeria', 'ristorante', 'trattoria', 'farmacia', 'studio', 'hotel', 'club', 'service', 'services',
+  };
+  final lettere = RegExp(r"^[A-Za-zÀ-ÖØ-öø-ÿ'’.\-]+$");
+  var tutteMaiuscole = 0;
+  for (final p in parole) {
+    if (!lettere.hasMatch(p)) return false;
+    if (societa.contains(p.replaceAll(RegExp(r"[.'’\-]"), '').toLowerCase())) return false;
+    if (p == p.toUpperCase()) {
+      tutteMaiuscole++;
+    } else if (p[0] != p[0].toUpperCase() || p.substring(1) != p.substring(1).toLowerCase()) {
+      return false;
+    }
+  }
+  return tutteMaiuscole == 0 || tutteMaiuscole == parole.length;
 }
 
 /// Il movimento e' un pagamento di questa scadenza? Stesso spazio, verso

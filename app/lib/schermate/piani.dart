@@ -613,6 +613,13 @@ class _SchedaObiettivo extends StatelessWidget {
         (Icons.savings_outlined, 'Mancano ${euro(a.mancanteCent)} · nessuna data', null),
       if (!a.raggiunto && a.ritmoMensileCent != null) _previsione(a, schema),
       if (o.conto != null) (Icons.account_balance_wallet_outlined, 'Segue il saldo di ${o.conto}', null),
+      if (o.segueContoSpendibile)
+        (
+          Icons.info_outline,
+          'È un conto di tutti i giorni: ogni spesa fa scendere anche l\'obiettivo. '
+              'Meglio collegare un salvadanaio o un deposito.',
+          schema.tertiary,
+        ),
       if (o.perPersona.isNotEmpty)
         (
           Icons.people_outline,

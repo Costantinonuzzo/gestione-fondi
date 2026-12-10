@@ -163,12 +163,17 @@ class ArchivioScadenze {
     if (inizio == null) return null;
     final fine = DateTime.tryParse(x['data_fine'] as String? ?? '');
     final pagamenti = [for (final p in ((x['pagamenti'] as String?) ?? '').split(',')) ?DateTime.tryParse(p)];
+    final chiaveCategoria = x['chiave_categoria'] as String?;
+    var importo = x['importo_cent'] as int? ?? 0;
+    // con una categoria di entrata (stipendio, tredicesima) e' un'entrata anche se
+    // fu salvata col segno delle spese
+    if (importo < 0 && (chiaveCategoria?.startsWith('entrata.') ?? false)) importo = -importo;
     return Scadenza(
       id: x['id'] as String,
       spaceId: x['space_id'] as String,
       tipo: x['tipo'] as String? ?? 'altro',
       nome: x['nome'] as String? ?? '',
-      importoCent: x['importo_cent'] as int? ?? 0,
+      importoCent: importo,
       importoStimato: (x['importo_stimato'] as int? ?? 0) == 1,
       frequenza: frequenza,
       inizio: inizio,
@@ -177,7 +182,7 @@ class ArchivioScadenze {
       accountId: x['account_id'] as String?,
       conto: x['conto'] as String?,
       categoryId: x['category_id'] as String?,
-      chiaveCategoria: x['chiave_categoria'] as String?,
+      chiaveCategoria: chiaveCategoria,
       testo: x['fornitore'] as String?,
       note: x['note'] as String?,
       numeroPagamenti: pagamenti.length,

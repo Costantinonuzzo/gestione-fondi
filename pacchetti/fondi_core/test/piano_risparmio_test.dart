@@ -171,4 +171,23 @@ void main() {
       expect(r.mancaPerIlPiano, 0);
     });
   });
+
+  test('spese previste e obiettivi sopra l\'intensita\': le tre intensita\' coincidono, e si sa perche\'',
+      () {
+    final richieste = dati(
+      accantonamenti: 80000,
+      obiettivi: const [ObiettivoPiano(nome: 'Auto', alMeseCent: 50000)],
+    );
+    final leggero = calcolaPianoRisparmio(richieste, intensita: IntensitaRisparmio.leggero);
+    final equilibrato = calcolaPianoRisparmio(richieste, intensita: IntensitaRisparmio.equilibrato);
+    final forte = calcolaPianoRisparmio(richieste);
+    // richiesti 1.300 € su 1.100 € di margine: si va all'80% del disponibile, per tutti
+    expect([leggero.obiettivoCent, equilibrato.obiettivoCent, forte.obiettivoCent], [88000, 88000, 88000]);
+    expect([leggero.obiettivoIntensitaCent, equilibrato.obiettivoIntensitaCent, forte.obiettivoIntensitaCent],
+        [27500, 44000, 66000]);
+    expect(leggero.guidatoDalleRichieste, isTrue);
+    expect(forte.guidatoDalleRichieste, isTrue);
+    // in un mese normale l'intensita' decide da sola
+    expect(calcolaPianoRisparmio(dati()).guidatoDalleRichieste, isFalse);
+  });
 }

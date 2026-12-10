@@ -170,6 +170,38 @@ class ArchivioPianoRisparmio {
     }
   });
 
+  /// Entrate di un mese normale: quelle scritte dalla persona, altrimenti
+  /// [entrateNormali] sulle entrate per mese ("YYYY-MM") degli ultimi mesi.
+  /// Le usano il piano di risparmio, il simulatore e la salute finanziaria,
+  /// cosi' raccontano tutti lo stesso mese.
+  Future<int> entrateAbituali(Map<String, int> entratePerMese, {required String meseCorrente}) async =>
+      await entrateAbitualiScritte() ??
+      entrateNormali(entratePerMese, meseCorrente: meseCorrente, meseParziale: await archivio.meseParziale());
+
+  /// Entrate di un mese normale dai mesi passati: con almeno 6 mesi la mediana
+  /// (una tredicesima non la sposta), con meno la media, come in Analisi (la
+  /// mediana di 2-3 mesi diversi tra loro inganna). Il mese in corso non conta,
+  /// e nemmeno il primo mese cominciato a meta' ([meseParziale]) se ce ne sono altri.
+  static int entrateNormali(
+    Map<String, int> entratePerMese, {
+    required String meseCorrente,
+    String? meseParziale,
+  }) {
+    var passate = [
+      for (final e in entratePerMese.entries)
+        if (e.key != meseCorrente && e.value > 0) (e.key, e.value),
+    ];
+    if (passate.length > 1) passate = [...passate.where((p) => p.$1 != meseParziale)];
+    final importi = [for (final p in passate) p.$2]..sort();
+    return importi.isEmpty
+        ? 0
+        : importi.length < 6
+        ? importi.fold<int>(0, (t, v) => t + v) ~/ importi.length
+        : importi.length.isOdd
+        ? importi[importi.length ~/ 2]
+        : (importi[importi.length ~/ 2 - 1] + importi[importi.length ~/ 2]) ~/ 2;
+  }
+
   /// I dati del mese in corso e se bastano per un piano.
   Future<(DatiPianoRisparmio, bool)> leggiDati() async {
     final adesso = oggi();
@@ -198,28 +230,9 @@ class ArchivioPianoRisparmio {
         x['mese'] as String: totaliDaRiga(x),
     };
     final chiaveMese = _data(mese).substring(0, 7);
-    // il primo mese con movimenti, se comincia a meta' (banca collegata o estratto
-    // importato da quel giorno), ha solo una parte delle entrate: non conta
-    final primo = DateTime.tryParse(
-      '${(await db.get("SELECT MIN(data) AS primo FROM transactions WHERE deleted_at IS NULL AND stato = 'registrato'"))['primo'] ?? ''}',
-    );
-    final meseParziale = primo != null && primo.day > 3 ? _data(primo).substring(0, 7) : null;
-    var passate = [
-      for (final e in totali.entries)
-        if (e.key != chiaveMese && e.value.entrateCent > 0) (e.key, e.value.entrateCent),
-    ];
-    if (passate.length > 1) passate = [...passate.where((p) => p.$1 != meseParziale)];
-    final importi = [for (final p in passate) p.$2]..sort();
-    // con almeno 6 mesi la mediana (una tredicesima non la sposta); con meno mesi
-    // la media, come in Analisi: la mediana di 2-3 mesi diversi tra loro inganna
-    final calcolate = importi.isEmpty
-        ? 0
-        : importi.length < 6
-        ? importi.fold<int>(0, (t, v) => t + v) ~/ importi.length
-        : importi.length.isOdd
-        ? importi[importi.length ~/ 2]
-        : (importi[importi.length ~/ 2 - 1] + importi[importi.length ~/ 2]) ~/ 2;
-    final abituali = await entrateAbitualiScritte() ?? calcolate;
+    final abituali = await entrateAbituali({
+      for (final e in totali.entries) e.key: e.value.entrateCent,
+    }, meseCorrente: chiaveMese);
 
     // entrate del mese: arrivate piu' quelle fisse ancora attese (non quelle in ritardo,
     // che spesso sono gia' arrivate senza essere collegate)

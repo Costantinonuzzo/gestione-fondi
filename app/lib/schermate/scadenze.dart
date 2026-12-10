@@ -640,7 +640,7 @@ class _EditorState extends State<_Editor> {
       spaceId: conto.spaceId,
       tipo: (_voce ?? voceDaCategoria(_chiaveCategoria))?.tipo ?? _tipo,
       nome: _nome.text,
-      importoCent: _entrata ? cent : -cent,
+      importoCent: _entrata || (_chiaveCategoria?.startsWith('entrata.') ?? false) ? cent : -cent,
       importoStimato: _stimato,
       frequenza: frequenza,
       inizio: inizio,

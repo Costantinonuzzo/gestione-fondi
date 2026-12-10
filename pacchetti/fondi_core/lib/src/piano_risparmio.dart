@@ -143,6 +143,7 @@ class PianoRisparmio {
     required this.extraCent,
     required this.margineCent,
     required this.obiettivoCent,
+    required this.obiettivoIntensitaCent,
     required this.quote,
     required this.liberoPerDesideriCent,
   });
@@ -161,7 +162,15 @@ class PianoRisparmio {
 
   /// Da mettere da parte nel mese.
   final int obiettivoCent;
+
+  /// Quanto chiederebbe l'intensita' da sola, prima di alzare il piano per le
+  /// spese previste e gli obiettivi con data.
+  final int obiettivoIntensitaCent;
   final List<QuotaPiano> quote;
+
+  /// Il piano e' dettato dalle spese previste e dagli obiettivi con data, non
+  /// dall'intensita' scelta (le tre intensita' danno lo stesso importo).
+  bool get guidatoDalleRichieste => obiettivoCent > obiettivoIntensitaCent;
 
   /// Quanto resta per i desideri nel mese, tolti necessita' e risparmio.
   final int liberoPerDesideriCent;
@@ -232,6 +241,7 @@ PianoRisparmio calcolaPianoRisparmio(DatiPianoRisparmio d,
       _max((base * intensita.tassoMinimo).round(), (_max(0, margine) * intensita.quotaMargine).round());
   obiettivo = _min(obiettivo, _max(0, margine));
   obiettivo += (extra * intensita.quotaExtra).round();
+  final obiettivoIntensita = _min(obiettivo, disponibile);
   // le spese annuali arriveranno comunque: si accantonano per prime, se c'e' margine
   obiettivo = _max(obiettivo, _min(d.accantonamentiCent, disponibile));
   // obiettivi con data: se il margine lo permette si alza il piano per arrivarci in tempo
@@ -278,6 +288,7 @@ PianoRisparmio calcolaPianoRisparmio(DatiPianoRisparmio d,
     extraCent: extra,
     margineCent: margine,
     obiettivoCent: obiettivo,
+    obiettivoIntensitaCent: obiettivoIntensita,
     quote: quote,
     liberoPerDesideriCent: _max(0, entrate - d.necessitaCent - obiettivo),
   );

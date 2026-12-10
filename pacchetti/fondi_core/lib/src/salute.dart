@@ -108,6 +108,11 @@ class Regola503020 {
       return 'Le necessità pesano più della metà delle entrate: guarda affitto, bollette e trasporti, '
           'le voci che si possono rinegoziare.';
     }
+    if (quotaRisparmio >= 0.2) {
+      // il risparmio e' a posto: sono i desideri a pesare piu' del 30%
+      return 'Metti da parte il ${_percento(quotaRisparmio)} delle entrate, più del 20%: bene. '
+          'I desideri pesano il ${_percento(quotaDesideri)}, sopra il 30%: va bene finché il risparmio regge.';
+    }
     return 'Per arrivare al 20% di risparmio mancano '
         '${formattaEuro(minimoRisparmioCent - risparmioCent)} al mese.';
   }
@@ -207,7 +212,13 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
   ];
   final ultimi = pieni.length > 3 ? pieni.sublist(pieni.length - 3) : pieni;
   final n = ultimi.length;
-  final entrate = n == 0 ? 0 : ultimi.fold<int>(0, (t, m) => t + m.entrateCent) ~/ n;
+  // entrate di un mese normale: quelle del piano di risparmio, se le abbiamo,
+  // cosi' salute e piano raccontano lo stesso mese
+  final entrate = d.entrateAbitualiCent > 0
+      ? d.entrateAbitualiCent
+      : n == 0
+          ? 0
+          : ultimi.fold<int>(0, (t, m) => t + m.entrateCent) ~/ n;
   final uscite = n == 0 ? 0 : ultimi.fold<int>(0, (t, m) => t + m.usciteCent) ~/ n;
 
   // fondo emergenza: sulle spese essenziali degli ultimi 6 mesi, come nei consigli

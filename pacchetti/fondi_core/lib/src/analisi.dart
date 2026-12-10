@@ -26,9 +26,10 @@ class Confronto {
   final int? annoScorsoCent;
   final int? mediaCent;
 
-  /// Variazione rispetto a [riferimento], come frazione (0,12 = +12%).
+  /// Variazione rispetto a [riferimento], come frazione (0,12 = +12%). Sotto
+  /// 5 € di riferimento la percentuale non dice niente: null.
   static double? variazione(int attuale, int? riferimento) =>
-      riferimento == null || riferimento == 0 ? null : (attuale - riferimento) / riferimento.abs();
+      riferimento == null || riferimento.abs() < 500 ? null : (attuale - riferimento) / riferimento.abs();
 
   double? get suAnnoScorso => variazione(attualeCent, annoScorsoCent);
   double? get suMedia => variazione(attualeCent, mediaCent);
@@ -53,6 +54,7 @@ class ConfrontoMese {
     required this.risparmio,
     required this.categorie,
     required this.mesiMedia,
+    this.frazione = 1,
   });
 
   final DateTime mese;
@@ -65,6 +67,11 @@ class ConfrontoMese {
 
   /// Quanti mesi ci sono nella media (0 = nessuno).
   final int mesiMedia;
+
+  /// Parte del mese gia' passata (1 = mese intero): anno scorso e media sono
+  /// riportati a questa parte, cosi' il confronto e' alla pari.
+  final double frazione;
+  bool get parziale => frazione < 1;
 }
 
 int? _media(Iterable<int> valori) {
@@ -74,26 +81,40 @@ int? _media(Iterable<int> valori) {
 }
 
 /// [totali] e [categorie] per chiave del mese ([chiaveMese]); i mesi senza
-/// movimenti mancano da [totali]. Le categorie hanno la spesa netta positiva.
+/// movimenti mancano da [totali]. Le categorie hanno la spesa netta positiva
+/// (i rimborsi non la portano sotto zero).
+///
+/// [giornoDiOggi]: se il mese e' quello in corso, il giorno di oggi: anno
+/// scorso e media vengono riportati ai giorni passati, cosi' un mese a meta'
+/// non sembra "-50%" su tutto. [esclusi]: mesi da non contare nella media
+/// (es. il primo, cominciato a meta').
 ConfrontoMese confrontaMese(
   DateTime mese, {
   required Map<String, TotaliAnalisi> totali,
   required Map<String, Map<String, int>> categorie,
+  int? giornoDiOggi,
+  Set<String> esclusi = const {},
 }) {
   final m = DateTime(mese.year, mese.month);
   final chiave = chiaveMese(m);
   final scorso = chiaveMese(DateTime(m.year - 1, m.month));
   final precedenti = [
     for (var i = 1; i <= 12; i++)
-      if (chiaveMese(DateTime(m.year, m.month - i)) case final k when totali.containsKey(k)) k,
+      if (chiaveMese(DateTime(m.year, m.month - i)) case final k
+          when totali.containsKey(k) && !esclusi.contains(k))
+        k,
   ];
   final attuale = totali[chiave] ?? const TotaliAnalisi(0, 0);
   final anno = totali[scorso];
+  final giorniDelMese = DateTime(m.year, m.month + 1, 0).day;
+  final frazione = giornoDiOggi == null ? 1.0 : giornoDiOggi.clamp(1, giorniDelMese) / giorniDelMese;
+  int? scala(int? v) => v == null ? null : (v * frazione).round();
+  int positivo(int v) => v < 0 ? 0 : v;
 
   Confronto confronto(int Function(TotaliAnalisi t) valore) => Confronto(
         valore(attuale),
-        annoScorsoCent: anno == null ? null : valore(anno),
-        mediaCent: _media(precedenti.map((k) => valore(totali[k]!))),
+        annoScorsoCent: anno == null ? null : scala(valore(anno)),
+        mediaCent: scala(_media(precedenti.map((k) => valore(totali[k]!)))),
       );
 
   final ids = {
@@ -105,9 +126,9 @@ ConfrontoMese confrontaMese(
       ConfrontoCategoria(
         id,
         Confronto(
-          categorie[chiave]?[id] ?? 0,
-          annoScorsoCent: anno == null ? null : categorie[scorso]?[id] ?? 0,
-          mediaCent: _media(precedenti.map((k) => categorie[k]?[id] ?? 0)),
+          positivo(categorie[chiave]?[id] ?? 0),
+          annoScorsoCent: anno == null ? null : scala(positivo(categorie[scorso]?[id] ?? 0)),
+          mediaCent: scala(_media(precedenti.map((k) => positivo(categorie[k]?[id] ?? 0)))),
         ),
       ),
   ]..sort((a, b) {
@@ -122,6 +143,7 @@ ConfrontoMese confrontaMese(
     risparmio: confronto((t) => t.risparmioCent),
     categorie: voci,
     mesiMedia: precedenti.length,
+    frazione: frazione,
   );
 }
 

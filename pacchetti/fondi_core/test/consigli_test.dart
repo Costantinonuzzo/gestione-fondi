@@ -186,4 +186,20 @@ void main() {
       expect(c[i - 1].priorita, greaterThanOrEqualTo(c[i].priorita));
     }
   });
+
+  test('categoria in crescita su una base quasi nulla: i due importi, non la percentuale', () {
+    final c = generaConsigli(
+      DatiConsigli(
+        oggi: oggi,
+        nomiCategorie: {'abb': 'Abbigliamento'},
+        mesi: [
+          for (final m in [8, 9, 10]) mese(m, cat: {'abb': 1000}),
+          mese(11, cat: {'abb': 32000}),
+        ],
+      ),
+    );
+    final crescita = c.where((x) => x.tipo == 'categoria_in_crescita').single;
+    expect(crescita.titolo, 'Abbigliamento: da 10,00 € a 320,00 € a novembre 2026');
+    expect(crescita.titolo, isNot(contains('%')));
+  });
 }

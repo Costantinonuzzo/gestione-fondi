@@ -55,6 +55,7 @@ class Obiettivo {
     this.scadenza,
     this.accountId,
     this.conto,
+    this.contoTipo,
   });
   final String id;
   final String spaceId;
@@ -64,6 +65,13 @@ class Obiettivo {
   /// Conto collegato (es. il salvadanaio): il progresso segue il suo saldo.
   final String? accountId;
   final String? conto;
+
+  /// Tipo del conto collegato (corrente, salvadanaio, risparmio...).
+  final String? contoTipo;
+
+  /// Il conto collegato e' uno di tutti i giorni: le spese lo fanno scendere
+  /// e il progresso dell'obiettivo con lui.
+  bool get segueContoSpendibile => contoTipo != null && contoSpendibile(contoTipo!);
   final AndamentoObiettivo andamento;
 
   /// Versamenti per persona (nome -> centesimi), se non collegato a un conto.
@@ -392,6 +400,7 @@ class ArchivioPiani {
             scadenza: scadenza,
             accountId: conto?.id,
             conto: conto?.nome,
+            contoTipo: conto?.tipo,
             perPersona: conto == null ? per : const {},
             andamento: AndamentoObiettivo(
               obiettivoCent: g['importo_obiettivo_cent'] as int? ?? 0,

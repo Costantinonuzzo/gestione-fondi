@@ -29,6 +29,10 @@ class _PaginaGiacenzeState extends State<PaginaGiacenze> {
   late int _anno = widget.anno ?? DateTime.now().year - 1;
   Stream<GiacenzeAnno>? _dati;
 
+  /// Anno scelto dall'app, non dalla persona: se non ha conti (app usata solo
+  /// da quest'anno) si passa all'ultimo anno che ne ha.
+  late bool _automatico = widget.anno == null;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -36,6 +40,7 @@ class _PaginaGiacenzeState extends State<PaginaGiacenze> {
   }
 
   void _scegli(int anno) => setState(() {
+    _automatico = false;
     _anno = anno;
     _dati = Servizi.of(context).archivio.giacenze.osserva(anno);
   });
@@ -50,6 +55,12 @@ class _PaginaGiacenzeState extends State<PaginaGiacenze> {
         builder: (context, s) {
           final d = s.data;
           if (d == null) return const Center(child: CircularProgressIndicator());
+          if (_automatico && d.anni.isNotEmpty && !d.anni.contains(_anno)) {
+            final ultimo = d.anni.reduce((a, b) => a > b ? a : b);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _automatico) _scegli(ultimo);
+            });
+          }
           final anni = {...d.anni, _anno}.toList()..sort((a, b) => b.compareTo(a));
           final inCorso = _anno == DateTime.now().year;
           return Larghezza(

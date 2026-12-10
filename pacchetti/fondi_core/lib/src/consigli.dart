@@ -171,6 +171,7 @@ class DatiConsigli {
     this.annoDetraibili,
     this.detraibili = const {},
     this.spese = const [],
+    this.entrateAbitualiCent = 0,
   });
 
   /// Spese singole degli ultimi mesi (senza scadenza), dal piu' vecchio.
@@ -179,7 +180,12 @@ class DatiConsigli {
   final DateTime oggi;
 
   /// Mesi completi (il mese in corso escluso), dal più vecchio; di solito gli ultimi 6.
+  /// Un primo mese cominciato a meta' arriva vuoto: racconta solo un pezzo di mese.
   final List<MeseConsigli> mesi;
+
+  /// Entrate di un mese normale, le stesse del piano di risparmio, cosi' salute
+  /// e piano parlano dello stesso mese (0 = non note: media dei mesi).
+  final int entrateAbitualiCent;
   final Map<String, String> nomiCategorie;
 
   /// Saldo dei conti correnti (soldi per le spese di tutti i giorni).
@@ -467,7 +473,11 @@ List<Consiglio> _categorieInCrescita(DatiConsigli d, List<MeseConsigli> mesi) {
         tono: TonoConsiglio.attenzione,
         // più è grande l'aumento, più sale (fino a 75)
         priorita: 55 + ((speso - media) ~/ 5000).clamp(0, 20),
-        titolo: '${d.nomiCategorie[id] ?? 'Una categoria'}: +${_percento((speso - media) / media)} a $nome',
+        // su una base quasi nulla (o con aumenti di dieci volte) la percentuale non
+        // dice niente: meglio i due importi
+        titolo: media < 2000 || speso >= media * 10
+            ? '${d.nomiCategorie[id] ?? 'Una categoria'}: da ${_e(media)} a ${_e(speso)} a $nome'
+            : '${d.nomiCategorie[id] ?? 'Una categoria'}: +${_percento((speso - media) / media)} a $nome',
         testo: 'Hai speso ${_e(speso)}, cioè ${_e(speso - media)} in più della media dei '
             '${prima.length} mesi prima.',
         dato: 'Media ${prima.map((m) => nomeMese(m.mese.month)).join(', ')}: ${_e(media)} al mese',
@@ -553,7 +563,9 @@ List<Consiglio> _rincari(DatiConsigli d) {
             tipo: 'bolletta_alta',
             tono: TonoConsiglio.attenzione,
             priorita: 55,
-            titolo: '${r.nome}: ultima bolletta più alta (+${_percento((ultimo - media) / media)})',
+            titolo: media < 1000
+                ? '${r.nome}: ultima bolletta più alta (da ${_e(media)} a ${_e(ultimo)})'
+                : '${r.nome}: ultima bolletta più alta (+${_percento((ultimo - media) / media)})',
             testo: 'Hai pagato ${_e(ultimo)} contro una media di ${_e(media)}. Controlla i consumi o '
                 'se è cambiata l\'offerta: a volte conviene confrontare altre tariffe.',
             dato: 'Ultimi pagamenti: ${[...ultime, r.pagamenti.last].map((p) => _e(p.$2)).join(' · ')}',

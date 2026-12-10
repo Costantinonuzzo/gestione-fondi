@@ -6,6 +6,7 @@ import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/sezione.dart';
 import '../dati/archivio.dart';
+import '../dati/interessi_deposito.dart' show ArchivioInteressiDeposito;
 import '../dati/ricerca.dart';
 import '../dati/servizi.dart';
 import 'amici.dart';
@@ -494,9 +495,20 @@ class RigaVoce extends StatelessWidget {
   Widget build(BuildContext context) {
     final schema = Theme.of(context).colorScheme;
     final giroconto = m.tipo == 'giroconto';
+    // una correzione del saldo (valore aggiornato a mano, allineamento alla banca)
+    // non sposta soldi fra due conti: non e' un giroconto vero
+    final correzione =
+        giroconto &&
+        (m.descrizione == descrizioneAggiornamentoValore ||
+            m.descrizione == ArchivioInteressiDeposito.descrizioneAllineamento);
     final colore = giroconto ? schema.onSurfaceVariant : (m.importoCent < 0 ? schema.error : schema.primary);
     final dettagli = [
-      if (giroconto) 'Giroconto' else if (m.categorie.isNotEmpty) m.categorie,
+      if (correzione)
+        'Correzione del saldo'
+      else if (giroconto)
+        'Giroconto'
+      else if (m.categorie.isNotEmpty)
+        m.categorie,
       m.conto,
       if (m.etichette.isNotEmpty) m.etichette.map((e) => '#$e').join(' '),
     ].join(' · ');

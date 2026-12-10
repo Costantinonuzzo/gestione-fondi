@@ -203,4 +203,37 @@ void main() {
           isTrue);
     });
   });
+
+  test('un bonifico a una persona non e\' una scadenza finche\' non si ripete quattro volte', () {
+    var n = 0;
+    MovimentoStorico m(DateTime data, String descrizione) => MovimentoStorico(
+        id: 'p${n++}',
+        data: data,
+        importoCent: -5000,
+        tipo: 'uscita',
+        descrizione: descrizione,
+        accountId: 'c1',
+        spaceId: 's1');
+    final tre = [
+      for (final mese in [9, 10, 11]) m(DateTime(2026, mese, 5), 'Mario Rossi')
+    ];
+    expect(rilevaRicorrenze(tre, oggi: DateTime(2026, 12, 8)), isEmpty);
+    final quattro = [
+      for (final mese in [8, 9, 10, 11]) m(DateTime(2026, mese, 5), 'Mario Rossi')
+    ];
+    expect(rilevaRicorrenze(quattro, oggi: DateTime(2026, 12, 8)).map((p) => p.nome), ['Mario Rossi']);
+    // un testo sconosciuto che non sembra una persona: bastano tre pagamenti
+    final palestra = [
+      for (final mese in [9, 10, 11]) m(DateTime(2026, mese, 5), 'FIT CLUB 24 ABBONAMENTO')
+    ];
+    expect(rilevaRicorrenze(palestra, oggi: DateTime(2026, 12, 8)), hasLength(1));
+
+    expect(sembraNomeDiPersona('Mario Rossi'), isTrue);
+    expect(sembraNomeDiPersona('MARIO ROSSI'), isTrue);
+    expect(sembraNomeDiPersona('Anna Maria De Luca'), isTrue);
+    expect(sembraNomeDiPersona('Rossi Srl'), isFalse);
+    expect(sembraNomeDiPersona('Netflix'), isFalse);
+    expect(sembraNomeDiPersona('Pagamento 123'), isFalse);
+    expect(sembraNomeDiPersona('Bar Centrale'), isFalse);
+  });
 }

@@ -15,10 +15,15 @@ class DatiAnalisi {
     required this.macro,
     required this.categorie,
     required this.albero,
+    this.meseParziale,
   });
 
   /// Mesi con movimenti (chiave [chiaveMese]).
   final Map<String, TotaliAnalisi> totali;
+
+  /// Primo mese con movimenti se e' cominciato a meta' (chiave [chiaveMese]):
+  /// racconta un pezzo di mese e non fa media.
+  final String? meseParziale;
 
   /// Spesa netta per macro-categoria ([idSenzaCategoria] = senza categoria).
   final Map<String, Map<String, int>> macro;
@@ -57,6 +62,7 @@ extension AnalisiArchivio on Archivio {
           .watch('SELECT 1', triggerOnTables: const {'transactions', 'transaction_splits', 'categories'})
           .asyncMap((_) async {
             final albero = await categorie().first;
+            final parziale = await meseParziale();
             final filtro = ' AND (? IS NULL OR t.space_id IN (SELECT id FROM spaces WHERE tipo = ?))';
             final totali = await db.getAll(
               '''
@@ -105,6 +111,7 @@ extension AnalisiArchivio on Archivio {
               macro: macro,
               categorie: esatte,
               albero: albero,
+              meseParziale: parziale,
             );
           }),
     );

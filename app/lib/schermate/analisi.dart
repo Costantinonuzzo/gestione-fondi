@@ -128,7 +128,17 @@ class _MeseState extends State<_Mese> with AutomaticKeepAliveClientMixin {
       builder: (context, s) {
         final dati = s.data;
         final testo = Theme.of(context).textTheme;
-        final c = dati == null ? null : confrontaMese(_mese, totali: dati.totali, categorie: dati.macro);
+        // nel mese in corso anno scorso e media sono riportati ai giorni passati, per un
+        // confronto alla pari; il primo mese cominciato a meta' non fa media
+        final c = dati == null
+            ? null
+            : confrontaMese(
+                _mese,
+                totali: dati.totali,
+                categorie: dati.macro,
+                giornoDiOggi: _mese == ultimo ? widget.oggi.day : null,
+                esclusi: {if (dati.meseParziale != null) dati.meseParziale!},
+              );
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -148,10 +158,20 @@ class _MeseState extends State<_Mese> with AutomaticKeepAliveClientMixin {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
                 child: Text(
-                  c.mesiMedia == 0
-                      ? 'Ancora nessun mese prima di questo da confrontare.'
-                      : 'Media sui ${c.mesiMedia == 1 ? 'l\'unico mese' : '${c.mesiMedia} mesi'} con movimenti '
-                            'prima di questo (al massimo 12).',
+                  [
+                    if (c.mesiMedia == 0)
+                      'Ancora nessun mese prima di questo da confrontare.'
+                    else
+                      'Media sui ${c.mesiMedia == 1 ? 'l\'unico mese' : '${c.mesiMedia} mesi'} con movimenti '
+                          'prima di questo (al massimo 12).',
+                    if (c.parziale && (c.mesiMedia > 0 || c.uscite.annoScorsoCent != null))
+                      'Il mese non è finito: anno scorso e media sono riportati ai primi ${widget.oggi.day} '
+                          'giorni, per un confronto alla pari.',
+                    if (dati.meseParziale != null &&
+                        dati.meseParziale != chiaveMese(_mese) &&
+                        c.mesiMedia > 0)
+                      'Il primo mese, cominciato a metà, non fa media.',
+                  ].join(' '),
                   style: testo.bodySmall,
                 ),
               ),
@@ -214,8 +234,8 @@ class _TabellaConfronto extends StatelessWidget {
               children: [
                 cella(''),
                 cella('Questo mese', stile: testo.labelMedium),
-                cella('Anno scorso', stile: testo.labelMedium),
-                cella('Media', stile: testo.labelMedium),
+                cella(c.parziale ? 'Anno scorso a oggi' : 'Anno scorso', stile: testo.labelMedium),
+                cella(c.parziale ? 'Media a oggi' : 'Media', stile: testo.labelMedium),
               ],
             ),
             riga('Uscite', c.uscite),
