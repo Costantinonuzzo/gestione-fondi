@@ -22,6 +22,7 @@ import 'garanzie.dart';
 import 'giacenze.dart';
 import 'consigli.dart';
 import 'conto_deposito.dart';
+import 'investimenti.dart';
 import 'mutuo.dart';
 import 'coppia.dart';
 import 'detraibili.dart';
@@ -938,6 +939,8 @@ class _ElencoContiState extends State<_ElencoConti> {
                       ? apriContoDeposito(context, c.id)
                       : c.tipo == 'prestito'
                       ? apriMutuo(context, c.id)
+                      : c.tipo == 'investimenti'
+                      ? apriInvestimenti(context, c.id)
                       : apriConto(context, c),
                   contentPadding: const EdgeInsets.fromLTRB(14, 4, 16, 4),
                   leading: IconaModulo(

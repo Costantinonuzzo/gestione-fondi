@@ -13,6 +13,7 @@ import 'consigli.dart';
 import 'giacenze.dart';
 import 'interessi_deposito.dart';
 import 'cambi.dart';
+import 'investimenti.dart';
 import 'mutui.dart';
 import 'stagionalita.dart';
 import 'sottoconti.dart';
@@ -355,6 +356,7 @@ class Archivio {
   late final spendibile = ArchivioSpendibile(this);
   late final rate = ArchivioRate(this);
   late final mutui = ArchivioMutui(this);
+  late final investimenti = ArchivioInvestimenti(this);
   late final cambi = ArchivioCambi(this);
   late final stagionalita = ArchivioStagionalita(this);
   late final fondoEmergenza = ArchivioFondoEmergenza(this);

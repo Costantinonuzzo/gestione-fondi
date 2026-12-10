@@ -22,6 +22,7 @@ export 'src/garanzie.dart';
 export 'src/giacenze.dart';
 export 'src/giorni.dart';
 export 'src/interessi_deposito.dart';
+export 'src/investimenti.dart';
 export 'src/irpef.dart';
 export 'src/lettura_scontrino.dart';
 export 'src/letture.dart';

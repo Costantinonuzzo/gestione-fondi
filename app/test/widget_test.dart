@@ -42,6 +42,7 @@ import 'package:gestione_fondi/schermate/mutuo.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/flusso.dart';
 import 'package:gestione_fondi/schermate/importa_estratto.dart';
+import 'package:gestione_fondi/schermate/investimenti.dart';
 import 'package:gestione_fondi/schermate/letture.dart';
 import 'package:gestione_fondi/schermate/registro.dart';
 import 'package:gestione_fondi/schermate/previsione.dart';
@@ -3699,6 +3700,128 @@ void main() {
     await tester.tap(find.text('Usa questa rata'));
     await tester.pumpAndSettle();
     expect(rataScelta, rata);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
+
+  testWidgets('investimenti: conto titoli con posizioni, imposte stimate, vendita e conto allineato', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 3600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final adesso = DateTime.now();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    late String titoli;
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Conto corrente',
+        tipo: 'corrente',
+        saldoInizialeCent: 1000000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month, oggi.day - 2),
+      );
+      titoli = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Conto titoli',
+        tipo: 'investimenti',
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month, oggi.day - 2),
+      );
+      // 50 quote a 80 € che oggi valgono 100 €, e 2.000 € nominali di BTP a 98 che quotano 101
+      await archivio.investimenti.salva(titoli, [
+        Posizione(
+          id: 'etf',
+          nome: 'ETF Mondo',
+          tipo: TipoStrumento.etf,
+          codice: 'IE00B4L5Y983',
+          quantita: 50,
+          prezzoCaricoCent: 8000,
+          prezzoCent: 10000,
+          dataPrezzo: oggi,
+          dataAcquisto: DateTime(oggi.year - 2, oggi.month, oggi.day),
+        ),
+        Posizione(
+          id: 'btp',
+          nome: 'BTP 2030',
+          tipo: TipoStrumento.titoloStato,
+          quantita: 2000,
+          prezzoCaricoCent: 98,
+          prezzoCent: 101,
+          dataPrezzo: DateTime(oggi.year, oggi.month, oggi.day - 45),
+          cedoleCent: 6000,
+        ),
+      ]);
+    });
+    // salvando le posizioni il conto viene portato al loro valore: 5.000 + 2.020
+    var conti = await leggi(tester, () => archivio.conti().first);
+    expect(conti.singleWhere((c) => c.id == titoli).saldoCent, 702000);
+
+    await tester.pumpWidget(app(home: PaginaInvestimenti(contoId: titoli)));
+    await aspetta(tester, find.text('Le posizioni'));
+    expect(find.text('Quanto vale oggi'), findsOneWidget);
+    expect(find.text('7.020,00 €'), findsOneWidget);
+    expect(find.text('Investito'), findsOneWidget);
+    expect(find.text('5.960,00 €'), findsOneWidget);
+    expect(find.text('Guadagno'), findsOneWidget);
+    expect(find.text('+1.120,00 €'), findsOneWidget); // 1.060 di plusvalenza + 60 di cedole
+    expect(find.textContaining('+18,8% sull\'investito'), findsOneWidget);
+    // imposte: 26% di 1.000 € sull'ETF + 12,5% di 60 € sul BTP = 267,50 €
+    expect(find.text('6.752,50 €'), findsOneWidget);
+    expect(find.textContaining('tolte 267,50 € di imposte stimate'), findsOneWidget);
+    expect(find.text('Rendimento annuo'), findsOneWidget);
+    expect(find.textContaining('Il prezzo di BTP 2030 ha più di 30 giorni'), findsOneWidget);
+    expect(find.text('ETF Mondo'), findsOneWidget);
+    expect(find.textContaining('50 × 100,00 €'), findsOneWidget);
+    expect(find.textContaining('ETF · 71,2% · 5.000,00 €'), findsOneWidget);
+    expect(find.textContaining('Titolo di Stato · 28,8% · 2.020,00 €'), findsOneWidget);
+    expect(find.textContaining('ETF Mondo, è il 71% del portafoglio'), findsOneWidget);
+    expect(find.textContaining('è il 41,2% del tuo patrimonio netto (17.020,00 €)'), findsOneWidget);
+    expect(find.textContaining('circa 14,04 € l\'anno'), findsOneWidget);
+    expect(find.textContaining('non consigli di investimento'), findsOneWidget);
+
+    // vendo 20 quote dell'ETF a 110 €: plusvalenza 600 €, imposta 156 €
+    await tester.tap(find.text('ETF Mondo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ho venduto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ho venduto ETF Mondo'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Quantità venduta'), '20');
+    await tester.enterText(find.widgetWithText(TextField, 'Prezzo di vendita per unità (€)'), '110');
+    await tester.pump();
+    expect(find.text('Plusvalenza'), findsOneWidget);
+    expect(find.text('+600,00 €'), findsOneWidget);
+    expect(find.text('Imposta (26%)'), findsOneWidget);
+    expect(find.text('156,00 €'), findsOneWidget);
+    expect(find.text('2.044,00 €'), findsOneWidget);
+    expect(find.textContaining('Restano 30 unità'), findsOneWidget);
+    await tester.tap(find.text('Registra'));
+    await aspetta(tester, find.textContaining('30 × 110,00 €'));
+    expect(find.text('5.320,00 €'), findsOneWidget); // 3.300 + 2.020
+    conti = await leggi(tester, () => archivio.conti().first);
+    expect(conti.singleWhere((c) => c.id == titoli).saldoCent, 532000);
+
+    // una posizione nuova in perdita: 0,02 bitcoin comprati a 90.000 € che valgono 80.000 €
+    await tester.tap(find.byTooltip('Aggiungi posizione'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nuova posizione'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Bitcoin');
+    await tester.tap(find.byType(DropdownButtonFormField<TipoStrumento>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cripto').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Quantità'), '0,02');
+    await tester.enterText(find.widgetWithText(TextField, 'Prezzo medio di carico (€)'), '90000');
+    await tester.enterText(find.widgetWithText(TextField, 'Prezzo di oggi (€)'), '80000');
+    await tester.pump();
+    expect(find.textContaining('Vale 1.600,00 €, investiti 1.800,00 €: -200,00 €'), findsOneWidget);
+    await tester.tap(find.text('Salva'));
+    await aspettaCheSparisca(tester, find.text('Nuova posizione'));
+    await aspetta(tester, find.textContaining('Cripto · '));
+    expect(find.textContaining('Cripto · 23,1% · 1.600,00 €'), findsOneWidget);
+    expect(find.text('6.920,00 €'), findsOneWidget);
+    expect(find.textContaining('-200,00 €'), findsWidgets);
     expect(tester.takeException(), isNull);
     await chiudi(tester);
   });

@@ -7,6 +7,7 @@ import '../comune/grafici.dart';
 import '../dati/servizi.dart';
 import '../dati/sottoconti.dart' show ArchivioSottoconti;
 import 'conto_deposito.dart';
+import 'investimenti.dart';
 import 'mutuo.dart';
 
 Future<void> apriPatrimonio(BuildContext context) =>
@@ -260,6 +261,8 @@ class _PatrimonioState extends State<Patrimonio> {
                 ? () => apriContoDeposito(context, c.id)
                 : c.tipo == 'prestito'
                 ? () => apriMutuo(context, c.id)
+                : c.tipo == 'investimenti'
+                ? () => apriInvestimenti(context, c.id)
                 : null,
             leading: Icon(iconaConto(c.tipo)),
             title: Text(c.nome),
