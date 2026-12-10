@@ -106,4 +106,56 @@ void main() {
         saldiPrevistiDeposito(dal: DateTime(2026, 12, 9), saldoCent: 0, scaglioni: metal, giorni: 30).toSet(),
         {0});
   });
+
+  test('tasso cambiato dalla banca: dal giorno del cambio in poi il tasso nuovo', () {
+    final metal = scaglioniRevolut(PianoRevolut.metal);
+    int netti(List<CambioTasso> cambi) => calcolaInteressiDeposito(
+          dal: DateTime(2026, 11, 1),
+          saldoInizialeCent: 1000000,
+          movimenti: const {},
+          scaglioni: metal,
+          oggi: DateTime(2026, 12, 31),
+          cambi: cambi,
+        ).fold(0, (t, m) => t + m.nettiCent);
+    final prima = netti(const []);
+    final dopo = netti([CambioTasso(DateTime(2026, 12, 1), 2.0)]);
+    // novembre uguale, dicembre all'80% (2,00 invece di 2,50)
+    final novembre = calcolaInteressiDeposito(
+      dal: DateTime(2026, 11, 1),
+      saldoInizialeCent: 1000000,
+      movimenti: const {},
+      scaglioni: metal,
+      oggi: DateTime(2026, 12, 1),
+    ).fold<int>(0, (t, m) => t + m.nettiCent);
+    expect(dopo - novembre, closeTo((prima - novembre) * 0.8, 3));
+    // anche la previsione usa il tasso nuovo
+    final previsti = saldiPrevistiDeposito(
+      dal: DateTime(2027, 1, 1),
+      saldoCent: 1000000,
+      scaglioni: metal,
+      cambi: [CambioTasso(DateTime(2026, 12, 1), 2.0)],
+    );
+    expect(previsti.last - previsti.first, inInclusiveRange(14800, 15000)); // 2% netto del 26%
+  });
+
+  test('verifica del tasso dal saldo vero', () {
+    VerificaTasso v(int calcolati, int differenza, {int giorni = 30}) => verificaTasso(
+          dal: DateTime(2026, 11, 1),
+          giorni: giorni,
+          interessiCalcolatiCent: calcolati,
+          differenzaCent: differenza,
+          tassoLordo: 2.5,
+        );
+    expect(v(1500, 2).esito, EsitoTasso.inLinea, reason: 'qualche centesimo di arrotondamento');
+    expect(v(1500, -300).esito, EsitoTasso.tassoDiverso);
+    expect(v(1500, -300).tassoStimato, 2.0); // 12 € invece di 15 €: 2,00%
+    expect(v(1500, 300).tassoStimato, 3.0);
+    expect(v(1500, -300).interessiVeriCent, 1200);
+    expect(v(1500, 25).esito, EsitoTasso.inLinea, reason: 'meno di mezzo passo da 0,05');
+    expect(v(1500, -5000).esito, EsitoTasso.nonSpiegabile, reason: 'manca un prelievo');
+    expect(v(1500, 4000).esito, EsitoTasso.nonSpiegabile, reason: 'manca un versamento');
+    expect(v(200, -60, giorni: 5).esito, EsitoTasso.pocoTempo);
+    expect(v(50, 300, giorni: 3).esito, EsitoTasso.nonSpiegabile);
+    expect(v(50, 30, giorni: 3).esito, EsitoTasso.pocoTempo);
+  });
 }

@@ -121,18 +121,60 @@ Future<void> aggiornaValoreConto(
     ),
   );
   if (ok != true) return;
+  final saldoBanca = centesimiDaTesto(valore.text);
+  String? controllo;
+  if (deposito && interessiAutomatici) {
+    // il saldo vero dice se il tasso e' ancora quello giusto
+    final v = await archivio.interessiDeposito.verifica(accountId, saldoBancaCent: saldoBanca, al: giorno);
+    if (!context.mounted) return;
+    switch (v?.esito) {
+      case EsitoTasso.inLinea:
+        controllo = 'interessi in linea con la banca';
+      case EsitoTasso.tassoDiverso:
+        final usa = await showDialog<bool>(context: context, builder: (context) => _TassoCambiato(v!));
+        if (usa == true) {
+          await archivio.interessiDeposito.cambiaTasso(accountId, dal: v!.dal, tasso: v.tassoStimato!);
+          controllo = 'tasso ${_percento(v.tassoStimato!)} dal ${dataBreve(v.dal)}';
+        }
+      case EsitoTasso.nonSpiegabile:
+        final avanti = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Manca un movimento?'),
+            content: Text(
+              'Il saldo in banca è ${v!.differenzaCent > 0 ? 'più alto' : 'più basso'} di '
+              '${euro(v.differenzaCent.abs())} rispetto all\'app: troppo per essere colpa del tasso. '
+              'Forse manca un ${v.differenzaCent > 0 ? 'versamento' : 'prelievo'} tra i movimenti del conto.\n\n'
+              'Puoi controllare prima i movimenti, oppure correggere il saldo adesso.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Controllo prima'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Correggi il saldo'),
+              ),
+            ],
+          ),
+        );
+        if (avanti != true) return;
+      case EsitoTasso.pocoTempo || null:
+        break;
+    }
+  }
   try {
     final id = await archivio.aggiornaValore(
       accountId,
-      valoreCent: centesimiDaTesto(valore.text),
+      valoreCent: saldoBanca,
       data: giorno,
-      descrizione: deposito ? 'Allineamento al saldo della banca' : null,
+      descrizione: deposito ? ArchivioInteressiDeposito.descrizioneAllineamento : null,
       interessi: deposito && !interessiAutomatici,
     );
     final cosa = deposito ? 'Saldo' : 'Valore';
-    messaggi.showSnackBar(
-      SnackBar(content: Text(id == null ? '$cosa era già questo' : '$cosa di $nome aggiornato')),
-    );
+    final fatto = id == null ? '$cosa era già questo' : '$cosa di $nome aggiornato';
+    messaggi.showSnackBar(SnackBar(content: Text(controllo == null ? fatto : '$fatto: $controllo')));
   } on ArgumentError catch (e) {
     messaggi.showSnackBar(SnackBar(content: Text('${e.message}')));
   }
@@ -688,4 +730,37 @@ class _InteressiState extends State<_Interessi> {
       ],
     );
   }
+}
+
+String _percento(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',')}%';
+
+/// Il saldo vero si spiega con un tasso diverso: lo si usa da qui in poi?
+class _TassoCambiato extends StatelessWidget {
+  const _TassoCambiato(this.v);
+  final VerificaTasso v;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Revolut ha cambiato il tasso?'),
+    content: SizedBox(
+      width: 420,
+      child: Text(
+        'Dal ${data(v.dal)} l\'app ha calcolato ${euro(v.interessiCalcolatiCent)} di interessi netti, '
+        'ma dal saldo in banca ne risultano ${euro(v.interessiVeriCent)}. È come un tasso del '
+        '${_percento(v.tassoStimato!)} lordo invece del ${_percento(v.tassoLordo)}.\n\n'
+        'Se Revolut ha cambiato il tasso (lo trovi nei dettagli del conto deposito), l\'app usa il '
+        '${_percento(v.tassoStimato!)} dal ${data(v.dal)} in poi.',
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: Text('Lascia ${_percento(v.tassoLordo)}'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, true),
+        child: Text('Usa ${_percento(v.tassoStimato!)}'),
+      ),
+    ],
+  );
 }

@@ -174,4 +174,60 @@ void _riepilogoSettimana() {
       expect(solo.testo, startsWith('Nessuna spesa questa settimana.'));
     });
   });
+
+  group('riepilogo del mese', () {
+    test('arriva dal primo alle 9 fino al quinto giorno e riguarda il mese finito', () {
+      expect(meseDaRiassumere(DateTime(2027, 4, 1, 8, 59)), isNull);
+      expect(meseDaRiassumere(DateTime(2027, 4, 1, 9)), DateTime(2027, 3));
+      expect(meseDaRiassumere(DateTime(2027, 4, 5, 23)), DateTime(2027, 3));
+      expect(meseDaRiassumere(DateTime(2027, 4, 6)), isNull);
+      expect(meseDaRiassumere(DateTime(2027, 4, 20)), isNull);
+      expect(meseDaRiassumere(DateTime(2027, 1, 2)), DateTime(2026, 12));
+    });
+
+    test('entrate, spese col mese prima, messi da parte, interessi e categorie', () {
+      final a = avvisoRiepilogoMese(
+        RiepilogoMese(
+          mese: DateTime(2027, 3),
+          entrateCent: 200000,
+          usciteCent: 132000,
+          usciteMesePrimaCent: 120000,
+          messiDaParteCent: 30000,
+          interessiCent: 1234,
+          categorie: [('Alimentari', 40000), ('Casa', 35000), ('Svago', 10000)],
+        ),
+      )!;
+      expect(a.tipo, TipoAvviso.riepilogoMese);
+      expect(a.chiave, 'mese:2027-03');
+      expect(a.titolo, 'Il tuo marzo: ti sono rimasti ${formattaEuro(68000)}');
+      expect(a.testo,
+          contains('Entrate ${formattaEuro(200000)}, spese ${formattaEuro(132000)} (+10% su febbraio).'));
+      expect(a.testo, contains('Messi da parte ${formattaEuro(30000)}.'));
+      expect(a.testo, contains('Interessi del deposito ${formattaEuro(1234)}.'));
+      expect(a.testo, contains('Di più: Alimentari ${formattaEuro(40000)}, Casa ${formattaEuro(35000)}.'));
+      expect(a.testo, isNot(contains('Svago')));
+    });
+
+    test('speso piu\' delle entrate, gennaio confrontato con dicembre, mese vuoto', () {
+      final a = avvisoRiepilogoMese(
+        RiepilogoMese(
+          mese: DateTime(2027, 1),
+          entrateCent: 100000,
+          usciteCent: 115000,
+          usciteMesePrimaCent: 230000,
+        ),
+      )!;
+      expect(a.chiave, 'mese:2027-01');
+      expect(a.titolo, 'Il tuo gennaio: hai speso ${formattaEuro(15000)} più delle entrate');
+      expect(a.testo, contains('(-50% su dicembre).'));
+      expect(a.testo, isNot(contains('Messi da parte')));
+      expect(a.testo, isNot(contains('Interessi')));
+      final senzaPrima = avvisoRiepilogoMese(
+        RiepilogoMese(mese: DateTime(2027, 5), entrateCent: 1000, usciteCent: 500),
+      )!;
+      expect(senzaPrima.testo, 'Entrate ${formattaEuro(1000)}, spese ${formattaEuro(500)}.');
+      expect(
+          avvisoRiepilogoMese(RiepilogoMese(mese: DateTime(2027, 5), entrateCent: 0, usciteCent: 0)), isNull);
+    });
+  });
 }

@@ -582,6 +582,7 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
     bool? amici,
     bool? garanzie,
     bool? risparmi,
+    bool? meseFinito,
   }) async {
     final servizi = Servizi.of(context);
     final s = _soglie!;
@@ -597,6 +598,7 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
         amici: amici ?? s.amici,
         garanzie: garanzie ?? s.garanzie,
         risparmi: risparmi ?? s.risparmi,
+        riepilogoMese: meseFinito ?? s.riepilogoMese,
       ),
     );
     await servizi.avvisi?.canale.chiediPermesso();
@@ -678,6 +680,15 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
             ),
             value: s.riepilogoSettimana,
             onChanged: (v) => _cambia(settimana: v),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.calendar_month_outlined),
+            title: const Text('Riepilogo del mese'),
+            subtitle: const Text(
+              'Il primo del mese: entrate, spese, soldi messi da parte e interessi del mese finito',
+            ),
+            value: s.riepilogoMese,
+            onChanged: (v) => _cambia(meseFinito: v),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.people_alt_outlined),

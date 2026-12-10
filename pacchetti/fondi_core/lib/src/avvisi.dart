@@ -23,6 +23,7 @@ enum TipoAvviso {
   promemoriaAmico,
   garanzia,
   primaIRisparmi,
+  riepilogoMese,
 }
 
 class Avviso {
@@ -103,6 +104,7 @@ class SoglieAvvisi {
     this.amici = true,
     this.garanzie = true,
     this.risparmi = true,
+    this.riepilogoMese = true,
   });
 
   final bool nuoviMovimenti;
@@ -129,6 +131,9 @@ class SoglieAvvisi {
 
   /// All'arrivo dello stipendio, quanto mettere da parte secondo il piano.
   final bool risparmi;
+
+  /// Il primo del mese il riepilogo del mese finito.
+  final bool riepilogoMese;
 }
 
 /// Sotto questo importo due pagamenti uguali sono normali (caffe', parcheggio...).
@@ -388,6 +393,94 @@ Avviso? avvisoRiepilogoSettimana(RiepilogoSettimana r) {
     chiave: 'settimana:${_data(r.lunedi)}',
     tipo: TipoAvviso.riepilogoSettimana,
     titolo: r.spesoCent > 0 ? 'La tua settimana: ${formattaEuro(r.spesoCent)} di spese' : 'La tua settimana',
+    testo: righe.join(' '),
+  );
+}
+
+/// Quello che serve al riepilogo del mese finito.
+class RiepilogoMese {
+  const RiepilogoMese({
+    required this.mese,
+    required this.entrateCent,
+    required this.usciteCent,
+    this.usciteMesePrimaCent = 0,
+    this.messiDaParteCent = 0,
+    this.interessiCent = 0,
+    this.categorie = const [],
+  });
+
+  /// Primo giorno del mese riassunto.
+  final DateTime mese;
+  final int entrateCent;
+
+  /// Spese (positivo, senza giroconti e soldi messi da parte).
+  final int usciteCent;
+  final int usciteMesePrimaCent;
+
+  /// Spostati su risparmi e investimenti nel mese.
+  final int messiDaParteCent;
+
+  /// Interessi dei conti deposito (netti) arrivati nel mese.
+  final int interessiCent;
+
+  /// Categorie con piu' spesa (nome, centesimi), dalla piu' pesante.
+  final List<(String, int)> categorie;
+
+  int get restatoCent => entrateCent - usciteCent;
+
+  /// Variazione delle spese sul mese prima (0.1 = +10%); null se prima non c'era nulla.
+  double? get variazione =>
+      usciteMesePrimaCent <= 0 ? null : (usciteCent - usciteMesePrimaCent) / usciteMesePrimaCent;
+}
+
+/// Giorni del mese nuovo in cui arriva il riepilogo del mese finito (se il
+/// primo il telefono non ha controllato).
+const giorniRiepilogoMese = 5;
+
+/// Mese da riassumere a [adesso]: il primo del mese dalle 9 e fino al giorno
+/// [giorniRiepilogoMese]; null negli altri momenti.
+DateTime? meseDaRiassumere(DateTime adesso) {
+  if (adesso.day > giorniRiepilogoMese || (adesso.day == 1 && adesso.hour < 9)) return null;
+  return DateTime(adesso.year, adesso.month - 1);
+}
+
+const _nomiMesi = [
+  'gennaio',
+  'febbraio',
+  'marzo',
+  'aprile',
+  'maggio',
+  'giugno',
+  'luglio',
+  'agosto',
+  'settembre',
+  'ottobre',
+  'novembre',
+  'dicembre',
+];
+
+/// Avviso col riepilogo del mese finito; null se nel mese non e' successo nulla.
+Avviso? avvisoRiepilogoMese(RiepilogoMese r) {
+  if (r.entrateCent <= 0 && r.usciteCent <= 0 && r.messiDaParteCent <= 0 && r.interessiCent <= 0) return null;
+  final nome = _nomiMesi[r.mese.month - 1];
+  final prima = _nomiMesi[DateTime(r.mese.year, r.mese.month - 1).month - 1];
+  final v = r.variazione;
+  final restato = r.restatoCent;
+  final righe = <String>[
+    'Entrate ${formattaEuro(r.entrateCent)}, spese ${formattaEuro(r.usciteCent)}'
+        '${v == null ? '' : ' (${v >= 0 ? '+' : ''}${(v * 100).round()}% su $prima)'}.',
+    if (r.messiDaParteCent > 0) 'Messi da parte ${formattaEuro(r.messiDaParteCent)}.',
+    if (r.interessiCent > 0) 'Interessi del deposito ${formattaEuro(r.interessiCent)}.',
+    if (r.categorie.isNotEmpty)
+      'Di più: ${r.categorie.take(2).map((c) => '${c.$1} ${formattaEuro(c.$2)}').join(', ')}.',
+  ];
+  final titolo = restato >= 0
+      ? 'Il tuo $nome: ti sono rimasti ${formattaEuro(restato)}'
+      : 'Il tuo $nome: hai speso ${formattaEuro(-restato)} più delle entrate';
+  return Avviso(
+    chiave: 'mese:${r.mese.year}-${r.mese.month.toString().padLeft(2, '0')}',
+    tipo: TipoAvviso.riepilogoMese,
+    titolo: titolo,
     testo: righe.join(' '),
   );
 }

@@ -25,6 +25,7 @@ class ArchivioAvvisi {
   static const _amici = 'avvisi_amici';
   static const _garanzie = 'avvisi_garanzie';
   static const _risparmi = 'avvisi_risparmi';
+  static const _meseFinito = 'avvisi_mese';
   static const _inizio = 'avvisi_inizio';
   static const _sfondo = 'banca_in_sfondo';
 
@@ -56,6 +57,7 @@ class ArchivioAvvisi {
       amici: await _leggi(_amici) != '0',
       garanzie: await _leggi(_garanzie) != '0',
       risparmi: await _leggi(_risparmi) != '0',
+      riepilogoMese: await _leggi(_meseFinito) != '0',
     );
   }
 
@@ -70,6 +72,7 @@ class ArchivioAvvisi {
     await _scrivi(_amici, s.amici ? '1' : '0');
     await _scrivi(_garanzie, s.garanzie ? '1' : '0');
     await _scrivi(_risparmi, s.risparmi ? '1' : '0');
+    await _scrivi(_meseFinito, s.riepilogoMese ? '1' : '0');
   }
 
   /// Riepiloghi dei viaggi in corso o finiti da al massimo una settimana (per gli avvisi del budget).
@@ -118,31 +121,7 @@ class ArchivioAvvisi {
       ''',
       [g(inizio), g(prima), g(fine)],
     );
-    final perCategoria = await archivio.db.getAll(
-      '''
-      SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
-      FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
-      LEFT JOIN categories c ON c.id = s.category_id
-      WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
-        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
-        AND COALESCE(c.conta_come_spesa, 1) = 1 AND s.category_id IS NOT NULL
-      GROUP BY s.category_id
-      ''',
-      [g(inizio), g(fine)],
-    );
-    final albero = await archivio.categorie().first;
-    final categorie = <String, int>{};
-    for (final x in perCategoria) {
-      final percorso = albero.percorso(x['category_id'] as String);
-      if (percorso.isEmpty) continue;
-      final spesa = x['spesa'] as int;
-      categorie.update(percorso.first.nome, (v) => v + spesa, ifAbsent: () => spesa);
-    }
-    final ordinate = [
-      for (final e in categorie.entries)
-        if (e.value > 0) (e.key, e.value),
-    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final ordinate = await _categoriePiuPesanti(g(inizio), g(fine));
 
     final prossime = <(String, DateTime, int)>[];
     for (final s in await archivio.scadenze.elenco()) {
@@ -171,6 +150,98 @@ class ArchivioAvvisi {
       prossime: prossime,
       budgetSuperati: superati,
       budgetAttenzione: attenzione,
+    );
+  }
+
+  /// Spesa per categoria principale tra [dal] (compreso) e [al] (escluso),
+  /// dalla piu' pesante.
+  Future<List<(String, int)>> _categoriePiuPesanti(String dal, String al) async {
+    final perCategoria = await archivio.db.getAll(
+      '''
+      SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
+      FROM transactions t
+      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      LEFT JOIN categories c ON c.id = s.category_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
+        AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
+        AND COALESCE(c.conta_come_spesa, 1) = 1 AND s.category_id IS NOT NULL
+      GROUP BY s.category_id
+      ''',
+      [dal, al],
+    );
+    final albero = await archivio.categorie().first;
+    final categorie = <String, int>{};
+    for (final x in perCategoria) {
+      final percorso = albero.percorso(x['category_id'] as String);
+      if (percorso.isEmpty) continue;
+      final spesa = x['spesa'] as int;
+      categorie.update(percorso.first.nome, (v) => v + spesa, ifAbsent: () => spesa);
+    }
+    return [
+      for (final e in categorie.entries)
+        if (e.value > 0) (e.key, e.value),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+  }
+
+  /// Riepilogo del mese finito, nei primi giorni del mese nuovo.
+  Future<Avviso?> riepilogoMese() async {
+    final mese = meseDaRiassumere(oggi());
+    return mese == null ? null : avvisoRiepilogoMese(await datiMese(mese));
+  }
+
+  /// Entrate, spese (e confronto col mese prima), soldi messi da parte,
+  /// interessi dei depositi e categorie piu' pesanti del mese [mese], di tutti i conti.
+  Future<RiepilogoMese> datiMese(DateTime mese) async {
+    String g(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final inizio = DateTime(mese.year, mese.month);
+    final fine = DateTime(mese.year, mese.month + 1);
+    final prima = DateTime(mese.year, mese.month - 1);
+    Future<TotaliMese> totali(DateTime dal, DateTime al) async => totaliDaRiga(
+      await archivio.db.get(
+        '''
+        SELECT $sqlTotali
+        FROM transactions t
+        $sqlUnioneCategorie
+        WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ? AND t.data < ?
+        ''',
+        [g(dal), g(al)],
+      ),
+    );
+    final questo = await totali(inizio, fine);
+    final precedente = await totali(prima, inizio);
+    // giroconti netti verso depositi, salvadanai e investimenti
+    final versoRisparmi =
+        (await archivio.db.get(
+              '''
+      SELECT COALESCE(SUM(t.importo_cent), 0) AS totale
+      FROM transactions t JOIN accounts a ON a.id = t.account_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'giroconto'
+        AND a.tipo IN ('risparmio', 'salvadanaio', 'investimenti') AND t.data >= ? AND t.data < ?
+      ''',
+              [g(inizio), g(fine)],
+            ))['totale']
+            as int;
+    final interessi =
+        (await archivio.db.get(
+              '''
+      SELECT COALESCE(SUM(s.importo_cent), 0) AS totale
+      FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'entrata'
+        AND s.category_id = ? AND t.data >= ? AND t.data < ?
+      ''',
+              [idCategoria('entrata.patrimonio.rendimenti.interessi_sul_conto'), g(inizio), g(fine)],
+            ))['totale']
+            as int;
+    final messi = questo.accantonatoCent + versoRisparmi;
+    return RiepilogoMese(
+      mese: inizio,
+      entrateCent: questo.entrateCent,
+      usciteCent: questo.usciteCent,
+      usciteMesePrimaCent: precedente.usciteCent,
+      messiDaParteCent: messi < 0 ? 0 : messi,
+      interessiCent: interessi,
+      categorie: await _categoriePiuPesanti(g(inizio), g(fine)),
     );
   }
 
@@ -357,6 +428,7 @@ class GestoreAvvisi {
         if (soglie.budget) ...avvisiBudget(await avvisi.budget(), mese: avvisi._mese()),
         if (soglie.resocontoCoppia) ?await avvisi.resocontoCoppia(),
         if (soglie.riepilogoSettimana) ?await avvisi.riepilogoSettimana(),
+        if (soglie.riepilogoMese) ?await avvisi.riepilogoMese(),
         if (soglie.amici) ...avvisiAmici(await archivio.amici.elenco(), oggi: avvisi.oggi()),
         if (soglie.amici) ...avvisiRestituzioni(await archivio.amici.restituzioni()),
         if (soglie.garanzie) ...avvisiGaranzie(await archivio.garanzie.elenco(), oggi: avvisi.oggi()),

@@ -3491,6 +3491,180 @@ void main() {
     expect(await interessi.andamento('nessuno'), isNull);
   });
 
+  test('conto deposito: dal saldo vero si capisce se Revolut ha cambiato il tasso', () async {
+    final personale = await spazioPersonale();
+    final deposito = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Deposito',
+      tipo: 'risparmio',
+      saldoInizialeCent: 1000000,
+      dataSaldoIniziale: DateTime(2026, 11, 1),
+    );
+    final interessi = ArchivioInteressiDeposito(archivio, oggi: () => DateTime(2026, 12, 10, 12));
+    final al = DateTime(2026, 12, 10);
+    expect(
+      await interessi.verifica(deposito, saldoBancaCent: 1000000, al: al),
+      isNull,
+      reason: 'senza interessi calcolati non c\'e\' nulla da controllare',
+    );
+    await interessi.salva(deposito, const ImpostazioniInteressi(piano: PianoRevolut.metal));
+    int netti(double tasso, {DateTime? fino}) => calcolaInteressiDeposito(
+      dal: DateTime(2026, 11, 1),
+      saldoInizialeCent: 1000000,
+      movimenti: const {},
+      scaglioni: [Scaglione(null, tasso)],
+      oggi: fino ?? al,
+    ).fold(0, (t, m) => t + m.nettiCent);
+
+    // la banca ha dato il 2,50%: tutto torna
+    var v = (await interessi.verifica(deposito, saldoBancaCent: 1000000 + netti(2.5), al: al))!;
+    expect(v.esito, EsitoTasso.inLinea);
+    expect(v.dal, DateTime(2026, 11, 1));
+    expect(v.giorni, 39);
+    expect(v.interessiCalcolatiCent, netti(2.5));
+    expect(v.differenzaCent, 0);
+
+    // ha dato il 2,25%: l'app lo riconosce dal saldo
+    v = (await interessi.verifica(deposito, saldoBancaCent: 1000000 + netti(2.25), al: al))!;
+    expect(v.esito, EsitoTasso.tassoDiverso);
+    expect(v.tassoLordo, 2.5);
+    expect(v.tassoStimato, 2.25);
+    expect(v.interessiVeriCent, netti(2.25));
+
+    // 500 € in piu' non sono il tasso: manca un movimento
+    expect(
+      (await interessi.verifica(deposito, saldoBancaCent: 1000000 + netti(2.5) + 50000, al: al))!.esito,
+      EsitoTasso.nonSpiegabile,
+    );
+
+    // si usa il 2,25% dal primo novembre: gli interessi registrati si ricalcolano
+    await interessi.cambiaTasso(deposito, dal: v.dal, tasso: 2.25);
+    final imp = (await interessi.impostazioni(deposito))!;
+    expect([for (final c in imp.cambi) (c.dal, c.tassoLordo)], [(DateTime(2026, 11, 1), 2.25)]);
+    expect(imp.descrizione(cointestato: false), 'Metal, 2,25% lordo dal 1/11/2026');
+    expect(ImpostazioniInteressi.daTesto(imp.comeTesto())!.cambi.single.dal, DateTime(2026, 11, 1));
+    final registrati =
+        (await db.get(
+              "SELECT SUM(importo_cent) AS t FROM transactions WHERE account_id = ? AND tipo = 'entrata' "
+              'AND deleted_at IS NULL',
+              [deposito],
+            ))['t']
+            as int;
+    expect(registrati, netti(2.25));
+    expect(
+      (await interessi.verifica(deposito, saldoBancaCent: 1000000 + netti(2.25), al: al))!.esito,
+      EsitoTasso.inLinea,
+    );
+    // un secondo cambio dallo stesso giorno sostituisce il primo
+    expect(imp.conCambio(DateTime(2026, 11, 1), 2.0).cambi.map((c) => c.tassoLordo), [2.0]);
+
+    // dopo un allineamento il controllo riparte da quel giorno
+    await archivio.aggiornaValore(
+      deposito,
+      valoreCent: 1000000 + netti(2.25) + 7,
+      data: al,
+      descrizione: ArchivioInteressiDeposito.descrizioneAllineamento,
+    );
+    v = (await interessi.verifica(deposito, saldoBancaCent: 1000000 + netti(2.25) + 7, al: al))!;
+    expect(v.dal, al);
+    expect(v.giorni, 0);
+    expect(v.esito, EsitoTasso.inLinea);
+    v = (await interessi.verifica(deposito, saldoBancaCent: 1000000, al: DateTime(2026, 12, 30)))!;
+    expect(v.dal, al);
+    expect(v.giorni, 20);
+  });
+
+  test('riepilogo del mese: entrate, spese col mese prima, messi da parte, interessi e categorie', () async {
+    await db.writeTransaction((tx) async {
+      for (final (id, nome) in [('c1', 'Alimentari'), ('c2', 'Casa')]) {
+        await tx.execute(
+          'INSERT INTO categories (id, parent_id, livello, tipo, nome) VALUES (?, NULL, 1, ?, ?)',
+          [id, 'spesa', nome],
+        );
+      }
+    });
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Corrente',
+      tipo: 'corrente',
+      saldoInizialeCent: 500000,
+      dataSaldoIniziale: DateTime(2027, 1, 1),
+    );
+    final deposito = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Deposito',
+      tipo: 'risparmio',
+      dataSaldoIniziale: DateTime(2027, 1, 1),
+    );
+    Future<void> spesa(DateTime d, int cent, String categoria) => archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: cent,
+      data: d,
+      descrizione: 'Spesa',
+      categoryId: categoria,
+    );
+    await spesa(DateTime(2027, 1, 15), 80000, 'c2');
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: true,
+      importoCent: 200000,
+      data: DateTime(2027, 2, 1),
+      descrizione: 'Stipendio',
+    );
+    await spesa(DateTime(2027, 2, 3), 60000, 'c2');
+    await spesa(DateTime(2027, 2, 10), 30000, 'c1');
+    await spesa(DateTime(2027, 2, 20), 10000, 'c1');
+    await spesa(DateTime(2027, 3, 1), 99900, 'c1'); // marzo: non conta
+    await archivio.creaTrasferimento(
+      daContoId: conto,
+      aContoId: deposito,
+      importoCent: 50000,
+      data: DateTime(2027, 2, 5),
+    );
+    await archivio.creaTrasferimento(
+      daContoId: deposito,
+      aContoId: conto,
+      importoCent: 10000,
+      data: DateTime(2027, 2, 25),
+    );
+    await ArchivioInteressiDeposito(
+      archivio,
+      oggi: () => DateTime(2027, 3, 1),
+    ).salva(deposito, const ImpostazioniInteressi(piano: PianoRevolut.metal));
+    final interessiFebbraio =
+        (await db.get('SELECT importo_cent FROM transactions WHERE id = ?', [
+              ArchivioInteressiDeposito.idMese(deposito, 2027, 2),
+            ]))['importo_cent']
+            as int;
+    expect(interessiFebbraio, greaterThan(0));
+
+    final avvisi = ArchivioAvvisi(archivio, oggi: () => DateTime(2027, 3, 1, 10));
+    final dati = await avvisi.datiMese(DateTime(2027, 2));
+    expect(dati.entrateCent, 200000 + interessiFebbraio);
+    expect(dati.usciteCent, 100000);
+    expect(dati.usciteMesePrimaCent, 80000);
+    expect(dati.messiDaParteCent, 40000);
+    expect(dati.interessiCent, interessiFebbraio);
+    expect(dati.categorie, [('Casa', 60000), ('Alimentari', 40000)]);
+
+    final a = (await avvisi.riepilogoMese())!;
+    expect(a.chiave, 'mese:2027-02');
+    expect(a.titolo, 'Il tuo febbraio: ti sono rimasti ${formattaEuro(100000 + interessiFebbraio)}');
+    expect(a.testo, contains('(+25% su gennaio)'));
+    expect(a.testo, contains('Messi da parte ${formattaEuro(40000)}.'));
+    expect(a.testo, contains('Interessi del deposito ${formattaEuro(interessiFebbraio)}.'));
+    // prima delle 9 del primo e dopo il quinto giorno non arriva
+    expect(await ArchivioAvvisi(archivio, oggi: () => DateTime(2027, 3, 1, 8)).riepilogoMese(), isNull);
+    expect(await ArchivioAvvisi(archivio, oggi: () => DateTime(2027, 3, 6, 10)).riepilogoMese(), isNull);
+
+    // si puo' spegnere
+    expect((await avvisi.soglie()).riepilogoMese, isTrue);
+    await avvisi.impostaSoglie(const SoglieAvvisi(riepilogoMese: false));
+    expect((await avvisi.soglie()).riepilogoMese, isFalse);
+  });
+
   test('conto deposito Revolut: trasferimenti dal conto principale, testo imparato, interessi come la banca', () async {
     final personale = await spazioPersonale();
     final revolut = await archivio.creaConto(

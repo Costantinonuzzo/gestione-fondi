@@ -2754,6 +2754,88 @@ void main() {
     },
   );
 
+  testWidgets(
+    'conto deposito: "Aggiorna saldo" controlla il tasso vero e propone quello nuovo',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final adesso = DateTime.now();
+      final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+      final partenza = DateTime(adesso.year, adesso.month, adesso.day - 40);
+      late String deposito;
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        deposito = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Deposito',
+          tipo: 'risparmio',
+          saldoInizialeCent: 1000000,
+          dataSaldoIniziale: partenza,
+        );
+        await archivio.interessiDeposito.salva(
+          deposito,
+          const ImpostazioniInteressi(piano: PianoRevolut.metal),
+        );
+      });
+      // saldo che la banca avrebbe col 2,25% invece del 2,50%
+      final saldoBanca =
+          1000000 +
+          calcolaInteressiDeposito(
+            dal: partenza,
+            saldoInizialeCent: 1000000,
+            movimenti: const {},
+            scaglioni: const [Scaglione(null, 2.25)],
+            oggi: oggi,
+          ).fold<int>(0, (t, m) => t + m.nettiCent);
+      String testo(int cent) => '${cent ~/ 100},${(cent % 100).toString().padLeft(2, '0')}';
+      Future<void> aggiornaSaldo(int cent) async {
+        await tester.tap(find.byTooltip('Aggiorna saldo'));
+        await aspetta(tester, find.text('Saldo in banca (€)'));
+        await tester.enterText(find.widgetWithText(TextField, 'Saldo in banca (€)'), testo(cent));
+        await tester.tap(find.text('Aggiorna'));
+      }
+
+      await tester.pumpWidget(app(home: PaginaContoDeposito(contoId: deposito)));
+      await aspetta(tester, find.text('Metal cointestato, 2,50% lordo'));
+
+      // 500 € in piu': non e' il tasso, si controlla prima
+      await aggiornaSaldo(saldoBanca + 50000);
+      await aspetta(tester, find.text('Manca un movimento?'));
+      expect(find.text('Manca un movimento?'), findsOneWidget);
+      expect(find.textContaining('Il saldo in banca è più alto di'), findsOneWidget);
+      await tester.tap(find.text('Controllo prima'));
+      await tester.pumpAndSettle();
+      expect(
+        await leggi(
+          tester,
+          () => db.getAll('SELECT 1 FROM transactions WHERE account_id = ? AND descrizione = ?', [
+            deposito,
+            ArchivioInteressiDeposito.descrizioneAllineamento,
+          ]),
+        ),
+        isEmpty,
+      );
+
+      // il saldo si spiega col 2,25%: l'app lo propone e lo usa da quando parte il conto
+      await aggiornaSaldo(saldoBanca);
+      await aspetta(tester, find.text('Revolut ha cambiato il tasso?'));
+      expect(find.text('Lascia 2,50%'), findsOneWidget);
+      await tester.tap(find.text('Usa 2,25%'));
+      await aspetta(tester, find.textContaining('tasso 2,25% dal'));
+      expect(find.textContaining('tasso 2,25% dal'), findsOneWidget);
+      final imp = await leggi(tester, () => archivio.interessiDeposito.impostazioni(deposito));
+      expect(imp!.cambi.single.dal, partenza);
+      expect(imp.cambi.single.tassoLordo, 2.25);
+      await aspetta(tester, find.textContaining('2,25% lordo dal'));
+      expect(find.textContaining('2,25% lordo dal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await chiudi(tester);
+    },
+  );
+
   testWidgets('il tuo anno: copertina, momenti e anno dopo', timeout: const Timeout(Duration(seconds: 90)), (
     tester,
   ) async {

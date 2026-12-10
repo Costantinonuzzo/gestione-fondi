@@ -17,20 +17,40 @@ String _euro(int cent) => formattaEuro(cent);
 String _percento(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',')}%';
 
 /// Come la banca calcola gli interessi di un conto deposito: il piano Revolut
-/// o un tasso lordo unico scritto a mano (una promozione, un'altra banca).
+/// o un tasso lordo unico scritto a mano (una promozione, un'altra banca), piu'
+/// i cambi di tasso scoperti dal saldo vero.
 class ImpostazioniInteressi {
-  const ImpostazioniInteressi({required this.piano, this.tassoLordo});
+  const ImpostazioniInteressi({required this.piano, this.tassoLordo, this.cambi = const []});
 
   final PianoRevolut piano;
 
   /// Tasso lordo unico su tutto il saldo, al posto di quelli del piano.
   final double? tassoLordo;
 
+  /// Tassi nuovi da una data in poi (dal piu' vecchio).
+  final List<CambioTasso> cambi;
+
   List<Scaglione> scaglioni({required bool cointestato}) =>
       tassoLordo != null ? [Scaglione(null, tassoLordo!)] : scaglioniRevolut(piano, cointestato: cointestato);
 
-  /// Es. "Metal, 2,50% lordo" o "2,75% lordo (scritto a mano)".
+  /// Le stesse impostazioni con un tasso nuovo da [dal] in poi.
+  ImpostazioniInteressi conCambio(DateTime dal, double tasso) => ImpostazioniInteressi(
+    piano: piano,
+    tassoLordo: tassoLordo,
+    cambi: [
+      for (final c in cambi)
+        if (c.dal.isBefore(dal)) c,
+      CambioTasso(dal, tasso),
+    ],
+  );
+
+  /// Es. "Metal, 2,50% lordo", "2,75% lordo" o "Metal, 2,25% lordo dal 1/12/2026".
   String descrizione({required bool cointestato}) {
+    if (cambi.isNotEmpty) {
+      final c = cambi.last;
+      return '${tassoLordo == null ? '${piano.nome}${cointestato ? ' cointestato' : ''}, ' : ''}'
+          '${_percento(c.tassoLordo)} lordo dal ${c.dal.day}/${c.dal.month}/${c.dal.year}';
+    }
     if (tassoLordo != null) return '${_percento(tassoLordo!)} lordo';
     final s = scaglioniRevolut(piano, cointestato: cointestato);
     final fasce = [
@@ -44,7 +64,14 @@ class ImpostazioniInteressi {
     return '${piano.nome}${cointestato ? ' cointestato' : ''}, ${fasce.join(', ')} lordo';
   }
 
-  String comeTesto() => jsonEncode({'piano': piano.name, 'tasso': ?tassoLordo});
+  String comeTesto() => jsonEncode({
+    'piano': piano.name,
+    'tasso': ?tassoLordo,
+    if (cambi.isNotEmpty)
+      'cambi': [
+        for (final c in cambi) {'dal': _data(c.dal), 'tasso': c.tassoLordo},
+      ],
+  });
 
   static ImpostazioniInteressi? daTesto(Object? testo) {
     if (testo is! String || testo.isEmpty) return null;
@@ -54,7 +81,17 @@ class ImpostazioniInteressi {
       final piano = PianoRevolut.daNome(j['piano'] as String?);
       if (piano == null) return null;
       final tasso = j['tasso'];
-      return ImpostazioniInteressi(piano: piano, tassoLordo: tasso is num ? tasso.toDouble() : null);
+      final cambi = <CambioTasso>[
+        if (j['cambi'] case final List elenco)
+          for (final c in elenco)
+            if (c is Map && DateTime.tryParse('${c['dal']}') != null && c['tasso'] is num)
+              CambioTasso(DateTime.parse('${c['dal']}'), (c['tasso'] as num).toDouble()),
+      ]..sort((a, b) => a.dal.compareTo(b.dal));
+      return ImpostazioniInteressi(
+        piano: piano,
+        tassoLordo: tasso is num ? tasso.toDouble() : null,
+        cambi: cambi,
+      );
     } on FormatException {
       return null;
     }
@@ -209,6 +246,7 @@ class ArchivioInteressiDeposito {
           movimenti: await _movimenti(contoId, dal, senzaInteressi: true),
           scaglioni: imp.scaglioni(cointestato: cointestato),
           oggi: adesso,
+          cambi: imp.cambi,
         )) {
           if (m.nettiCent > 0) voluti[idMese(contoId, m.anno, m.mese)] = m;
         }
@@ -292,6 +330,67 @@ class ArchivioInteressiDeposito {
     return scritti;
   }
 
+  /// Descrizione con cui si allinea il saldo a quello della banca (e da cui
+  /// riparte il controllo del tasso).
+  static const descrizioneAllineamento = 'Allineamento al saldo della banca';
+
+  /// Confronta gli interessi calcolati con il saldo vero [saldoBancaCent] del
+  /// giorno [al], dall'ultimo allineamento (o dal saldo di partenza). Null se
+  /// il conto non calcola gli interessi.
+  Future<VerificaTasso?> verifica(String contoId, {required int saldoBancaCent, required DateTime al}) async {
+    final imp = await impostazioni(contoId);
+    final conto = await archivio.db.getOptional(
+      '''
+      SELECT COALESCE(a.saldo_iniziale_cent, 0) AS saldo, a.data_saldo_iniziale, s.tipo AS tipo_spazio
+      FROM accounts a JOIN spaces s ON s.id = a.space_id WHERE a.id = ? AND a.deleted_at IS NULL
+      ''',
+      [contoId],
+    );
+    final partenza = DateTime.tryParse('${conto?['data_saldo_iniziale'] ?? ''}');
+    if (imp == null || conto == null || partenza == null) return null;
+    final giorno = soloGiorno(al);
+    final ultimo = await archivio.db.getOptional(
+      "SELECT MAX(data) AS data FROM transactions WHERE account_id = ? AND deleted_at IS NULL AND stato = 'registrato' "
+      'AND descrizione = ? AND data <= ?',
+      [contoId, descrizioneAllineamento, _data(giorno)],
+    );
+    final allineato = DateTime.tryParse('${ultimo?['data'] ?? ''}');
+    final dal = allineato != null && allineato.isAfter(partenza)
+        ? soloGiorno(allineato)
+        : soloGiorno(partenza);
+    final scaglioni = imp.scaglioni(cointestato: conto['tipo_spazio'] == 'condiviso');
+    final movimenti = await _movimenti(contoId, partenza, senzaInteressi: true);
+    int netti(DateTime fino) => calcolaInteressiDeposito(
+      dal: partenza,
+      saldoInizialeCent: conto['saldo'] as int,
+      movimenti: movimenti,
+      scaglioni: scaglioni,
+      oggi: fino,
+      cambi: imp.cambi,
+    ).fold(0, (t, m) => t + m.nettiCent);
+    // saldo dell'app a fine giornata [al], con gli interessi calcolati fino a quel giorno
+    final interessiFinoAl = netti(giorno);
+    final saldoApp =
+        (conto['saldo'] as int) +
+        movimenti.entries.where((e) => !e.key.isAfter(giorno)).fold<int>(0, (t, e) => t + e.value) +
+        interessiFinoAl;
+    final tasso = imp.cambi.isNotEmpty ? imp.cambi.last.tassoLordo : tassoMedio(saldoApp, scaglioni);
+    return verificaTasso(
+      dal: dal,
+      giorni: giorniTra(dal, giorno),
+      interessiCalcolatiCent: interessiFinoAl - netti(dal),
+      differenzaCent: saldoBancaCent - saldoApp,
+      tassoLordo: tasso,
+    );
+  }
+
+  /// Il tasso lordo e' cambiato: [tasso] da [dal] in poi, e ricalcola.
+  Future<void> cambiaTasso(String contoId, {required DateTime dal, required double tasso}) async {
+    final imp = await impostazioni(contoId);
+    if (imp == null) return;
+    await salva(contoId, imp.conCambio(soloGiorno(dal), tasso));
+  }
+
   /// Somma dei movimenti registrati per giorno da [dal] in poi; con
   /// [senzaInteressi] senza quelli calcolati dall'app.
   Future<Map<DateTime, int>> _movimenti(String contoId, DateTime dal, {bool senzaInteressi = false}) async {
@@ -359,7 +458,12 @@ class ArchivioInteressiDeposito {
     final previsti = <int?>[];
     int? nettiInUnAnno;
     if (scaglioni != null) {
-      final futuri = saldiPrevistiDeposito(dal: oggi, saldoCent: saldo, scaglioni: scaglioni);
+      final futuri = saldiPrevistiDeposito(
+        dal: oggi,
+        saldoCent: saldo,
+        scaglioni: scaglioni,
+        cambi: imp!.cambi,
+      );
       previsti
         ..addAll(List<int?>.filled(saldi.length - 1, null))
         ..addAll(futuri);
@@ -378,6 +482,7 @@ class ArchivioInteressiDeposito {
         movimenti: await _movimenti(contoId, dal, senzaInteressi: true),
         scaglioni: scaglioni,
         oggi: oggi,
+        cambi: imp!.cambi,
       )) {
         if (m.nettiCent <= 0) continue;
         mesi.add(

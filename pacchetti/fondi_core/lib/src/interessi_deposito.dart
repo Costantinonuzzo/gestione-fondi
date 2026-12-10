@@ -37,6 +37,14 @@ class Scaglione {
   final double tassoLordo;
 }
 
+/// Un tasso lordo nuovo (unico su tutto il saldo) dal giorno [dal] in poi:
+/// la banca l'ha cambiato, e l'app se n'e' accorta dal saldo vero.
+class CambioTasso {
+  const CambioTasso(this.dal, this.tassoLordo);
+  final DateTime dal;
+  final double tassoLordo;
+}
+
 /// Tassi lordi del "Deposito senza vincoli" Revolut per piano (foglio
 /// informativo del 15/10/2026). Conti cointestati: un tasso unico per piano.
 /// Metal sopra i 100.000 € ha un secondo tasso non pubblicato: si usa lo stesso.
@@ -122,6 +130,7 @@ List<InteressiMese> calcolaInteressiDeposito({
   required List<Scaglione> scaglioni,
   required DateTime oggi,
   double ritenuta = ritenutaInteressi,
+  List<CambioTasso> cambi = const [],
 }) {
   final inizio = soloGiorno(dal);
   final fine = soloGiorno(oggi);
@@ -132,7 +141,7 @@ List<InteressiMese> calcolaInteressiDeposito({
   });
 
   final mesi = <(int, int), _Mese>{};
-  final maturazione = _Maturazione(scaglioni, ritenuta);
+  final maturazione = _Maturazione(scaglioni, ritenuta, cambi);
   var saldo = saldoInizialeCent;
   var accreditoDomani = 0;
   for (var d = inizio; d.isBefore(fine); d = piuGiorni(d, 1)) {
@@ -167,9 +176,10 @@ List<int> saldiPrevistiDeposito({
   required List<Scaglione> scaglioni,
   int giorni = 365,
   double ritenuta = ritenutaInteressi,
+  List<CambioTasso> cambi = const [],
 }) {
   final inizio = soloGiorno(dal);
-  final maturazione = _Maturazione(scaglioni, ritenuta);
+  final maturazione = _Maturazione(scaglioni, ritenuta, cambi);
   final saldi = <int>[];
   var saldo = saldoCent;
   var accredito = 0;
@@ -185,14 +195,23 @@ List<int> saldiPrevistiDeposito({
 /// Interessi che maturano giorno per giorno: lordo e ritenuta da accreditare
 /// il giorno dopo (0 finche' il lordo accumulato non arriva a 0,01 €).
 class _Maturazione {
-  _Maturazione(this.scaglioni, this.ritenuta);
+  _Maturazione(this.scaglioni, this.ritenuta, List<CambioTasso> cambi)
+      : cambi = [...cambi]..sort((a, b) => a.dal.compareTo(b.dal));
   final List<Scaglione> scaglioni;
   final double ritenuta;
+  final List<CambioTasso> cambi;
   var _lordo = 0.0;
   var _ritenuta = 0.0;
 
+  List<Scaglione> _scaglioni(DateTime d) {
+    for (final c in cambi.reversed) {
+      if (!soloGiorno(c.dal).isAfter(d)) return [Scaglione(null, c.tassoLordo)];
+    }
+    return scaglioni;
+  }
+
   (int lordo, int tasse) giorno(DateTime d, int saldo) {
-    _lordo += lordoAnnuo(saldo, scaglioni) / giorniAnno(d.year);
+    _lordo += lordoAnnuo(saldo, _scaglioni(d)) / giorniAnno(d.year);
     // sotto 0,01 € non si accredita nulla: si accumula per i giorni dopo
     final lordo = (_lordo + 1e-9).floor();
     if (lordo < 1) return (0, 0);
@@ -216,4 +235,90 @@ class _Mese {
     giorni++;
     ultimo = giorno;
   }
+}
+
+/// Com'e' andato il confronto tra gli interessi calcolati e il saldo vero.
+enum EsitoTasso {
+  /// Troppo pochi giorni o interessi per dire qualcosa.
+  pocoTempo,
+
+  /// Il saldo vero torna con gli interessi calcolati.
+  inLinea,
+
+  /// La differenza si spiega con un tasso diverso: [VerificaTasso.tassoStimato].
+  tassoDiverso,
+
+  /// Differenza troppo grande per essere il tasso: manca un movimento.
+  nonSpiegabile,
+}
+
+class VerificaTasso {
+  const VerificaTasso({
+    required this.esito,
+    required this.dal,
+    required this.giorni,
+    required this.interessiCalcolatiCent,
+    required this.differenzaCent,
+    required this.tassoLordo,
+    this.tassoStimato,
+  });
+
+  final EsitoTasso esito;
+
+  /// Inizio del periodo confrontato (saldo di partenza o ultimo allineamento).
+  final DateTime dal;
+  final int giorni;
+
+  /// Interessi netti calcolati dall'app nel periodo.
+  final int interessiCalcolatiCent;
+
+  /// Saldo della banca meno saldo dell'app.
+  final int differenzaCent;
+
+  /// Tasso lordo usato dall'app (medio, con piu' fasce).
+  final double tassoLordo;
+
+  /// Tasso lordo che spiega il saldo vero, a passi di 0,05 (solo con [EsitoTasso.tassoDiverso]).
+  final double? tassoStimato;
+
+  /// Interessi netti veri del periodo (calcolati piu' la differenza).
+  int get interessiVeriCent => interessiCalcolatiCent + differenzaCent;
+}
+
+/// Giorni minimi per stimare il tasso dal saldo vero.
+const giorniMinimiVerificaTasso = 14;
+
+/// Confronta gli interessi netti calcolati in [giorni] giorni con la
+/// differenza tra il saldo della banca e quello dell'app. Gli interessi sono
+/// proporzionali al tasso, quindi tasso vero = tasso x interessi veri /
+/// interessi calcolati; se il risultato e' fuori misura (negativo, piu' del
+/// doppio) la differenza viene da un movimento mancante, non dal tasso.
+VerificaTasso verificaTasso({
+  required DateTime dal,
+  required int giorni,
+  required int interessiCalcolatiCent,
+  required int differenzaCent,
+  required double tassoLordo,
+}) {
+  VerificaTasso esito(EsitoTasso e, [double? stimato]) => VerificaTasso(
+        esito: e,
+        dal: dal,
+        giorni: giorni,
+        interessiCalcolatiCent: interessiCalcolatiCent,
+        differenzaCent: differenzaCent,
+        tassoLordo: tassoLordo,
+        tassoStimato: stimato,
+      );
+  // arrotondamenti dei centesimi giorno per giorno: qualche centesimo e' normale
+  final tolleranza = (interessiCalcolatiCent * 0.02).round().clamp(3, 1 << 31);
+  if (differenzaCent.abs() <= tolleranza) return esito(EsitoTasso.inLinea);
+  final veri = interessiCalcolatiCent + differenzaCent;
+  if (veri < 0 || veri > interessiCalcolatiCent * 2) {
+    // da 1 € in su non e' il tasso: manca un versamento o un prelievo
+    return esito(differenzaCent.abs() >= 100 ? EsitoTasso.nonSpiegabile : EsitoTasso.pocoTempo);
+  }
+  if (giorni < giorniMinimiVerificaTasso || interessiCalcolatiCent < 100) return esito(EsitoTasso.pocoTempo);
+  final stimato = (tassoLordo * veri / interessiCalcolatiCent / 0.05).round() * 0.05;
+  if ((stimato - tassoLordo).abs() < 0.025) return esito(EsitoTasso.inLinea);
+  return esito(EsitoTasso.tassoDiverso, double.parse(stimato.toStringAsFixed(2)));
 }

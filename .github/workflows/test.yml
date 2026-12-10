@@ -122,6 +122,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # librerie Gradle tenute da una build all'altra: meno download da Maven Central (errori 429)
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle*
+            app/android/gradle/wrapper/gradle-wrapper.properties
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
