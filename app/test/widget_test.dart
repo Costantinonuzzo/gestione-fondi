@@ -210,7 +210,9 @@ void main() {
     await tester.tap(find.text('Profilo').first);
     await attendi(tester);
     expect(find.text('Registro degli errori'), findsNothing);
-    await tester.ensureVisible(find.text('Avanzate'));
+    // la voce sta in fondo alla pagina: si scorre finche' e' tutta sullo schermo
+    await tester.scrollUntilVisible(find.text('Avanzate'), 120, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Avanzate'));
     await aspetta(tester, find.text('Registro degli errori'));
     expect(find.text('Registro degli errori'), findsOneWidget);
