@@ -74,7 +74,11 @@ class _SceltaVoceState extends State<_SceltaVoce> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Che pagamento è?'),
-        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          tooltip: 'Chiudi',
+          onPressed: () => Navigator.pop(context),
+        ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(64),
           child: Padding(

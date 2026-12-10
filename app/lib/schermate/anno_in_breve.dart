@@ -404,13 +404,16 @@ class _Categorie extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: (c.valore.attualeCent / r.uscite.attualeCent).clamp(0, 1).toDouble(),
-                  minHeight: 6,
-                  color: colore,
-                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+              ExcludeSemantics(
+                // la riga sopra dice gia' importo e percento
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: (c.valore.attualeCent / r.uscite.attualeCent).clamp(0, 1).toDouble(),
+                    minHeight: 6,
+                    color: colore,
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  ),
                 ),
               ),
               const SizedBox(height: 10),

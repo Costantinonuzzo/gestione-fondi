@@ -10,6 +10,7 @@ import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
 import '../configurazione.dart';
+import '../dati/accessibilita.dart';
 import '../dati/archivio.dart';
 import '../dati/aspetto.dart';
 import '../dati/servizi.dart';
@@ -268,6 +269,7 @@ class _ProfiloState extends State<Profilo> {
             icona: Icons.info_outline,
             children: [
               if (servizi.aspetto case final aspetto?) _SceltaAspetto(aspetto),
+              if (servizi.accessibilita case final accessibilita?) _SceltaAccessibilita(accessibilita),
               SezioneVersione(controllo: servizi.aggiornamenti),
               Card(
                 child: ListTile(
@@ -321,6 +323,60 @@ class _SceltaAspetto extends StatelessWidget {
               selected: {modo},
               onSelectionChanged: (v) => aspetto.imposta(v.first),
             ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Testo piu' grande e contrasto alto, in aggiunta alle impostazioni del sistema.
+class _SceltaAccessibilita extends StatelessWidget {
+  const _SceltaAccessibilita(this.accessibilita);
+  final Accessibilita accessibilita;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ValueListenableBuilder<ImpostazioniAccessibilita>(
+      valueListenable: accessibilita,
+      builder: (context, v, _) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    IconaModulo(Icons.text_fields, colore: ColoriApp.of(context).menta),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Text('Dimensione del testo', style: Theme.of(context).textTheme.bodyLarge),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SegmentedButton<DimensioneTesto>(
+                  showSelectedIcon: false,
+                  // a tutta larghezza: sul telefono le tre voci non ci starebbero accanto al titolo
+                  expandedInsets: EdgeInsets.zero,
+                  segments: [
+                    for (final d in DimensioneTesto.values) ButtonSegment(value: d, label: Text(d.nome)),
+                  ],
+                  selected: {v.testo},
+                  onSelectionChanged: (s) => accessibilita.imposta(v.copyWith(testo: s.first)),
+                ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            secondary: IconaModulo(Icons.contrast, colore: ColoriApp.of(context).blu),
+            title: const Text('Contrasto alto'),
+            subtitle: const Text(
+              'Testi secondari e bordi più marcati. Si attiva anche quando lo chiede il sistema',
+            ),
+            value: v.altoContrasto,
+            onChanged: (on) => accessibilita.imposta(v.copyWith(altoContrasto: on)),
           ),
         ],
       ),

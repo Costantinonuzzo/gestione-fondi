@@ -134,6 +134,7 @@ class _Barra extends StatelessWidget {
         minHeight: 8,
         color: colore,
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+        semanticsLabel: 'Quota raggiunta',
       ),
     );
   }

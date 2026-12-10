@@ -93,7 +93,11 @@ class _SceltaCategoriaState extends State<_SceltaCategoria> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scegli la categoria'),
-        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          tooltip: 'Chiudi',
+          onPressed: () => Navigator.pop(context),
+        ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(112),
           child: Padding(

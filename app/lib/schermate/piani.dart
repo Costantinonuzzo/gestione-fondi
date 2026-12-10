@@ -94,6 +94,7 @@ class _Barretta extends StatelessWidget {
         minHeight: 8,
         color: colore,
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+        semanticsLabel: 'Quota usata',
       ),
     );
   }

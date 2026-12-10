@@ -10,12 +10,28 @@ import 'package:material_ui/material_ui.dart';
 abstract final class TemaApp {
   static const carattere = 'Inter';
 
-  static ThemeData chiaro() => _tema(_schemaChiaro, ColoriApp.chiaro);
-  static ThemeData scuro() => _tema(_schemaScuro, ColoriApp.scuro);
+  /// Con [altoContrasto] i testi secondari e i bordi sono piu' marcati: per chi
+  /// lo chiede nelle impostazioni del sistema o in Profilo > App.
+  static ThemeData chiaro({bool altoContrasto = false}) =>
+      _tema(altoContrasto ? _piuContrasto(_schemaChiaro) : _schemaChiaro, ColoriApp.chiaro, altoContrasto);
+  static ThemeData scuro({bool altoContrasto = false}) =>
+      _tema(altoContrasto ? _piuContrasto(_schemaScuro) : _schemaScuro, ColoriApp.scuro, altoContrasto);
+
+  /// Testo secondario come quello principale, bordi e linee piu' scuri (o piu'
+  /// chiari sul tema scuro): il resto del tema resta uguale.
+  static ColorScheme _piuContrasto(ColorScheme s) {
+    final scuro = s.brightness == Brightness.dark;
+    return s.copyWith(
+      onSurfaceVariant: s.onSurface,
+      outline: scuro ? const Color(0xFFC5C6DA) : const Color(0xFF4B4D63),
+      outlineVariant: scuro ? const Color(0xFF7C7E96) : const Color(0xFF8A8CA3),
+    );
+  }
 
   static const _schemaChiaro = ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF3D63C9),
+    // blu che resta leggibile (almeno 4,5:1) anche sui riquadri lilla e sul velo
+    primary: Color(0xFF3254B8),
     onPrimary: Color(0xFFFFFFFF),
     primaryContainer: Color(0xFFDCE5FF),
     onPrimaryContainer: Color(0xFF152C6B),
@@ -49,7 +65,7 @@ abstract final class TemaApp {
     inverseSurface: Color(0xFF2F3042),
     onInverseSurface: Color(0xFFF1F0FA),
     inversePrimary: Color(0xFFA9C1FF),
-    surfaceTint: Color(0xFF3D63C9),
+    surfaceTint: Color(0xFF3254B8),
   );
 
   static const _schemaScuro = ColorScheme(
@@ -114,11 +130,13 @@ abstract final class TemaApp {
     );
   }
 
-  static ThemeData _tema(ColorScheme s, ColoriApp colori) {
+  static ThemeData _tema(ColorScheme s, ColoriApp colori, bool altoContrasto) {
     final scuro = s.brightness == Brightness.dark;
     final base = ThemeData(colorScheme: s, fontFamily: carattere, useMaterial3: true);
     final testi = _testi(base.textTheme);
-    final bordoScheda = s.outlineVariant.withValues(alpha: scuro ? 0.7 : 0.75);
+    final bordoScheda = altoContrasto
+        ? s.outlineVariant
+        : s.outlineVariant.withValues(alpha: scuro ? 0.7 : 0.75);
     final angoli = BorderRadius.circular(20);
     final campo = BorderRadius.circular(14);
     // le schede risaltano sullo sfondo: bianche su lilla chiaro, grigio-blu sul blu notte
@@ -355,7 +373,7 @@ class ColoriApp extends ThemeExtension<ColoriApp> {
     testoSuGradiente: Color(0xFF1B1C2B),
     velo: Color(0x99FFFFFF),
     accenti: [
-      Color(0xFF3D63C9),
+      Color(0xFF3254B8),
       Color(0xFF7150C4),
       Color(0xFF1B7A62),
       Color(0xFFB4532A),

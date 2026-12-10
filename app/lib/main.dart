@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'comune/tema.dart';
 import 'configurazione.dart';
 import 'dati/archivio.dart';
+import 'dati/accessibilita.dart';
 import 'dati/aspetto.dart';
 import 'dati/aggiornamenti.dart';
 import 'dati/avvisi.dart';
@@ -84,6 +85,8 @@ Future<void> main() async {
   await blocco.carica();
   final aspetto = Aspetto(db);
   await aspetto.carica();
+  final accessibilita = Accessibilita(db);
+  await accessibilita.carica();
 
   runApp(
     Servizi(
@@ -97,6 +100,7 @@ Future<void> main() async {
       aggiornamenti: aggiornamenti,
       lettore: lettoreDelDispositivo(),
       aspetto: aspetto,
+      accessibilita: accessibilita,
       child: const GestioneFondiApp(),
     ),
   );
@@ -143,20 +147,30 @@ class GestioneFondiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final aspetto = Servizi.maybeOf(context)?.aspetto;
-    if (aspetto == null) return _app(modo);
-    return ValueListenableBuilder<ThemeMode>(valueListenable: aspetto, builder: (context, m, _) => _app(m));
+    final servizi = Servizi.maybeOf(context);
+    final aspetto = servizi?.aspetto;
+    final accessibilita = servizi?.accessibilita;
+    final ascolta = <Listenable>[?aspetto, ?accessibilita];
+    if (ascolta.isEmpty) return _app(modo, const ImpostazioniAccessibilita());
+    return ListenableBuilder(
+      listenable: Listenable.merge(ascolta),
+      builder: (context, _) =>
+          _app(aspetto?.value ?? modo, accessibilita?.value ?? const ImpostazioniAccessibilita()),
+    );
   }
 
-  Widget _app(ThemeMode modo) {
+  Widget _app(ThemeMode modo, ImpostazioniAccessibilita accessibilita) {
     return MaterialApp(
       title: 'Gestione Fondi',
       debugShowCheckedModeBanner: false,
       locale: const Locale('it', 'IT'),
       supportedLocales: const [Locale('it', 'IT')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: TemaApp.chiaro(),
-      darkTheme: TemaApp.scuro(),
+      theme: TemaApp.chiaro(altoContrasto: accessibilita.altoContrasto),
+      darkTheme: TemaApp.scuro(altoContrasto: accessibilita.altoContrasto),
+      // quando il sistema chiede il contrasto alto (Windows, iPhone), l'app lo segue
+      highContrastTheme: TemaApp.chiaro(altoContrasto: true),
+      highContrastDarkTheme: TemaApp.scuro(altoContrasto: true),
       themeMode: modo,
       home: home,
       // Esc chiude anche le pagine intere, non solo dialoghi e fogli
@@ -165,8 +179,17 @@ class GestioneFondiApp extends StatelessWidget {
         ...WidgetsApp.defaultActions,
         _ChiudiIntent: CallbackAction<_ChiudiIntent>(onInvoke: _chiudi),
       },
-      // PIN o impronta sopra a tutte le pagine
-      builder: (context, child) => CopriBlocco(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) {
+        // PIN o impronta sopra a tutte le pagine
+        final pagina = CopriBlocco(child: child ?? const SizedBox.shrink());
+        if (accessibilita.testo.fattore == 1) return pagina;
+        // testo piu' grande di quello del sistema, se scelto in Profilo
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(textScaler: ScalaTesto(mq.textScaler, accessibilita.testo.fattore)),
+          child: pagina,
+        );
+      },
     );
   }
 }

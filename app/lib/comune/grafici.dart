@@ -120,7 +120,8 @@ class BarreOrdinate extends StatelessWidget {
             onTap: v.onTap,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              // 48 punti di altezza: la riga si tocca bene anche col dito
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: Row(
                 children: [
                   Icon(v.icona ?? Icons.label_outline, size: 20, color: v.coloreIcona),
@@ -292,7 +293,10 @@ class ColonneMensili extends StatelessWidget {
               const sopra = 10.0; // spazio per l'etichetta della linea piu' alta
               final area = v.maxHeight - 24 - sopra; // sotto: i nomi dei mesi
               // colonne strette (telefono): un nome di mese ogni due o tre, l'ultimo sempre
-              final passo = _passoEtichette((v.maxWidth - 58) / punti.length);
+              final larghezzaColonna = (v.maxWidth - 58) / punti.length;
+              final passo = _passoEtichette(larghezzaColonna);
+              // sotto i 44 punti una colonna non si tocca bene: resta il tooltip tenendo premuto
+              final toccabile = onTapMese != null && larghezzaColonna >= 44;
               double y(int i) => sopra + area * (1 - i / linee);
               return Stack(
                 children: [
@@ -330,7 +334,7 @@ class ColonneMensili extends StatelessWidget {
                                         'Risparmio ${euro(p.risparmioCent)}',
                               waitDuration: const Duration(milliseconds: 150),
                               child: InkWell(
-                                onTap: onTapMese == null ? null : () => onTapMese!(p.mese),
+                                onTap: toccabile ? () => onTapMese!(p.mese) : null,
                                 child: Column(
                                   children: [
                                     SizedBox(
@@ -533,128 +537,156 @@ class _LineeSaldiState extends State<LineeSaldi> {
           ),
           const SizedBox(height: 12),
         ],
-        SizedBox(
-          height: widget.altezza,
-          child: LayoutBuilder(
-            builder: (context, v) {
-              final area = v.maxHeight - _sotto - _sopra;
-              double y(int cent) => _sopra + area * (1 - (cent - inizio) / (passo * linee));
-              final n = widget.giorni.length;
-              double x(int i) => _sinistra + (n == 1 ? 0 : (v.maxWidth - _sinistra) * i / (n - 1));
+        // per lo screen reader il grafico e' una frase: periodo, da dove a dove
+        // va ogni serie, minimo e massimo
+        Semantics(
+          label: _descrizione(),
+          container: true,
+          excludeSemantics: true,
+          child: SizedBox(
+            height: widget.altezza,
+            child: LayoutBuilder(
+              builder: (context, v) {
+                final area = v.maxHeight - _sotto - _sopra;
+                double y(int cent) => _sopra + area * (1 - (cent - inizio) / (passo * linee));
+                final n = widget.giorni.length;
+                double x(int i) => _sinistra + (n == 1 ? 0 : (v.maxWidth - _sinistra) * i / (n - 1));
 
-              // etichette dei giorni: inizio mese, o una a settimana nei periodi brevi
-              final etichette = <(int, String)>[];
-              final breve = n <= 45;
-              double ultima = -100;
-              for (var i = 0; i < n; i++) {
-                final g = widget.giorni[i];
-                final segna = breve ? (i % 7 == 0) : g.day == 1;
-                if (segna && x(i) - ultima >= 44) {
-                  etichette.add((i, breve ? _giornoMese.format(g) : _mese.format(g)));
-                  ultima = x(i);
+                // etichette dei giorni: inizio mese, o una a settimana nei periodi brevi
+                final etichette = <(int, String)>[];
+                final breve = n <= 45;
+                double ultima = -100;
+                for (var i = 0; i < n; i++) {
+                  final g = widget.giorni[i];
+                  final segna = breve ? (i % 7 == 0) : g.day == 1;
+                  if (segna && x(i) - ultima >= 44) {
+                    etichette.add((i, breve ? _giornoMese.format(g) : _mese.format(g)));
+                    ultima = x(i);
+                  }
                 }
-              }
 
-              final i = _indice;
-              return MouseRegion(
-                onHover: (e) => _punta(e.localPosition, v.maxWidth),
-                onExit: (_) => setState(() => _indice = null),
-                child: GestureDetector(
-                  onPanDown: (e) => _punta(e.localPosition, v.maxWidth),
-                  onPanUpdate: (e) => _punta(e.localPosition, v.maxWidth),
-                  onPanEnd: (_) => setState(() => _indice = null),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _PittoreLinee(
-                            serie: widget.serie,
-                            fascia: widget.fascia,
-                            x: x,
-                            y: y,
-                            righe: [for (var k = 0; k <= linee; k++) y(inizio + passo * k)],
-                            sinistra: _sinistra,
-                            fondo: _sopra + area,
-                            griglia: colori.griglia,
-                            superficie: schema.surface,
-                            indice: i,
-                            croce: schema.onSurfaceVariant,
+                final i = _indice;
+                return MouseRegion(
+                  onHover: (e) => _punta(e.localPosition, v.maxWidth),
+                  onExit: (_) => setState(() => _indice = null),
+                  child: GestureDetector(
+                    onPanDown: (e) => _punta(e.localPosition, v.maxWidth),
+                    onPanUpdate: (e) => _punta(e.localPosition, v.maxWidth),
+                    onPanEnd: (_) => setState(() => _indice = null),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _PittoreLinee(
+                              serie: widget.serie,
+                              fascia: widget.fascia,
+                              x: x,
+                              y: y,
+                              righe: [for (var k = 0; k <= linee; k++) y(inizio + passo * k)],
+                              sinistra: _sinistra,
+                              fondo: _sopra + area,
+                              griglia: colori.griglia,
+                              superficie: schema.surface,
+                              indice: i,
+                              croce: schema.onSurfaceVariant,
+                            ),
                           ),
                         ),
-                      ),
-                      for (var k = 0; k <= linee; k++)
-                        Positioned(
-                          left: 0,
-                          width: _sinistra - 6,
-                          top: y(inizio + passo * k) - 8,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerRight,
-                            child: Text(asse[k], maxLines: 1, style: testo.labelSmall),
+                        for (var k = 0; k <= linee; k++)
+                          Positioned(
+                            left: 0,
+                            width: _sinistra - 6,
+                            top: y(inizio + passo * k) - 8,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(asse[k], maxLines: 1, style: testo.labelSmall),
+                            ),
                           ),
-                        ),
-                      for (final (k, etichetta) in etichette)
-                        Positioned(
-                          left: x(k) - 30,
-                          width: 60,
-                          bottom: 0,
-                          height: _sotto - 4,
-                          child: Text(etichetta, textAlign: TextAlign.center, style: testo.labelSmall),
-                        ),
-                      if (i != null)
-                        Positioned(
-                          left: x(i) > v.maxWidth / 2 ? null : x(i) + 12,
-                          right: x(i) > v.maxWidth / 2 ? v.maxWidth - x(i) + 12 : null,
-                          top: _sopra,
-                          child: IgnorePointer(
-                            child: Material(
-                              elevation: 2,
-                              color: schema.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(_dataLunga.format(widget.giorni[i]), style: testo.labelMedium),
-                                    for (final s in widget.serie)
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 8,
-                                            height: 8,
-                                            decoration: BoxDecoration(
-                                              color: s.colore,
-                                              shape: BoxShape.circle,
+                        for (final (k, etichetta) in etichette)
+                          Positioned(
+                            left: x(k) - 30,
+                            width: 60,
+                            bottom: 0,
+                            height: _sotto - 4,
+                            child: Text(etichetta, textAlign: TextAlign.center, style: testo.labelSmall),
+                          ),
+                        if (i != null)
+                          Positioned(
+                            left: x(i) > v.maxWidth / 2 ? null : x(i) + 12,
+                            right: x(i) > v.maxWidth / 2 ? v.maxWidth - x(i) + 12 : null,
+                            top: _sopra,
+                            child: IgnorePointer(
+                              child: Material(
+                                elevation: 2,
+                                color: schema.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(_dataLunga.format(widget.giorni[i]), style: testo.labelMedium),
+                                      for (final s in widget.serie)
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 8,
+                                              height: 8,
+                                              decoration: BoxDecoration(
+                                                color: s.colore,
+                                                shape: BoxShape.circle,
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            '${s.nome}  ${s.valori[i] == null ? '–' : euro(s.valori[i]!)}',
-                                            style: testo.bodySmall?.copyWith(
-                                              fontFeatures: const [FontFeature.tabularFigures()],
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              '${s.nome}  ${s.valori[i] == null ? '–' : euro(s.valori[i]!)}',
+                                              style: testo.bodySmall?.copyWith(
+                                                fontFeatures: const [FontFeature.tabularFigures()],
+                                              ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                  ],
+                                          ],
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ],
     );
+  }
+
+  String _descrizione() {
+    final g = widget.giorni;
+    final b = StringBuffer('Grafico dal ${_dataLunga.format(g.first)} al ${_dataLunga.format(g.last)}.');
+    for (final s in widget.serie) {
+      final valori = s.valori.whereType<int>().toList();
+      if (valori.isEmpty) continue;
+      b.write(
+        ' ${s.nome}: da ${euro(valori.first)} a ${euro(valori.last)}, '
+        'minimo ${euro(valori.reduce(math.min))}, massimo ${euro(valori.reduce(math.max))}.',
+      );
+    }
+    if (widget.fascia case final f?) {
+      final basso = f.basso.whereType<int>().toList();
+      final alto = f.alto.whereType<int>().toList();
+      if (basso.isNotEmpty && alto.isNotEmpty) {
+        b.write(' ${f.nome}: alla fine tra ${euro(basso.last)} e ${euro(alto.last)}.');
+      }
+    }
+    return b.toString();
   }
 }
 

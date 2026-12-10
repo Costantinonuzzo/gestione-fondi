@@ -167,6 +167,7 @@ class _Barra extends StatelessWidget {
         minHeight: 8,
         color: colore,
         backgroundColor: sfondo ?? Theme.of(context).colorScheme.surfaceContainerHighest,
+        semanticsLabel: 'Avanzamento',
       ),
     );
   }

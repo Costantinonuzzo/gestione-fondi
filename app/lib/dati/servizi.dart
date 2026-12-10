@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'aggiornamenti.dart';
 import 'archivio.dart';
+import 'accessibilita.dart';
 import 'aspetto.dart';
 import 'avvisi.dart';
 import 'banca.dart';
@@ -25,6 +26,7 @@ class Servizi extends InheritedWidget {
     this.aggiornamenti,
     this.lettore,
     this.aspetto,
+    this.accessibilita,
     required super.child,
   });
 
@@ -55,6 +57,9 @@ class Servizi extends InheritedWidget {
   /// Tema chiaro o scuro scelto in Profilo; senza, segue il sistema.
   final Aspetto? aspetto;
 
+  /// Dimensione del testo e contrasto scelti in Profilo; senza, quelli del sistema.
+  final Accessibilita? accessibilita;
+
   static Servizi of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<Servizi>();
     assert(s != null, 'Servizi non trovato nell\'albero dei widget');
@@ -74,5 +79,6 @@ class Servizi extends InheritedWidget {
       blocco != oldWidget.blocco ||
       aggiornamenti != oldWidget.aggiornamenti ||
       lettore != oldWidget.lettore ||
-      aspetto != oldWidget.aspetto;
+      aspetto != oldWidget.aspetto ||
+      accessibilita != oldWidget.accessibilita;
 }

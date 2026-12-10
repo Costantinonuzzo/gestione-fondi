@@ -25,7 +25,11 @@ class TitoloGruppo extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(titolo, style: testo.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            // per lo screen reader e' un'intestazione: si salta di gruppo in gruppo
+            child: Semantics(
+              header: true,
+              child: Text(titolo, style: testo.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            ),
           ),
           if (azione != null)
             TextButton(

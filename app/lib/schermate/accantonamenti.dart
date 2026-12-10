@@ -286,13 +286,16 @@ class _RigaVoce extends StatelessWidget {
                 style: testo.bodySmall,
               ),
               const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: v.quota.clamp(0, 1).toDouble(),
-                  minHeight: 8,
-                  color: schema.primary,
-                  backgroundColor: schema.surfaceContainerHighest,
+              ExcludeSemantics(
+                // la riga sotto dice gia' quanto e' da parte e in percento
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: v.quota.clamp(0, 1).toDouble(),
+                    minHeight: 8,
+                    color: schema.primary,
+                    backgroundColor: schema.surfaceContainerHighest,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),

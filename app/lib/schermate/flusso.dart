@@ -5,6 +5,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/fab.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
 import '../comune/sezione.dart';
@@ -480,29 +481,37 @@ class _TabCalendarioState extends State<TabCalendario> with AutomaticKeepAliveCl
     super.build(context);
     final testo = Theme.of(context).textTheme;
     final ultimo = DateTime(widget.oggi.year, widget.oggi.month);
+    // sul telefono la pagina ha margini stretti, cosi' le caselle del calendario
+    // arrivano a 48 punti; il resto rientra di 10 punti come nelle altre pagine
+    final stretto = schermoStretto(context);
+    final lato = stretto ? 6.0 : 16.0;
+    final interno = EdgeInsets.symmetric(horizontal: stretto ? 10 : 0);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(lato, 16, lato, 16),
       children: [
-        const SceltaSezione(padding: EdgeInsets.only(bottom: 8)),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            _Selettore(
-              titolo: _maiuscola(_formatoMese.format(_mese)),
-              indietro: () => _cambia(() => _mese = DateTime(_mese.year, _mese.month - 1)),
-              avanti: _mese.isBefore(ultimo)
-                  ? () => _cambia(() => _mese = DateTime(_mese.year, _mese.month + 1))
-                  : null,
-            ),
-            FilterChip(
-              label: const Text('Senza spese fisse'),
-              tooltip: 'Togli affitto, bollette e le altre scadenze per vedere le spese di tutti i giorni',
-              selected: _senzaFisse,
-              onSelected: (v) => _cambia(() => _senzaFisse = v),
-            ),
-          ],
+        SceltaSezione(padding: interno.copyWith(bottom: 8)),
+        Padding(
+          padding: interno,
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              _Selettore(
+                titolo: _maiuscola(_formatoMese.format(_mese)),
+                indietro: () => _cambia(() => _mese = DateTime(_mese.year, _mese.month - 1)),
+                avanti: _mese.isBefore(ultimo)
+                    ? () => _cambia(() => _mese = DateTime(_mese.year, _mese.month + 1))
+                    : null,
+              ),
+              FilterChip(
+                label: const Text('Senza spese fisse'),
+                tooltip: 'Togli affitto, bollette e le altre scadenze per vedere le spese di tutti i giorni',
+                selected: _senzaFisse,
+                onSelected: (v) => _cambia(() => _senzaFisse = v),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 8),
         StreamBuilder<CalendarioSpese>(
@@ -522,18 +531,21 @@ class _TabCalendarioState extends State<TabCalendario> with AutomaticKeepAliveCl
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      [
-                        'Speso ${euro(c.totaleCent)} in ${c.giorniConSpese} giorni.',
-                        '${c.giorniSenzaSpese(widget.oggi)} giorni senza spese.',
-                        if (caro != null) 'Il più caro: ${caro.giorno.day} (${euro(caro.spesoCent)}).',
-                      ].join(' '),
-                      style: testo.bodyMedium,
+                    Padding(
+                      padding: interno,
+                      child: Text(
+                        [
+                          'Speso ${euro(c.totaleCent)} in ${c.giorniConSpese} giorni.',
+                          '${c.giorniSenzaSpese(widget.oggi)} giorni senza spese.',
+                          if (caro != null) 'Il più caro: ${caro.giorno.day} (${euro(caro.spesoCent)}).',
+                        ].join(' '),
+                        style: testo.bodyMedium,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     GrigliaCalendario(c, oggi: widget.oggi, onTap: _apriGiorno),
                     const SizedBox(height: 12),
-                    const LegendaCalendario(),
+                    Padding(padding: interno, child: const LegendaCalendario()),
                   ],
                 ),
               ),
@@ -548,6 +560,13 @@ class _TabCalendarioState extends State<TabCalendario> with AutomaticKeepAliveCl
 const _giorniSettimana = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 
 /// Colore della casella: un solo tono, dal piu' chiaro al piu' scuro.
+/// Rapporto di contrasto WCAG tra due colori.
+double _contrasto(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
 Color _coloreLivello(BuildContext context, int livello) {
   final schema = Theme.of(context).colorScheme;
   if (livello == 0) return schema.surfaceContainerHighest;
@@ -577,8 +596,11 @@ class GrigliaCalendario extends StatelessWidget {
         () {
           final futuro = g.giorno.isAfter(o);
           final sfondo = _coloreLivello(context, g.livello);
-          final chiaro = ThemeData.estimateBrightnessForColor(sfondo) == Brightness.dark;
-          final colTesto = chiaro ? Colors.white : schema.onSurface;
+          // il testo e' bianco solo se sullo sfondo si legge meglio del colore normale
+          // (sull'arancione pieno il bianco arriva a 2,9:1, il testo scuro a 5,8:1)
+          final colTesto = _contrasto(Colors.white, sfondo) > _contrasto(schema.onSurface, sfondo)
+              ? Colors.white
+              : schema.onSurface;
           return Tooltip(
             message: g.spesoCent == 0
                 ? '${g.giorno.day}: nessuna spesa'
@@ -597,23 +619,33 @@ class GrigliaCalendario extends StatelessWidget {
                         )
                       : null,
                   padding: const EdgeInsets.all(4),
+                  // col testo grande le due righe si rimpiccioliscono invece di uscire dalla casella
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${g.giorno.day}',
-                        style: testo.labelSmall?.copyWith(
-                          color: futuro ? schema.onSurfaceVariant : colTesto,
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topLeft,
+                          child: Text(
+                            '${g.giorno.day}',
+                            style: testo.labelSmall?.copyWith(
+                              color: futuro ? schema.onSurfaceVariant : colTesto,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
-                      const Spacer(),
                       if (g.spesoCent > 0)
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            euroCompatto(g.spesoCent),
-                            style: testo.labelSmall?.copyWith(color: colTesto),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.bottomLeft,
+                            child: Text(
+                              euroCompatto(g.spesoCent),
+                              style: testo.labelSmall?.copyWith(color: colTesto),
+                            ),
                           ),
                         ),
                     ],
@@ -624,32 +656,39 @@ class GrigliaCalendario extends StatelessWidget {
           );
         }(),
     ];
-    return Column(
-      children: [
-        Row(
+    // sul telefono le caselle stanno piu' vicine, cosi' arrivano a 48 punti
+    // (la pagina stringe i margini apposta)
+    return LayoutBuilder(
+      builder: (context, vincoli) {
+        final spazio = vincoli.maxWidth < 7 * 48 + 6 * 4 ? 2.0 : 4.0;
+        return Column(
           children: [
-            for (final g in _giorniSettimana)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    g,
-                    textAlign: TextAlign.center,
-                    style: testo.labelSmall?.copyWith(color: schema.onSurfaceVariant),
+            Row(
+              children: [
+                for (final g in _giorniSettimana)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        g,
+                        textAlign: TextAlign.center,
+                        style: testo.labelSmall?.copyWith(color: schema.onSurfaceVariant),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+              ],
+            ),
+            GridView.count(
+              crossAxisCount: 7,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: spazio,
+              crossAxisSpacing: spazio,
+              children: caselle,
+            ),
           ],
-        ),
-        GridView.count(
-          crossAxisCount: 7,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-          children: caselle,
-        ),
-      ],
+        );
+      },
     );
   }
 }
