@@ -14,9 +14,17 @@ import '../dati/servizi.dart';
 enum TipoInserimento { spesa, entrata, trasferimento }
 
 /// Apre la scheda per inserire a mano una spesa, un'entrata o un trasferimento.
-Future<void> apriNuovoMovimento(BuildContext context, {TipoInserimento tipo = TipoInserimento.spesa}) =>
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => SchedaMovimento(tipo: tipo)));
+/// Con [contoId] parte da quel conto (es. dalla pagina dei contanti).
+Future<void> apriNuovoMovimento(
+  BuildContext context, {
+  TipoInserimento tipo = TipoInserimento.spesa,
+  String? contoId,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    fullscreenDialog: true,
+    builder: (_) => SchedaMovimento(tipo: tipo, contoId: contoId),
+  ),
+);
 
 /// Apre la modifica di un movimento inserito a mano.
 Future<void> apriModificaMovimento(BuildContext context, VoceMovimento m) =>
@@ -25,9 +33,12 @@ Future<void> apriModificaMovimento(BuildContext context, VoceMovimento m) =>
 
 /// Inserimento o modifica di un movimento a mano.
 class SchedaMovimento extends StatefulWidget {
-  const SchedaMovimento({super.key, this.tipo = TipoInserimento.spesa, this.modifica});
+  const SchedaMovimento({super.key, this.tipo = TipoInserimento.spesa, this.modifica, this.contoId});
   final TipoInserimento tipo;
   final VoceMovimento? modifica;
+
+  /// Conto da proporre al posto di quello predefinito.
+  final String? contoId;
 
   @override
   State<SchedaMovimento> createState() => _SchedaMovimentoState();
@@ -132,6 +143,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
         if (c.id != diverso) c,
     ];
     if (validi.isEmpty) return null;
+    if (widget.contoId case final scelto? when validi.any((c) => c.id == scelto)) return scelto;
     if (_tipo == TipoInserimento.spesa) {
       final contanti = validi.where((c) => c.tipo == 'contanti').firstOrNull;
       if (contanti != null) return contanti.id;

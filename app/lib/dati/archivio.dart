@@ -13,6 +13,7 @@ import 'consigli.dart';
 import 'giacenze.dart';
 import 'interessi_deposito.dart';
 import 'cambi.dart';
+import 'contanti.dart';
 import 'investimenti.dart';
 import 'mutui.dart';
 import 'stagionalita.dart';
@@ -357,6 +358,7 @@ class Archivio {
   late final rate = ArchivioRate(this);
   late final mutui = ArchivioMutui(this);
   late final investimenti = ArchivioInvestimenti(this);
+  late final contanti = ArchivioContanti(this);
   late final cambi = ArchivioCambi(this);
   late final stagionalita = ArchivioStagionalita(this);
   late final fondoEmergenza = ArchivioFondoEmergenza(this);
@@ -1180,6 +1182,40 @@ class Archivio {
         });
       }
       return giroconto;
+    });
+  }
+
+  /// Un movimento che non e' ne' spesa ne' entrata e non ha un altro conto
+  /// dall'altra parte: contanti prestati a qualcuno o tornati indietro.
+  /// [importoCent] con segno: negativo esce dal conto, positivo entra.
+  Future<String> creaGirocontoSemplice({
+    required String accountId,
+    required int importoCent,
+    required DateTime data,
+    required String descrizione,
+    String? note,
+  }) {
+    if (importoCent == 0) throw ArgumentError('Importo non valido');
+    final utente = _utente;
+    return db.writeTransaction((tx) async {
+      final info = await _infoConto(tx.getAll, accountId);
+      final id = _uuid.v4();
+      await _inserisci(tx.execute, 'transactions', {
+        'id': id,
+        'space_id': info.spaceId,
+        'account_id': accountId,
+        'tipo': 'giroconto',
+        'stato': 'registrato',
+        'data': _data(data),
+        'importo_cent': importoCent,
+        'valuta': 'EUR',
+        'importo_eur_cent': importoCent,
+        'descrizione': descrizione,
+        'note': (note == null || note.trim().isEmpty) ? null : note.trim(),
+        'pagato_da': info.personale ? utente : null,
+        'created_by': utente,
+      });
+      return id;
     });
   }
 

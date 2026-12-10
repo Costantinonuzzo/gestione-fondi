@@ -41,6 +41,16 @@ class ArchivioAmici {
       .watch(_sql, triggerOnTables: const {'friend_loans'})
       .map((r) => [for (final x in r) ?_leggi(x)]);
 
+  /// Prestiti nati da un movimento del conto [contoId] (dati o ricevuti in contanti).
+  Future<List<Prestito>> delConto(String contoId) async => [
+    for (final x in await archivio.db.getAll(
+      'SELECT f.* FROM friend_loans f JOIN transactions t ON t.id = f.transaction_id '
+      'WHERE t.account_id = ? AND f.deleted_at IS NULL ORDER BY f.data DESC, f.created_at DESC',
+      [contoId],
+    ))
+      ?_leggi(x),
+  ];
+
   /// Nomi gia' usati, per proporli mentre si scrive.
   Future<List<String>> persone() async {
     final r = await archivio.db.getAll(

@@ -17,6 +17,7 @@ import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import '../dati/sottoconti.dart' show ArchivioSottoconti;
 import 'amici.dart';
+import 'contanti.dart';
 import 'anno_in_breve.dart';
 import 'garanzie.dart';
 import 'giacenze.dart';
@@ -941,6 +942,8 @@ class _ElencoContiState extends State<_ElencoConti> {
                       ? apriMutuo(context, c.id)
                       : c.tipo == 'investimenti'
                       ? apriInvestimenti(context, c.id)
+                      : c.tipo == 'contanti'
+                      ? apriContanti(context, c.id)
                       : apriConto(context, c),
                   contentPadding: const EdgeInsets.fromLTRB(14, 4, 16, 4),
                   leading: IconaModulo(

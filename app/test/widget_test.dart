@@ -38,6 +38,7 @@ import 'package:gestione_fondi/schermate/accesso.dart';
 import 'package:gestione_fondi/schermate/aggiornamento.dart';
 import 'package:gestione_fondi/schermate/analisi.dart';
 import 'package:gestione_fondi/schermate/conto_deposito.dart';
+import 'package:gestione_fondi/schermate/contanti.dart';
 import 'package:gestione_fondi/schermate/mutuo.dart';
 import 'package:gestione_fondi/schermate/esporta.dart';
 import 'package:gestione_fondi/schermate/flusso.dart';
@@ -3862,6 +3863,99 @@ void main() {
     expect(find.textContaining('-200,00 €'), findsWidgets);
     expect(tester.takeException(), isNull);
     await chiudi(tester);
+  });
+
+  testWidgets('contanti: saldo disponibile, prelievo, prestito in contanti e reso', (tester) async {
+    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final adesso = DateTime.now();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    late String contanti;
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Conto corrente',
+        tipo: 'corrente',
+        saldoInizialeCent: 100000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month, oggi.day - 2),
+      );
+      contanti = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Portafoglio',
+        tipo: 'contanti',
+        saldoInizialeCent: 5000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month, oggi.day - 2),
+      );
+    });
+
+    await tester.pumpWidget(app(home: PaginaContanti(contoId: contanti)));
+    await aspetta(tester, find.text('Contanti disponibili'));
+    expect(find.text('50,00 €'), findsOneWidget);
+    expect(find.textContaining('Nessun prestito in contanti aperto'), findsOneWidget);
+    // niente prestiti aperti: "Reso" non si puo' premere
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Reso')).onPressed, isNull);
+
+    // prelievo di 100 € dal conto corrente
+    await tester.tap(find.text('Prelievo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Conto corrente · 1.000,00 €'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '100');
+    await tester.tap(find.text('Salva'));
+    await aspetta(tester, find.text('150,00 €'));
+    expect(find.textContaining('Prelievo dal conto'), findsOneWidget);
+    expect(find.text('+100,00 €'), findsOneWidget);
+    expect(find.text('di cui prelievi 100,00 €'), findsOneWidget);
+    final corrente = await leggi(tester, () => archivio.conti().first);
+    expect(corrente.singleWhere((c) => c.nome == 'Conto corrente').saldoCent, 90000);
+
+    // 40 € prestati a un amico: escono dal portafoglio e finiscono in Amici e rimborsi
+    await tester.tap(find.text('Prestito'));
+    // la finestra si apre dopo aver letto i nomi gia' usati
+    await aspetta(tester, find.text('Prestito in contanti'));
+    await tester.enterText(find.widgetWithText(TextField, 'A chi'), 'Luca');
+    await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '40');
+    await tester.enterText(find.widgetWithText(TextField, 'Per cosa (facoltativo)'), 'Cena');
+    await tester.tap(find.text('Salva'));
+    await aspettaCheSparisca(tester, find.text('Prestito in contanti'));
+    await aspetta(tester, find.text('110,00 €'));
+    expect(find.text('Prestati in contanti'), findsOneWidget);
+    // nel riquadro e nella riga del prestito
+    expect(find.text('40,00 €'), findsNWidgets(2));
+    expect(find.text('Luca'), findsOneWidget);
+    expect(find.text('Prestito a Luca'), findsOneWidget);
+    var prestiti = await leggi(tester, () => archivio.amici.elenco());
+    expect(prestiti, hasLength(1));
+    expect(prestiti.single.importoCent, 4000);
+    expect(prestiti.single.transactionId, isNotNull);
+    expect(prestiti.single.descrizione, 'Cena');
+    expect(prestiti.single.promemoria, DateTime(oggi.year, oggi.month, oggi.day + 7));
+
+    // tornati tutti: rientrano nel portafoglio e la voce si chiude
+    await tester.tap(find.text('Luca'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Me li ha resi tutti'));
+    await aspetta(tester, find.text('150,00 €'));
+    expect(find.textContaining('Nessun prestito in contanti aperto'), findsOneWidget);
+    expect(find.text('Prestati in contanti'), findsNothing);
+    expect(find.text('Restituzione da Luca'), findsOneWidget);
+    prestiti = await leggi(tester, () => archivio.amici.elenco());
+    expect(prestiti.single.restituitoCent, 4000);
+    expect(prestiti.single.aperto, isFalse);
+    expect(prestiti.single.saldatoIl, oggi);
+    // prelievo e prestiti non sono spese ne' entrate: le uscite del mese restano a zero
+    expect(find.text('0,00 €'), findsOneWidget);
+
+    // ho contato i contanti: 148 € -> correzione di -2 €
+    await tester.tap(find.byTooltip('Ho contato i contanti'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nel portafoglio ci sono (€)'), '148');
+    await tester.tap(find.text('Salva'));
+    await aspetta(tester, find.text('148,00 €'));
+    expect(find.text('Conteggio dei contanti'), findsOneWidget);
+    expect(find.text('-2,00 €'), findsOneWidget);
   });
 
   testWidgets('stagionalita: in Analisi > Anno i mesi dell\'anno in cui si spende di piu\'', (tester) async {

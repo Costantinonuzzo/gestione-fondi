@@ -7,6 +7,7 @@ import '../comune/grafici.dart';
 import '../dati/servizi.dart';
 import '../dati/sottoconti.dart' show ArchivioSottoconti;
 import 'conto_deposito.dart';
+import 'contanti.dart';
 import 'investimenti.dart';
 import 'mutuo.dart';
 
@@ -263,6 +264,8 @@ class _PatrimonioState extends State<Patrimonio> {
                 ? () => apriMutuo(context, c.id)
                 : c.tipo == 'investimenti'
                 ? () => apriInvestimenti(context, c.id)
+                : c.tipo == 'contanti'
+                ? () => apriContanti(context, c.id)
                 : null,
             leading: Icon(iconaConto(c.tipo)),
             title: Text(c.nome),
