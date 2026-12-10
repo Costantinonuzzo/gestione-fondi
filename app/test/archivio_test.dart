@@ -33,6 +33,7 @@ import 'package:gestione_fondi/dati/promemoria.dart';
 import 'package:gestione_fondi/dati/resoconto.dart';
 import 'package:gestione_fondi/dati/ricerca.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
+import 'package:gestione_fondi/dati/stagionalita.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
@@ -782,6 +783,110 @@ void main() {
 
     await piani.eliminaObiettivo(id);
     expect(await piani.elencoObiettivi(), isEmpty);
+  });
+  test('stagionalita: mesi cari dagli anni passati, consiglio del mese e previsione corretta', () async {
+    final spazio = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: spazio,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 100000,
+      dataSaldoIniziale: DateTime(2024, 12, 1),
+    );
+    for (final (chiave, parent, livello) in [
+      ('spesa.casa', null, 1),
+      ('spesa.casa.utenze', 'spesa.casa', 2),
+      ('spesa.svago', null, 1),
+      ('spesa.svago.regali', 'spesa.svago', 2),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+        [
+          idCategoria(chiave),
+          parent == null ? null : idCategoria(parent),
+          livello,
+          'spesa',
+          chiave.split('.').last,
+          chiave,
+        ],
+      );
+    }
+    var n = 0;
+    Future<void> movimento(String data, int cent, String? categoria, {String tipo = 'uscita'}) async {
+      final id = 'stag${n++}';
+      await db.execute(
+        'INSERT INTO transactions (id, space_id, account_id, tipo, stato, data, importo_cent, descrizione) '
+        "VALUES (?, ?, ?, ?, 'registrato', ?, ?, 'prova')",
+        [id, spazio, conto, tipo, data, cent],
+      );
+      await db.execute(
+        'INSERT INTO transaction_splits (id, space_id, transaction_id, category_id, importo_cent) '
+        'VALUES (?, ?, ?, ?, ?)',
+        ['s$id', spazio, id, categoria == null ? null : idCategoria(categoria), cent],
+      );
+    }
+
+    // due anni interi, da dicembre 2024 a novembre 2026: 1.000 € al mese, a dicembre 500 € di regali in piu'
+    for (var i = 0; i < 24; i++) {
+      final m = DateTime(2024, 12 + i);
+      final mese = '${m.year}-${m.month.toString().padLeft(2, '0')}';
+      await movimento('$mese-02', 200000, null, tipo: 'entrata');
+      await movimento('$mese-05', -100000, 'spesa.casa.utenze');
+      if (m.month == 12) await movimento('$mese-20', -50000, 'spesa.svago.regali');
+    }
+    await movimento('2026-12-03', -3000, 'spesa.svago.regali'); // mese in corso: non conta
+
+    final stagionalita = ArchivioStagionalita(archivio, oggi: () => DateTime(2026, 12, 8));
+    final s = (await stagionalita.calcola())!;
+    expect(s.mesiOsservati, 24);
+    expect(s.mediaMensileCent, 104167);
+    final dicembre = s.perMese(12);
+    expect(dicembre.mediaCent, 150000);
+    expect(dicembre.caro, isTrue);
+    expect(dicembre.categorie.map((c) => c.id), [idCategoria('spesa.svago.regali')]);
+    expect(s.perMese(5).caro, isFalse);
+    expect(s.cari.map((m) => m.mese), [12]);
+    expect((await stagionalita.nomiCategorie())[idCategoria('spesa.svago.regali')], 'svago › regali');
+    // solo i conti di coppia: nessun movimento, niente stagionalita'
+    expect(await stagionalita.calcola(tipoSpazio: 'condiviso'), isNull);
+
+    // il consiglio del mese caro, con la categoria che lo spiega
+    final consigli = ArchivioConsigli(archivio, oggi: () => DateTime(2026, 12, 8));
+    final dati = await consigli.leggiDati();
+    expect(dati.stagionalita?.perMese(12).extraCent, 45833);
+    final avviso = (await consigli.calcola()).firstWhere((c) => c.tipo == 'stagionalita');
+    expect(avviso.chiave, 'stagionalita:2026-12');
+    expect(avviso.titolo, 'Questo mese di solito spendi 458,33 € in più');
+    expect(avviso.testo, contains('in media 1.500,00 €, contro 1.041,67 € di un mese normale'));
+    expect(avviso.testo, contains('soprattutto svago › regali (+458,33 €)'));
+    expect(avviso.importoCent, 45833);
+    // dal 15 novembre si avvisa del dicembre in arrivo
+    final prima = (await ArchivioConsigli(
+      archivio,
+      oggi: () => DateTime(2026, 11, 20),
+    ).calcola()).where((c) => c.tipo == 'stagionalita').toList();
+    expect(prima.map((c) => c.chiave), ['stagionalita:2026-12']);
+    expect(prima.single.titolo, 'A dicembre di solito spendi 456,52 € in più'); // senza novembre: 23 mesi
+    expect(
+      (await ArchivioConsigli(
+        archivio,
+        oggi: () => DateTime(2026, 11, 10),
+      ).calcola()).where((c) => c.tipo == 'stagionalita'),
+      isEmpty,
+    );
+
+    // la previsione di dicembre alza la media recente (settembre-novembre normali)
+    final previsione = (await ArchivioPrevisione(
+      archivio,
+      orologio: () => DateTime(2026, 12, 8, 10),
+    ).calcola()).first.previsione;
+    expect(previsione.spesaGiornalieraCent, isNotNull);
+    expect(previsione.fattoreStagionale, closeTo(1.5, 0.05));
+    expect(previsione.conStagione, isTrue);
+    expect(
+      previsione.spesaGiornalieraStagionaleCent,
+      (previsione.spesaGiornalieraCent! * previsione.fattoreStagionale).round(),
+    );
   });
   test('consigli: dati dal database, spese essenziali e detraibili, nascondere', () async {
     final spazio = await spazioPersonale();

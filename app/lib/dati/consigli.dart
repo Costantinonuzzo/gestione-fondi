@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:uuid/uuid.dart';
 
 import 'archivio.dart';
+import 'stagionalita.dart';
 import 'piani.dart' show contiPerObiettivi;
 import 'piano_risparmio.dart' show ArchivioPianoRisparmio;
 import 'rate.dart' show ArchivioRate;
@@ -350,6 +351,7 @@ class ArchivioConsigli {
       entrateAbitualiCent: abituali,
       prossimeScadenzeCent: prossime,
       fondoSuMisura: calcolaFondoSuMisura(profilo),
+      stagionalita: await ArchivioStagionalita(archivio, oggi: oggi).calcola(),
       spese: spese,
       nomiCategorie: {
         for (final c in albero.perId.values)

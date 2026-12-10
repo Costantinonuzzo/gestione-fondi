@@ -9,6 +9,7 @@ import '../comune/sezione.dart';
 import '../dati/analisi.dart';
 import '../dati/servizi.dart';
 import 'anno_in_breve.dart';
+import 'stagionalita.dart';
 import 'esporta.dart';
 import 'flusso.dart';
 import '../comune/fab.dart';
@@ -528,6 +529,8 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
               ),
               const SizedBox(height: 16),
               ColonneMensili(punti: [for (final (m, t) in r.mesi) PuntoMese(m, t.entrateCent, t.usciteCent)]),
+              const SizedBox(height: 16),
+              CardStagionalita(anno: _anno),
               const SizedBox(height: 16),
               Text('Spese dell\'anno per categoria', style: testo.titleMedium),
               const SizedBox(height: 8),

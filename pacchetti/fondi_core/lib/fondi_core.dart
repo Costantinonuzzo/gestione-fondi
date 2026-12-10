@@ -47,5 +47,6 @@ export 'src/salute.dart';
 export 'src/settori.dart';
 export 'src/sottoconti.dart';
 export 'src/spendibile.dart';
+export 'src/stagionalita.dart';
 export 'src/viaggi.dart';
 export 'src/xlsx.dart';

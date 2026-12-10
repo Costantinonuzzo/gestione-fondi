@@ -99,6 +99,7 @@ class Previsione {
     required this.saldoOggiCent,
     required this.voci,
     required this.spesaGiornalieraCent,
+    required this.fattoreStagionale,
     required this.andamento,
     required this.scartoGiornalieroCent,
   });
@@ -107,6 +108,8 @@ class Previsione {
   /// [spesaGiornalieraCent]: spese variabili medie al giorno (numero negativo), o null se non stimabili.
   /// [scartoGiornalieroCent]: quanto le spese variabili ballano da un giorno
   /// all'altro ([deviazioneGiornaliera]): da' la fascia della previsione.
+  /// [fattoreStagionale]: di quanto questo mese dell'anno pesa di solito piu'
+  /// (o meno) dei mesi recenti su cui e' fatta la media (1 = uguale).
   factory Previsione.calcola({
     required DateTime oggi,
     required DateTime al,
@@ -114,6 +117,7 @@ class Previsione {
     required List<ScadenzaPrevista> scadenze,
     int? spesaGiornalieraCent,
     int? scartoGiornalieroCent,
+    double fattoreStagionale = 1,
   }) {
     final o = _giorno(oggi);
     final fine = _giorno(al);
@@ -148,7 +152,7 @@ class Previsione {
     // saldo previsto alla fine di ogni giorno, da oggi ad al
     final andamento = <int>[];
     var saldo = saldoOggiCent;
-    final giornaliera = spesaGiornalieraCent ?? 0;
+    final giornaliera = ((spesaGiornalieraCent ?? 0) * fattoreStagionale).round();
     for (var g = o; !g.isAfter(fine); g = DateTime(g.year, g.month, g.day + 1)) {
       for (final v in voci.where((v) => v.data == g)) {
         saldo += v.importoCent;
@@ -163,6 +167,7 @@ class Previsione {
       saldoOggiCent: saldoOggiCent,
       voci: voci,
       spesaGiornalieraCent: spesaGiornalieraCent,
+      fattoreStagionale: spesaGiornalieraCent == null ? 1 : fattoreStagionale,
       andamento: andamento,
       scartoGiornalieroCent:
           spesaGiornalieraCent == null || scartoGiornalieroCent == null ? null : scartoGiornalieroCent.abs(),
@@ -173,7 +178,20 @@ class Previsione {
   final DateTime al;
   final int saldoOggiCent;
   final List<VocePrevista> voci;
+
+  /// Spese variabili medie al giorno dei mesi recenti (negativo), null se non stimabili.
   final int? spesaGiornalieraCent;
+
+  /// Correzione stagionale applicata alla media recente (1 = nessuna).
+  final double fattoreStagionale;
+
+  /// Spese variabili al giorno usate nella previsione: la media recente
+  /// corretta per la stagione.
+  int? get spesaGiornalieraStagionaleCent =>
+      spesaGiornalieraCent == null ? null : (spesaGiornalieraCent! * fattoreStagionale).round();
+
+  /// La stagione cambia la stima di almeno il 5%.
+  bool get conStagione => spesaGiornalieraCent != null && (fattoreStagionale - 1).abs() >= 0.05;
 
   /// Saldo previsto alla fine di ogni giorno da [oggi] ad [al].
   final List<int> andamento;
@@ -213,7 +231,7 @@ class Previsione {
   int get giorniRimanenti => andamento.length - 1;
   int get usciteFisseCent => voci.where((v) => v.importoCent < 0).fold(0, (t, v) => t + v.importoCent);
   int get entrateFisseCent => voci.where((v) => v.importoCent > 0).fold(0, (t, v) => t + v.importoCent);
-  int get speseVariabiliCent => (spesaGiornalieraCent ?? 0) * giorniRimanenti;
+  int get speseVariabiliCent => (spesaGiornalieraStagionaleCent ?? 0) * giorniRimanenti;
   int get saldoFinaleCent => andamento.last;
 
   /// Giorno in cui il saldo previsto e' piu' basso, e quanto.

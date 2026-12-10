@@ -9,6 +9,7 @@ import 'denaro.dart';
 import 'fondo_emergenza.dart';
 import 'regole.dart';
 import 'ricorrenze.dart';
+import 'stagionalita.dart';
 
 enum TonoConsiglio {
   /// Qualcosa da guardare subito (risparmio negativo, rincari, fondo scoperto).
@@ -185,6 +186,7 @@ class DatiConsigli {
     this.entrateAbitualiCent = 0,
     this.prossimeScadenzeCent = 0,
     this.fondoSuMisura,
+    this.stagionalita,
   });
 
   /// Scadenze da pagare nei prossimi 30 giorni (positivo), per vedere se il
@@ -194,6 +196,9 @@ class DatiConsigli {
   /// Quanti mesi di spese deve coprire il fondo emergenza secondo la
   /// situazione (null: consiglio generico, da 3 a 6 mesi).
   final FondoSuMisura? fondoSuMisura;
+
+  /// Com'e' di solito ogni mese dell'anno (null con meno di un anno di dati).
+  final Stagionalita? stagionalita;
 
   /// Spese singole degli ultimi mesi (senza scadenza), dal piu' vecchio.
   final List<SpesaConsigli> spese;
@@ -256,6 +261,7 @@ List<Consiglio> generaConsigli(DatiConsigli d) {
     ..._rincari(d),
     ..._detraibili(d, meseCorrente),
     ..._speseAnomale(d),
+    ..._stagionalita(d, meseCorrente),
   ];
   out.sort((a, b) => b.priorita.compareTo(a.priorita));
   return out;
@@ -586,6 +592,46 @@ List<Consiglio> _abbonamenti(DatiConsigli d, DateTime meseCorrente) {
       ),
     );
   }
+  return out;
+}
+
+/// Mesi dell'anno in cui si spende di solito di piu' (regali a dicembre,
+/// viaggi d'estate, riscaldamento): un avviso nel mese caro e, dal 15 del
+/// mese prima, uno per prepararsi.
+List<Consiglio> _stagionalita(DatiConsigli d, DateTime meseCorrente) {
+  final s = d.stagionalita;
+  if (s == null) return const [];
+  final out = <Consiglio>[];
+  void avvisa(DateTime mese, {required bool prossimo}) {
+    final m = s.perMese(mese.month);
+    if (!m.caro) return;
+    final perche = [
+      for (final c in m.categorie.take(2))
+        if (d.nomiCategorie[c.id] case final nome?) '$nome (+${_e(c.extraCent)})',
+    ];
+    out.add(
+      Consiglio(
+        chiave: 'stagionalita:${mese.year}-${mese.month.toString().padLeft(2, '0')}',
+        tipo: 'stagionalita',
+        tono: TonoConsiglio.suggerimento,
+        priorita: prossimo ? 35 : 42,
+        titolo: prossimo
+            ? 'A ${m.nome} di solito spendi ${_e(m.extraCent)} in più'
+            : 'Questo mese di solito spendi ${_e(m.extraCent)} in più',
+        testo: 'Negli anni passati a ${m.nome} le uscite sono state in media ${_e(m.mediaCent)}, contro '
+            '${_e(s.mediaMensileCent)} di un mese normale'
+            '${perche.isEmpty ? '' : ': soprattutto ${perche.join(' e ')}'}. '
+            '${prossimo ? 'Mettere da parte qualcosa adesso evita di arrivarci corti.' : 'La previsione di fine mese ne tiene già conto.'}',
+        dato: 'Media delle uscite per mese dell\'anno su ${s.mesiOsservati} mesi'
+            '${s.affidabile ? '' : ' (ancora pochi: ogni mese è stato visto una volta sola)'}',
+        periodo: mese,
+        importoCent: m.extraCent,
+      ),
+    );
+  }
+
+  avvisa(meseCorrente, prossimo: false);
+  if (d.oggi.day >= 15) avvisa(DateTime(meseCorrente.year, meseCorrente.month + 1), prossimo: true);
   return out;
 }
 

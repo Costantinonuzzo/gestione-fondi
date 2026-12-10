@@ -1,3 +1,4 @@
+import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -195,8 +196,11 @@ class _PrevisioneFineMeseState extends State<PrevisioneFineMese> {
                 v.speseVariabiliCent,
                 nota: v.spesaGiornalieraCent == null
                     ? 'Servono almeno due settimane di movimenti per stimarle'
-                    : 'Circa ${euro(-v.spesaGiornalieraCent!)} al giorno per ${v.giorniRimanenti} giorni '
-                          '(media recente, senza le scadenze)',
+                    : 'Circa ${euro(-v.spesaGiornalieraStagionaleCent!)} al giorno per ${v.giorniRimanenti} giorni '
+                          '(media recente${v.conStagione ? ' ${v.fattoreStagionale > 1 ? 'alzata' : 'abbassata'} '
+                                    'del ${((v.fattoreStagionale - 1).abs() * 100).round()}% perché a '
+                                    '${nomeMese(v.oggi.month)} di solito spendi ${v.fattoreStagionale > 1 ? 'di più' : 'di meno'}' : ''}, '
+                          'senza le scadenze)',
               ),
               const Divider(),
               riga('Previsto a fine mese', v.saldoFinaleCent, segno: false),

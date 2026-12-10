@@ -347,6 +347,8 @@ void main() {
       await tester.tap(find.text('Anno'));
       await aspetta(tester, find.text('Spese dell\'anno per categoria'));
       expect(find.text('2026'), findsOneWidget);
+      // con tre movimenti la stagionalita' non si puo' ancora vedere
+      await aspetta(tester, find.textContaining('Servono almeno 12 mesi interi'));
       expect(find.textContaining('mese più caro: dicembre'), findsOneWidget);
       expect(find.textContaining('Hai messo da parte il 70%'), findsOneWidget);
       await chiudi(tester);
@@ -3697,6 +3699,63 @@ void main() {
     await tester.tap(find.text('Usa questa rata'));
     await tester.pumpAndSettle();
     expect(rataScelta, rata);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
+
+  testWidgets('stagionalita: in Analisi > Anno i mesi dell\'anno in cui si spende di piu\'', (tester) async {
+    tester.view.physicalSize = const Size(900, 3600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+    final adesso = DateTime.now();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    await tester.runAsync(() async {
+      final coppia = await archivio.creaSpazioCondiviso('Coppia');
+      final conto = await archivio.creaConto(
+        spaceId: coppia,
+        nome: 'Cointestato',
+        tipo: 'corrente',
+        saldoInizialeCent: 500000,
+        dataSaldoIniziale: DateTime(oggi.year, oggi.month - 13, 1),
+      );
+      // dodici mesi interi prima di questo: 800 € al mese, e 600 € in piu' nello stesso mese di un anno fa
+      for (var i = 12; i >= 1; i--) {
+        final m = DateTime(oggi.year, oggi.month - i, 2);
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          importoCent: 150000,
+          data: m,
+          descrizione: 'Stipendio',
+        );
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 80000,
+          data: m,
+          descrizione: 'Spesa',
+        );
+        if (i == 12) {
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: false,
+            importoCent: 60000,
+            data: DateTime(m.year, m.month, 20),
+            descrizione: 'Regali',
+          );
+        }
+      }
+    });
+
+    await tester.pumpWidget(app(home: Analisi(oggi: oggi)));
+    await aspetta(tester, find.text('Questo mese'));
+    await tester.tap(find.text('Anno'));
+    await aspetta(tester, find.text('Com\'è fatto il tuo anno'));
+    expect(find.textContaining('su 12 mesi: un mese normale costa 850,00 €'), findsOneWidget);
+    final nome = nomeMese(oggi.month);
+    expect(find.textContaining('${nome[0].toUpperCase()}${nome.substring(1)}: +550,00 €'), findsOneWidget);
+    expect(find.textContaining('Ogni mese è stato visto una volta sola'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await chiudi(tester);
   });

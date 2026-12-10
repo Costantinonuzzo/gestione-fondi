@@ -1,6 +1,7 @@
 import 'package:fondi_core/fondi_core.dart';
 
 import 'archivio.dart';
+import 'stagionalita.dart';
 import 'viaggi.dart';
 
 String _data(DateTime d) =>
@@ -272,6 +273,15 @@ class ArchivioPrevisione {
         r['space_id'] as String: DateTime.tryParse('${r['primo']}'),
     };
 
+    // di quanto questo mese dell'anno pesa di solito piu' (o meno) dei mesi recenti
+    final stagionalita = ArchivioStagionalita(archivio, oggi: _adesso);
+    final stagioni = <String?, Stagionalita?>{null: await stagionalita.calcola()};
+    if (spazi.length > 1) {
+      for (final tipo in {for (final s in spazi) s['tipo'] as String}) {
+        stagioni[tipo] = await stagionalita.calcola(tipoSpazio: tipo);
+      }
+    }
+
     final saldiPerSpazio = <String, int>{};
     for (final c in andamento.conti) {
       final v = andamento.perConto[c.id]?.lastOrNull ?? c.saldoInizialeCent;
@@ -309,6 +319,7 @@ class ArchivioPrevisione {
           saldoOggiCent: saldoOggi,
           spesaGiornalieraCent: spesaGiornalieraMedia(movimenti: movimenti, oggi: oggi, primoGiorno: primo),
           scartoGiornalieroCent: deviazioneGiornaliera(movimenti: movimenti, oggi: oggi, primoGiorno: primo),
+          fattoreStagionale: stagioni[tipoSpazio]?.fattorePrevisione(oggi.month) ?? 1,
           scadenze: [
             for (final s in mie) s.prevista,
             for (final v in viaggi)
