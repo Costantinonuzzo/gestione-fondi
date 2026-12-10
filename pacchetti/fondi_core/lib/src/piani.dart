@@ -83,6 +83,38 @@ int riportoBudget(int limiteCent, List<int> spesoMesiPassati) {
   return mesi.fold<int>(0, (t, speso) => t + limiteCent - speso);
 }
 
+/// Come si distribuiscono le entrate di un mese normale tra spese fisse,
+/// limiti del budget e soldi da mettere da parte: quello che resta e' libero
+/// ("non assegnato"); se e' negativo si e' assegnato piu' di quanto entra.
+class AssegnazioneMese {
+  const AssegnazioneMese({
+    required this.entrateCent,
+    required this.fisseCent,
+    required this.limitiCent,
+    required this.accantonamentiCent,
+  });
+
+  /// Entrate di un mese normale (0 = non note: niente da assegnare).
+  final int entrateCent;
+
+  /// Spese fisse al mese (scadenze) fuori dalle categorie con un limite.
+  final int fisseCent;
+
+  /// Somma dei limiti del budget, senza gli avanzi riportati.
+  final int limitiCent;
+
+  /// Da mettere da parte ogni mese per obiettivi e viaggi.
+  final int accantonamentiCent;
+
+  int get assegnatoCent => fisseCent + limitiCent + accantonamentiCent;
+  int get nonAssegnatoCent => entrateCent - assegnatoCent;
+  bool get calcolabile => entrateCent > 0;
+  bool get inEccesso => calcolabile && nonAssegnatoCent < 0;
+
+  /// Quota delle entrate gia' assegnata (puo' superare 1).
+  double get quotaAssegnata => entrateCent <= 0 ? 0 : assegnatoCent / entrateCent;
+}
+
 /// Limite proposto da una serie di spese mensili (positive): la media,
 /// arrotondata per eccesso ai 5 euro. Null se non c'e' spesa.
 int? limiteSuggerito(List<int> speseMensili) {

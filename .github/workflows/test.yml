@@ -184,7 +184,10 @@ jobs:
             echo
             echo "Commit ${GITHUB_SHA::7}"
           } > note.md
-          if ! gh release create "build-$NUMERO" \
+          # Se la release c'e' gia' (job rilanciato dopo un errore nei passi seguenti) non si ricrea.
+          if gh release view "build-$NUMERO" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::La release build-$NUMERO esiste gia': passo ad annunciarla alle app."
+          elif ! gh release create "build-$NUMERO" \
             artefatti/GestioneFondi-Setup.exe artefatti/GestioneFondi-Windows.zip artefatti/GestioneFondi-Android.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Versione $NUMERO del $(TZ=Europe/Rome date +%d/%m/%Y)" \
@@ -192,9 +195,11 @@ jobs:
             echo "::error::Release non creata. Se l'errore e' 403, dall'ultima release sono cambiati i workflow: serve il secret RILASCIO_TOKEN (vedi docs/rilasci.md)."
             exit 1
           fi
-      - uses: supabase/setup-cli@v1
+      # Versione fissa installata da npm: con "latest" la v1 dell'azione chiedeva all'API di GitHub
+      # l'ultima release e nel run 74 e' finita nel limite di richieste (release pubblicata, app non avvisate).
+      - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.5.0
       - name: Annuncia la versione alle app
         # le app aperte chiedono di aggiornare (funzione "versione" di Supabase)
         env:

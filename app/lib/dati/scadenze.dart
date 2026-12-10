@@ -374,6 +374,7 @@ class ArchivioScadenze {
             note: c['note'] as String?,
             importoCent: c['importo_cent'] as int,
             tipo: c['tipo'] as String,
+            importoEsatto: tipo == 'rata',
           )) {
             daCollegare.add(c['id'] as String);
           }
@@ -406,8 +407,8 @@ class ArchivioScadenze {
     [DateTime.now().toUtc().toIso8601String(), id],
   );
 
-  /// Pagamenti ricorrenti trovati negli ultimi 13 mesi e non ancora salvati come scadenze.
-  Future<List<RicorrenzaProposta>> proposte() async {
+  /// Movimenti degli ultimi 13 mesi come servono a riconoscere ricorrenze e rate.
+  Future<List<MovimentoStorico>> movimentiStorici() async {
     final adesso = oggi();
     final dal = DateTime(adesso.year - 1, adesso.month - 1, adesso.day);
     final righe = await db.getAll(
@@ -421,6 +422,29 @@ class ArchivioScadenze {
     ''',
       [_data(dal)],
     );
+    final daSmistare = {
+      idCategoria(CategoriePredefinite.daCategorizzare),
+      idCategoria(CategoriePredefinite.entrataVaria),
+    };
+    return [
+      for (final x in righe)
+        MovimentoStorico(
+          id: x['id'] as String,
+          data: DateTime.parse(x['data'] as String),
+          importoCent: x['importo_cent'] as int,
+          tipo: x['tipo'] as String,
+          descrizione: x['descrizione'] as String,
+          accountId: x['account_id'] as String,
+          spaceId: x['space_id'] as String,
+          recurrenceId: x['recurrence_id'] as String?,
+          categoryId: daSmistare.contains(x['category_id']) ? null : x['category_id'] as String?,
+        ),
+    ];
+  }
+
+  /// Pagamenti ricorrenti trovati negli ultimi 13 mesi e non ancora salvati come scadenze.
+  Future<List<RicorrenzaProposta>> proposte() async {
+    final movimenti = await movimentiStorici();
     final esistenti = await db.getAll('SELECT fornitore, nome FROM recurrences WHERE deleted_at IS NULL');
     final coperti = {
       for (final e in esistenti) ...[
@@ -428,29 +452,22 @@ class ArchivioScadenze {
         if (e['nome'] case final String n) normalizzaTesto(n),
       ],
     };
-    final daSmistare = {
-      idCategoria(CategoriePredefinite.daCategorizzare),
-      idCategoria(CategoriePredefinite.entrataVaria),
-    };
+    // Klarna, Scalapay e simili sono rate di un acquisto, non abbonamenti: li guarda ArchivioRate
     return rilevaRicorrenze(
       [
-        for (final x in righe)
-          MovimentoStorico(
-            id: x['id'] as String,
-            data: DateTime.parse(x['data'] as String),
-            importoCent: x['importo_cent'] as int,
-            tipo: x['tipo'] as String,
-            descrizione: x['descrizione'] as String,
-            accountId: x['account_id'] as String,
-            spaceId: x['space_id'] as String,
-            recurrenceId: x['recurrence_id'] as String?,
-            categoryId: daSmistare.contains(x['category_id']) ? null : x['category_id'] as String?,
-          ),
+        for (final m in movimenti)
+          if (fornitoreRate(m.descrizione) == null) m,
       ],
-      oggi: adesso,
+      oggi: oggi(),
       testiGiaCoperti: coperti,
     );
   }
+
+  /// Cambia solo l'importo (con segno) di una scadenza: il prezzo e' cambiato.
+  Future<void> aggiornaImporto(String id, int importoCent) => db.execute(
+    'UPDATE recurrences SET importo_cent = ?, updated_at = ? WHERE id = ?',
+    [importoCent, DateTime.now().toUtc().toIso8601String(), id],
+  );
 
   static const _mensilitaScartate = 'mensilita_scartate';
 
@@ -568,7 +585,7 @@ class ArchivioScadenze {
   /// (modifica le righe del piano prima che vengano scritte).
   Future<int> collegaImport(PianoImport piano) async {
     final righe = await db.getAll(
-      "SELECT id, space_id, fornitore, importo_cent FROM recurrences "
+      "SELECT id, space_id, tipo, fornitore, importo_cent FROM recurrences "
       "WHERE deleted_at IS NULL AND COALESCE(attiva, 1) = 1 AND fornitore IS NOT NULL",
     );
     if (righe.isEmpty) return 0;
@@ -584,6 +601,7 @@ class ArchivioScadenze {
           note: v['note'] as String?,
           importoCent: v['importo_cent'] as int,
           tipo: v['tipo'] as String,
+          importoEsatto: r['tipo'] == 'rata',
         )) {
           v['recurrence_id'] = r['id'];
           collegati++;

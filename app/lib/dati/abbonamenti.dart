@@ -22,7 +22,8 @@ extension AbbonamentiArchivio on Archivio {
           final voci = <VoceAbbonamento>[];
           for (final x in await db.getAll(
             '''
-            SELECT r.id, r.nome, r.tipo, r.importo_cent, r.rrule, r.category_id, s.nome AS spazio, s.tipo AS tipo_spazio
+            SELECT r.id, r.nome, r.tipo, r.importo_cent, r.importo_stimato, r.rrule, r.category_id, s.nome AS spazio,
+                   s.tipo AS tipo_spazio
             FROM recurrences r JOIN spaces s ON s.id = r.space_id
             WHERE r.deleted_at IS NULL AND COALESCE(r.attiva, 1) = 1 AND (? IS NULL OR s.tipo = ?)
               AND (r.data_fine IS NULL OR r.data_fine > r.data_inizio)
@@ -47,6 +48,7 @@ extension AbbonamentiArchivio on Archivio {
                 categoryId: categoria,
                 nomeCategoria: categoria == null ? null : albero.perId[categoria]?.nome,
                 pagamenti: pagamenti[x['id']] ?? const [],
+                importoStimato: (x['importo_stimato'] as int? ?? 0) == 1,
               ),
             );
           }

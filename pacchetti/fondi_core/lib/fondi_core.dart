@@ -29,6 +29,7 @@ export 'src/piano_import.dart';
 export 'src/piano_risparmio.dart';
 export 'src/previsione.dart';
 export 'src/promemoria.dart';
+export 'src/rate.dart';
 export 'src/regole.dart';
 export 'src/revolut.dart';
 export 'src/ricorrenze.dart';

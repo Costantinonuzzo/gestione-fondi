@@ -2,6 +2,9 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:uuid/uuid.dart';
 
 import 'archivio.dart';
+import 'piano_risparmio.dart';
+import 'scadenze.dart';
+import 'viaggi.dart';
 
 const _uuid = Uuid();
 
@@ -43,6 +46,26 @@ class BudgetMese {
 
   int get limiteCent => righe.fold(0, (t, r) => t + r.andamento.limiteCent);
   int get spesoCent => righe.fold(0, (t, r) => t + r.andamento.spesoCent);
+}
+
+/// Le entrate di un mese normale dello spazio e come sono gia' assegnate.
+class AssegnazioneSpazio {
+  const AssegnazioneSpazio(
+    this.mese, {
+    required this.fisse,
+    required this.obiettiviCent,
+    required this.viaggiCent,
+    required this.riportoCent,
+  });
+  final AssegnazioneMese mese;
+
+  /// Le scadenze contate tra le spese fisse (fuori dalle categorie con un limite).
+  final List<Scadenza> fisse;
+  final int obiettiviCent;
+  final int viaggiCent;
+
+  /// Avanzi (o sforamenti) dei mesi scorsi compresi nei limiti di questo mese.
+  final int riportoCent;
 }
 
 class Obiettivo {
@@ -314,6 +337,119 @@ class ArchivioPiani {
     }
     proposte.sort((a, b) => b.$2.compareTo(a.$2));
     return proposte;
+  }
+
+  /// Tutte le categorie sotto [id] (figli, nipoti...).
+  Iterable<Categoria> _discendenti(AlberoCategorie albero, String id) sync* {
+    for (final f in albero.figliDi(id)) {
+      yield f;
+      yield* _discendenti(albero, f.id);
+    }
+  }
+
+  /// Entrate di un mese normale dello spazio: entrate e versamenti arrivati da
+  /// altri spazi negli ultimi 6 mesi, lette come nel piano di risparmio.
+  Future<int> _entrateNormali(String spaceId, DateTime m) async {
+    final righe = await archivio.db.getAll(
+      '''
+      SELECT substr(t.data, 1, 7) AS mese, SUM(t.importo_cent) AS totale
+      FROM transactions t
+      LEFT JOIN transactions o ON o.id = t.giroconto_id
+      WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.space_id = ? AND t.importo_cent > 0
+        AND t.data >= ? AND t.data < ?
+        AND (t.tipo = 'entrata' OR (t.tipo = 'giroconto' AND o.space_id IS NOT NULL AND o.space_id != t.space_id))
+      GROUP BY mese
+    ''',
+      [spaceId, _data(DateTime(m.year, m.month - 6)), _data(DateTime(m.year, m.month + 1))],
+    );
+    final perMese = {for (final r in righe) r['mese'] as String: r['totale'] as int};
+    final meseCorrente = _data(m).substring(0, 7);
+    final spazio = await archivio.db.getOptional('SELECT tipo FROM spaces WHERE id = ?', [spaceId]);
+    // nello spazio personale vale anche l'importo scritto a mano nel piano di risparmio
+    if (spazio?['tipo'] == 'personale') {
+      return ArchivioPianoRisparmio(
+        archivio,
+        oggi: oggi,
+      ).entrateAbituali(perMese, meseCorrente: meseCorrente);
+    }
+    return ArchivioPianoRisparmio.entrateNormali(
+      perMese,
+      meseCorrente: meseCorrente,
+      meseParziale: await archivio.meseParziale(),
+    );
+  }
+
+  /// Dove vanno le entrate di un mese normale dello spazio: spese fisse, limiti,
+  /// da mettere da parte e quanto resta libero. [budget] evita di rileggere i limiti.
+  Future<AssegnazioneSpazio> assegnazione(String spaceId, {BudgetMese? budget}) async {
+    final adesso = oggi();
+    final m = DateTime(adesso.year, adesso.month);
+    final b = budget ?? await budgetDelMese(spaceId);
+    final albero = await archivio.categorie().first;
+    final conLimite = {for (final r in b.righe) r.categoryId};
+    final coperte = {
+      ...conLimite,
+      for (final id in conLimite)
+        for (final c in _discendenti(albero, id)) c.id,
+    };
+    final fisse = <Scadenza>[];
+    for (final s in await archivio.scadenze.elenco()) {
+      if (s.spaceId != spaceId || s.entrata || s.unaTantum) continue;
+      final c = s.categoryId;
+      // dentro una categoria con un limite: e' gia' contata nel limite
+      if (c != null && (coperte.contains(c) || albero.percorso(c).any((p) => conLimite.contains(p.id)))) {
+        continue;
+      }
+      fisse.add(s);
+    }
+    var obiettivi = 0;
+    for (final o in await elencoObiettivi()) {
+      if (o.spaceId == spaceId) obiettivi += o.andamento.alMeseCent ?? 0;
+    }
+    final viaggi = await ArchivioViaggi(archivio, oggi: oggi).previsti();
+    final viaggiCent = calcolaAccantonamenti([
+      for (final v in viaggi)
+        if (v.viaggio.spaceId == spaceId) v.daAccantonare,
+    ], oggi: adesso).mensileCent;
+    return AssegnazioneSpazio(
+      AssegnazioneMese(
+        entrateCent: await _entrateNormali(spaceId, m),
+        fisseCent: fisse.fold(0, (t, s) => t - s.mensileCent),
+        limitiCent: b.righe.fold(0, (t, r) => t + r.limiteBaseCent),
+        accantonamentiCent: obiettivi + viaggiCent,
+      ),
+      fisse: fisse,
+      obiettiviCent: obiettivi,
+      viaggiCent: viaggiCent,
+      riportoCent: b.righe.fold(0, (t, r) => t + r.riportoCent),
+    );
+  }
+
+  /// Spese del mese in categorie di secondo livello senza un limite (almeno
+  /// 10 €), dalla piu' grande: candidate a un limite.
+  Future<List<(Categoria, int)>> senzaLimite(String spaceId, {DateTime? mese}) async {
+    final adesso = oggi();
+    final m = mese ?? DateTime(adesso.year, adesso.month);
+    final albero = await archivio.categorie().first;
+    final gia = {
+      for (final r in await archivio.db.getAll(
+        'SELECT category_id FROM budget_lines WHERE space_id = ? AND deleted_at IS NULL',
+        [spaceId],
+      ))
+        r['category_id'] as String,
+    };
+    final spese = _perRamo(albero, await _spese(spaceId, m, DateTime(m.year, m.month + 1)));
+    final out = <(Categoria, int)>[];
+    for (final c in albero.perId.values) {
+      if (c.livello != 2 || c.tipo != 'spesa') continue;
+      if (c.chiave?.startsWith('spesa.altro') ?? false) continue;
+      if (albero.percorso(c.id).any((p) => gia.contains(p.id))) continue;
+      if (_discendenti(albero, c.id).any((f) => gia.contains(f.id))) continue;
+      final speso = spese[c.id] ?? 0;
+      if (speso >= 1000) out.add((c, speso));
+    }
+    out.sort((a, b) => b.$2.compareTo(a.$2));
+    return out;
   }
 
   /// Obiettivi di risparmio di tutti gli spazi, aggiornati in tempo reale.

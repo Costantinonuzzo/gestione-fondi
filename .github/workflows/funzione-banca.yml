@@ -25,8 +25,8 @@ jobs:
             echo "::error::Manca il secret SUPABASE_ACCESS_TOKEN: aggiungilo in Settings > Secrets and variables > Actions."
             exit 1
           fi
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.5.0
       - name: Pubblica
         run: supabase functions deploy banca --project-ref "$PROGETTO" --use-api --no-verify-jwt --yes

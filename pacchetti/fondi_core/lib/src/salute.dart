@@ -205,8 +205,8 @@ String _mesi(double m) {
 }
 
 /// Calcola la salute finanziaria dai dati dei consigli (ultimi 6 mesi interi,
-/// saldi, scadenze). [debitiCent] e' quanto si deve (positivo), dai conti
-/// "prestito" in negativo.
+/// saldi, scadenze). [debitiCent] e' quanto si deve (positivo): conti
+/// "prestito" in negativo e rate ancora da pagare degli acquisti a rate.
 SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
   final pieni = [
     for (final m in d.mesi)
@@ -355,8 +355,8 @@ SaluteFinanziaria calcolaSalute(DatiConsigli d, {int debitiCent = 0}) {
               : 0,
       massimo: 10,
       spiegazione: debitiCent <= 0
-          ? 'Nessun prestito o debito tra i conti.'
-          : 'Prestiti e debiti valgono ${_mesi(mesiDiDebito)} di entrate.',
+          ? 'Nessun prestito, acquisto a rate o debito.'
+          : 'Prestiti, acquisti a rate e debiti valgono ${_mesi(mesiDiDebito)} di entrate.',
     ),
   );
 

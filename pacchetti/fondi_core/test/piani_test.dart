@@ -122,4 +122,22 @@ void main() {
     // contano solo gli ultimi 12 mesi
     expect(riportoBudget(1000, List.filled(20, 0)), 12000);
   });
+
+  test('assegnazione del mese: non assegnato e in eccesso', () {
+    const a =
+        AssegnazioneMese(entrateCent: 200000, fisseCent: 90000, limitiCent: 60000, accantonamentiCent: 30000);
+    expect(a.assegnatoCent, 180000);
+    expect(a.nonAssegnatoCent, 20000);
+    expect(a.inEccesso, isFalse);
+    expect(a.quotaAssegnata, 0.9);
+    expect(a.calcolabile, isTrue);
+    const b =
+        AssegnazioneMese(entrateCent: 150000, fisseCent: 90000, limitiCent: 60000, accantonamentiCent: 30000);
+    expect(b.nonAssegnatoCent, -30000);
+    expect(b.inEccesso, isTrue);
+    const c = AssegnazioneMese(entrateCent: 0, fisseCent: 90000, limitiCent: 0, accantonamentiCent: 0);
+    expect(c.calcolabile, isFalse);
+    expect(c.inEccesso, isFalse);
+    expect(c.quotaAssegnata, 0);
+  });
 }

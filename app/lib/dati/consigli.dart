@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'archivio.dart';
 import 'piani.dart' show contiPerObiettivi;
 import 'piano_risparmio.dart' show ArchivioPianoRisparmio;
+import 'rate.dart' show ArchivioRate;
 
 const _uuid = Uuid();
 
@@ -54,11 +55,12 @@ class ArchivioConsigli {
 
   Future<SaluteFinanziaria> salute() async {
     final dati = await leggiDati();
-    // prestiti e debiti: conti "prestito" in negativo
+    // prestiti e debiti: conti "prestito" in negativo e rate ancora da pagare
     final debiti = (await archivio.conti().first)
         .where((c) => c.tipo == 'prestito' && c.saldoCent < 0)
         .fold<int>(0, (t, c) => t - c.saldoCent);
-    final s = calcolaSalute(dati, debitiCent: debiti);
+    final rate = (await ArchivioRate(archivio, oggi: oggi).inCorso()).residuoCent;
+    final s = calcolaSalute(dati, debitiCent: debiti + rate);
     if (s.datiSufficienti) await _registraPunteggio(dati.oggi, s.punteggio);
     return s;
   }

@@ -41,6 +41,18 @@ Poi, nella build fallita: **Actions** > la build > **Re-run failed jobs**.
 Quando il token scade, la prossima release dopo un cambio dei workflow fallisce
 di nuovo con lo stesso errore: basta rifarlo e aggiornare il secret.
 
+## Se la release c'è ma le app non chiedono di aggiornare
+
+Dopo la release, il job `rilascio` aggiorna la funzione `versione` di Supabase,
+che è quella che fa comparire "Aggiorna" nelle app aperte. Se quel passo
+fallisce (per esempio per un problema di rete), la release resta pubblicata ma
+le app non lo sanno: basta **Re-run failed jobs** sulla build. Il passo che
+crea la release non fa nulla se la release esiste già, quindi il rilancio
+riparte dall'annuncio. La Supabase CLI è installata da npm con una versione
+fissa (`supabase/setup-cli@v3`, `version` nei workflow): con `latest` l'azione
+chiedeva all'API di GitHub l'ultima release e nel run 74 ha superato il limite
+di richieste. Per aggiornarla, cambia il numero di versione nei due workflow.
+
 ## Versioni bloccate
 
 Le build usano sempre la stessa versione di Flutter (`flutter-version` in

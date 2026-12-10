@@ -4,6 +4,7 @@
 /// Sono informazioni generali, non consulenza finanziaria personalizzata.
 library;
 
+import 'abbonamenti.dart' show Rincaro, confrontoBolletta;
 import 'denaro.dart';
 import 'regole.dart';
 import 'ricorrenze.dart';
@@ -32,6 +33,10 @@ enum AzioneConsiglio {
 
   /// Apre le spese detraibili per il 730.
   apriDetraibili,
+
+  /// Aggiorna l'importo della scadenza [Consiglio.riferimentoId] a
+  /// [Consiglio.importoCent]: il prezzo e' cambiato e la scadenza non lo sa.
+  aggiornaScadenza,
 }
 
 class Consiglio {
@@ -47,6 +52,7 @@ class Consiglio {
     this.azione,
     this.importoCent,
     this.categoryId,
+    this.riferimentoId,
   });
 
   /// Identifica il consiglio per nasconderlo: cambia quando cambia il fatto
@@ -70,9 +76,13 @@ class Consiglio {
   final DateTime periodo;
   final AzioneConsiglio? azione;
 
-  /// Importo proposto dall'azione (es. l'obiettivo del fondo emergenze).
+  /// Importo proposto dall'azione (es. l'obiettivo del fondo emergenze, il
+  /// nuovo importo della scadenza).
   final int? importoCent;
   final String? categoryId;
+
+  /// La scadenza a cui si riferisce (per [AzioneConsiglio.aggiornaScadenza]).
+  final String? riferimentoId;
 
   @override
   String toString() => 'Consiglio($chiave, $priorita, $titolo)';
@@ -558,10 +568,13 @@ List<Consiglio> _rincari(DatiConsigli d) {
     final mese = DateTime(data.year, data.month);
     final chiave = 'rincaro:${r.id}:${data.toIso8601String().substring(0, 10)}';
     if (r.tipo == 'bolletta') {
-      // le bollette variano: si confronta con la media delle ultime tre
-      final ultime = precedenti.length > 3 ? precedenti.sublist(precedenti.length - 3) : precedenti;
-      final media = ultime.fold<int>(0, (t, p) => t + p.$2) ~/ ultime.length;
+      // le bollette variano: si confronta con lo stesso periodo dell'anno scorso
+      // (se c'e') o con la media delle ultime tre
+      final c = confrontoBolletta(r.pagamenti)!;
+      final media = c.riferimentoCent;
+      final annoScorso = c.motivo == Rincaro.motivoAnnoScorso;
       if (media > 0 && ultimo >= media * 1.2 && ultimo - media >= 500) {
+        final ultime = precedenti.length > 3 ? precedenti.sublist(precedenti.length - 3) : precedenti;
         out.add(
           Consiglio(
             chiave: chiave,
@@ -571,9 +584,13 @@ List<Consiglio> _rincari(DatiConsigli d) {
             titolo: media < 1000
                 ? '${r.nome}: ultima bolletta più alta (da ${_e(media)} a ${_e(ultimo)})'
                 : '${r.nome}: ultima bolletta più alta (+${_percento((ultimo - media) / media)})',
-            testo: 'Hai pagato ${_e(ultimo)} contro una media di ${_e(media)}. Controlla i consumi o '
-                'se è cambiata l\'offerta: a volte conviene confrontare altre tariffe.',
-            dato: 'Ultimi pagamenti: ${[...ultime, r.pagamenti.last].map((p) => _e(p.$2)).join(' · ')}',
+            testo:
+                'Hai pagato ${_e(ultimo)} contro ${annoScorso ? 'i ${_e(media)} dello stesso periodo dell\'anno scorso' : 'una media di ${_e(media)}'}. '
+                'Controlla i consumi o se è cambiata l\'offerta: a volte conviene confrontare altre tariffe.',
+            dato: annoScorso
+                ? 'Un anno fa (${c.data.day} ${nomeMese(c.data.month)} ${c.data.year}): ${_e(media)} · '
+                    'ora: ${_e(ultimo)}'
+                : 'Ultimi pagamenti: ${[...ultime, r.pagamenti.last].map((p) => _e(p.$2)).join(' · ')}',
             periodo: mese,
             azione: AzioneConsiglio.apriScadenze,
           ),
@@ -584,6 +601,8 @@ List<Consiglio> _rincari(DatiConsigli d) {
     // importo fisso: basta un aumento rispetto al pagamento prima
     final prima = precedenti.last.$2;
     if (prima > 0 && ultimo >= prima * 1.03 && ultimo - prima >= 50) {
+      // la scadenza e' ancora salvata col prezzo vecchio: previsione e piano la contano per meno
+      final daAggiornare = -r.importoCent != ultimo;
       out.add(
         Consiglio(
           chiave: chiave,
@@ -592,11 +611,14 @@ List<Consiglio> _rincari(DatiConsigli d) {
           priorita: 60,
           titolo: '${r.nome} è aumentato: da ${_e(prima)} a ${_e(ultimo)}',
           testo: 'Sono ${_e(((ultimo - prima) * r.frequenza.voltePerAnno).round())} in più all\'anno. '
-              'Se non ti torna, controlla la comunicazione del fornitore o valuta un\'alternativa.',
+              'Se non ti torna, controlla la comunicazione del fornitore o valuta un\'alternativa.'
+              '${daAggiornare ? ' La scadenza è ancora salvata a ${_e(-r.importoCent)}.' : ''}',
           dato:
               'Pagamento del ${data.day} ${nomeMese(data.month)} ${data.year} (+${_percento((ultimo - prima) / prima)})',
           periodo: mese,
-          azione: AzioneConsiglio.apriScadenze,
+          azione: daAggiornare ? AzioneConsiglio.aggiornaScadenza : AzioneConsiglio.apriScadenze,
+          importoCent: daAggiornare ? ultimo : null,
+          riferimentoId: r.id,
         ),
       );
     }

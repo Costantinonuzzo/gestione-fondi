@@ -92,6 +92,18 @@ class _ControlloAbbonamentiPaginaState extends State<ControlloAbbonamentiPagina>
     }
   }
 
+  Future<void> _aggiorna(VoceAbbonamento v, int nuovoCent) async {
+    final messaggi = ScaffoldMessenger.of(context);
+    await Servizi.of(context).archivio.scadenze.aggiornaImporto(v.id, -nuovoCent);
+    messaggi.showSnackBar(SnackBar(content: Text('${v.nome}: scadenza aggiornata a ${euro(nuovoCent)}')));
+  }
+
+  String _motivo(String motivo) => switch (motivo) {
+    Rincaro.motivoAnnoScorso => 'dello stesso periodo dell\'anno scorso',
+    Rincaro.motivoMedia => 'di media nelle ultime tre',
+    _ => 'della bolletta prima',
+  };
+
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
@@ -124,16 +136,19 @@ class _ControlloAbbonamentiPaginaState extends State<ControlloAbbonamentiPagina>
                   _Cifra('Abbonamenti al mese', c.abbonamentiMensiliCent),
                   _Cifra('Abbonamenti all\'anno', c.abbonamentiAnnualiCent),
                   _Cifra('Tutte le spese fisse al mese', c.fisseMensiliCent),
+                  if (c.rincariAnnuali.isNotEmpty) _Cifra('In un anno: in più all\'anno', c.aumentoAnnuoCent),
                 ],
               ),
               if (c.segnalazioni == 0)
                 const Padding(
                   padding: EdgeInsets.only(top: 16),
-                  child: Text('Nessun rincaro, doppione o abbonamento fermo: tutto in ordine.'),
+                  child: Text(
+                    'Nessun rincaro, bolletta insolita, doppione o abbonamento fermo: tutto in ordine.',
+                  ),
                 ),
               if (c.rincari.isNotEmpty) ...[
                 titolo('Aumentati', 'L\'ultimo pagamento è più alto di quello prima'),
-                for (final r in c.rincari)
+                for (final r in c.rincari) ...[
                   ListTile(
                     leading: Icon(Icons.trending_up, color: schema.error),
                     title: Text(r.voce.nome),
@@ -142,6 +157,70 @@ class _ControlloAbbonamentiPaginaState extends State<ControlloAbbonamentiPagina>
                       'il ${dataBreve(r.data)}',
                     ),
                     trailing: Text('+${euro(r.inPiuAllAnnoCent)}\nall\'anno', textAlign: TextAlign.right),
+                  ),
+                  if (r.aggiornabile)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 56, bottom: 4),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => _aggiorna(r.voce, r.dopoCent),
+                          icon: const Icon(Icons.update),
+                          label: Text('Aggiorna la scadenza a ${euro(r.dopoCent)}'),
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+              if (c.bollette.isNotEmpty) ...[
+                titolo(
+                  'Bollette più alte del solito',
+                  'Rispetto allo stesso periodo dell\'anno scorso, se c\'è, o alle ultime',
+                ),
+                for (final r in c.bollette)
+                  ListTile(
+                    leading: Icon(Icons.bolt_outlined, color: schema.error),
+                    title: Text(r.voce.nome),
+                    subtitle: Text(
+                      '${euro(r.dopoCent)} il ${dataBreve(r.data)} contro ${euro(r.primaCent)} '
+                      '${_motivo(r.motivo)} (${percentuale(r.percentuale)})',
+                    ),
+                    trailing: Text('+${euro(r.dopoCent - r.primaCent)}', textAlign: TextAlign.right),
+                  ),
+              ],
+              if (c.daAggiornare.isNotEmpty) ...[
+                titolo(
+                  'Importi da aggiornare',
+                  'Paghi una cifra diversa da quella salvata: previsione e piano usano quella salvata',
+                ),
+                for (final a in c.daAggiornare)
+                  ListTile(
+                    leading: const Icon(Icons.update),
+                    title: Text(a.voce.nome),
+                    subtitle: Text(
+                      'Salvata a ${euro(a.attualeCent)}, paghi ${euro(a.nuovoCent)} dal ${dataBreve(a.dal)}',
+                    ),
+                    trailing: TextButton(
+                      onPressed: () => _aggiorna(a.voce, a.nuovoCent),
+                      child: const Text('Aggiorna'),
+                    ),
+                  ),
+              ],
+              if (c.rincariAnnuali.isNotEmpty) ...[
+                titolo('Com\'è cambiato in un anno', 'Ultimo pagamento contro quello di circa un anno fa'),
+                for (final r in c.rincariAnnuali)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(r.dopoCent > r.primaCent ? Icons.trending_up : Icons.trending_down),
+                    title: Text(r.voce.nome),
+                    subtitle: Text(
+                      'Da ${euro(r.primaCent)} (${dataBreve(r.da)}) a ${euro(r.dopoCent)} '
+                      '(${percentuale(r.percentuale)})',
+                    ),
+                    trailing: Text(
+                      '${r.inPiuAllAnnoCent >= 0 ? '+' : ''}${euro(r.inPiuAllAnnoCent)}\nall\'anno',
+                      textAlign: TextAlign.right,
+                    ),
                   ),
               ],
               if (c.doppioni.isNotEmpty) ...[

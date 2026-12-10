@@ -43,6 +43,7 @@ import 'package:gestione_fondi/schermate/importa_estratto.dart';
 import 'package:gestione_fondi/schermate/letture.dart';
 import 'package:gestione_fondi/schermate/registro.dart';
 import 'package:gestione_fondi/schermate/previsione.dart';
+import 'package:gestione_fondi/schermate/scadenze.dart';
 import 'package:gestione_fondi/schermate/spendibile.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1067,9 +1068,17 @@ void main() {
       expect(find.text('Streaming, musica e TV › Film e serie TV'), findsOneWidget);
       await tester.tap(find.text('Salva'));
       await aspetta(tester, find.textContaining('Scadenza salvata, con 4 pagamenti'));
-      await aspetta(tester, find.text('Streaming, musica e TV'));
+      // l'avviso dura 4 secondi: va letto subito, la lista arriva dopo le altre letture
+      // (mentre l'editor si chiude l'avviso sta su tutte e due le pagine)
+      expect(find.textContaining('Scadenza salvata, con 4 pagamenti'), findsWidgets);
+      // la lista arriva dopo le letture del cruscotto dietro e delle proposte
+      bool pronta() =>
+          find.text('Streaming, musica e TV').evaluate().isNotEmpty &&
+          find.textContaining('Trovati').evaluate().isEmpty;
+      for (var i = 0; i < 30 && !pronta(); i++) {
+        await attendi(tester);
+      }
 
-      expect(find.textContaining('Scadenza salvata, con 4 pagamenti'), findsOneWidget);
       expect(find.textContaining('Trovati'), findsNothing);
       expect(find.text('Tutte le scadenze'), findsOneWidget);
       expect(find.text('-12,99 €'), findsWidgets);
@@ -3225,6 +3234,223 @@ void main() {
     }
     expect(find.textContaining('dal mese scorso'), findsOneWidget);
     expect(find.text('Nessuna scadenza da pagare nei prossimi 30 giorni.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await chiudi(tester);
+  });
+
+  testWidgets(
+    'acquisti a rate: proposta in Scadenze, salvata dal dialogo e riquadro con le rate che restano',
+    (tester) async {
+      tester.view.physicalSize = const Size(600, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final archivio = Archivio(db, utenteId: () => '11111111-1111-1111-1111-111111111111');
+      final adesso = DateTime.now();
+      final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+      await tester.runAsync(() async {
+        final coppia = await archivio.creaSpazioCondiviso('Coppia');
+        final conto = await archivio.creaConto(
+          spaceId: coppia,
+          nome: 'Cointestato',
+          tipo: 'corrente',
+          saldoInizialeCent: 100000,
+          dataSaldoIniziale: DateTime(oggi.year, oggi.month - 3, 1),
+        );
+        // due rate Klarna da 49,90: 40 e 10 giorni fa
+        for (final g in [40, 10]) {
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: false,
+            importoCent: 4990,
+            data: DateTime(oggi.year, oggi.month, oggi.day - g),
+            descrizione: 'Klarna*ZALANDO',
+          );
+        }
+      });
+      await tester.pumpWidget(app(home: const Scadenze()));
+      await aspetta(tester, find.textContaining('sembra la rata di un acquisto'));
+      expect(find.text('Klarna · 49,90 € a rata'), findsOneWidget);
+      expect(find.textContaining('2 di 3 rate pagate'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Aggiungi'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3 rate da 49,90 € = 149,70 € in tutto'), findsOneWidget);
+      await tester.tap(find.byTooltip('Più'));
+      await tester.pump();
+      expect(find.textContaining('4 rate da 49,90 € = 199,60 € in tutto'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Salva'));
+      await aspetta(tester, find.text('Acquisti a rate in corso'));
+      expect(find.textContaining('99,80 € ancora da pagare in 2 rate'), findsOneWidget);
+      await aspettaCheSparisca(tester, find.textContaining('sembra la rata'));
+      final r = await leggi(
+        tester,
+        () => db.get("SELECT tipo, importo_cent, data_fine FROM recurrences WHERE nome = 'Klarna · 4 rate'"),
+      );
+      expect(r['tipo'], 'rata');
+      expect(r['importo_cent'], -4990);
+      expect(r['data_fine'], isNotNull);
+      expect(tester.takeException(), isNull);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets(
+    'budget: dove vanno le entrate di un mese normale e spese senza limite',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      const personale = '99999999-0000-0000-0000-000000000007';
+      final archivio = Archivio(db, utenteId: () => utente);
+      final adesso = DateTime.now();
+      final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+          [personale, utente],
+        );
+        final conto = await archivio.creaConto(
+          spaceId: personale,
+          nome: 'Revolut',
+          tipo: 'corrente',
+          saldoInizialeCent: 300000,
+          dataSaldoIniziale: DateTime(oggi.year, oggi.month - 5, 1),
+        );
+        for (var i = 1; i <= 4; i++) {
+          await archivio.creaMovimento(
+            accountId: conto,
+            entrata: true,
+            importoCent: 200000,
+            data: DateTime(oggi.year, oggi.month - i, 27),
+            descrizione: 'Stipendio',
+          );
+        }
+        for (final (chiave, parent, livello, nome) in [
+          ('spesa.svago', null, 1, 'Svago'),
+          ('spesa.svago.shopping', 'spesa.svago', 2, 'Shopping'),
+        ]) {
+          await db.execute(
+            'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+              idCategoria(chiave),
+              parent == null ? null : idCategoria(parent),
+              livello,
+              'spesa',
+              nome,
+              chiave,
+            ],
+          );
+        }
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: false,
+          importoCent: 15000,
+          data: DateTime(oggi.year, oggi.month, 1),
+          descrizione: 'Zalando',
+          categoryId: idCategoria('spesa.svago.shopping'),
+        );
+        await archivio.scadenze.salva(
+          spaceId: personale,
+          tipo: 'affitto',
+          nome: 'Affitto',
+          importoCent: -70000,
+          importoStimato: false,
+          frequenza: Frequenza.mensile,
+          inizio: DateTime(oggi.year, oggi.month - 5, 1),
+          accountId: conto,
+        );
+      });
+      await tester.pumpWidget(app());
+      await attendi(tester);
+      await tester.tap(find.text('Pianifica').first);
+      await attendi(tester);
+      await tester.tap(find.text('Budget del mese'));
+      await aspetta(tester, find.text('Dove vanno le entrate di un mese normale'));
+      expect(find.text('Non assegnato'), findsOneWidget);
+      // 2.000 di entrate - 700 di affitto, niente limiti ne' accantonamenti
+      expect(find.text('1.300,00 €'), findsOneWidget);
+      expect(find.text('Senza limite questo mese: 150,00 €'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Metti un limite'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+      await aspettaCheSparisca(tester, find.textContaining('Senza limite questo mese'));
+      await aspetta(tester, find.text('1.150,00 €'));
+      expect(find.text('1.150,00 €'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await chiudi(tester);
+    },
+  );
+
+  testWidgets('controllo abbonamenti: importo da aggiornare con un tocco e bolletta contro l\'anno scorso', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const utente = '11111111-1111-1111-1111-111111111111';
+    const personale = '99999999-0000-0000-0000-000000000008';
+    final archivio = Archivio(db, utenteId: () => utente);
+    final adesso = DateTime.now();
+    final oggi = DateTime(adesso.year, adesso.month, adesso.day);
+    await tester.runAsync(() async {
+      await db.execute(
+        "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+        [personale, utente],
+      );
+      final conto = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Revolut',
+        tipo: 'corrente',
+        dataSaldoIniziale: DateTime(oggi.year - 2),
+      );
+      Future<String> movimento(DateTime data, int cent, String descrizione) => archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: cent,
+        data: data,
+        descrizione: descrizione,
+      );
+      final s1 = await movimento(DateTime(oggi.year, oggi.month - 2, 3), 1299, 'Spotify');
+      final s2 = await movimento(DateTime(oggi.year, oggi.month - 1, 3), 1299, 'Spotify');
+      await archivio.scadenze.salva(
+        spaceId: personale,
+        tipo: 'abbonamento',
+        nome: 'Spotify',
+        importoCent: -999,
+        importoStimato: false,
+        frequenza: Frequenza.mensile,
+        inizio: DateTime(oggi.year, oggi.month - 6, 3),
+        accountId: conto,
+        movimentiDaCollegare: [s1, s2],
+      );
+      final l1 = await movimento(DateTime(oggi.year, oggi.month - 13, 3), 7000, 'Luce');
+      final l2 = await movimento(DateTime(oggi.year, oggi.month - 1, 3), 9500, 'Luce');
+      await archivio.scadenze.salva(
+        spaceId: personale,
+        tipo: 'bolletta',
+        nome: 'Luce',
+        importoCent: -7000,
+        importoStimato: true,
+        frequenza: Frequenza.bimestrale,
+        inizio: DateTime(oggi.year, oggi.month - 13, 3),
+        accountId: conto,
+        movimentiDaCollegare: [l1, l2],
+      );
+    });
+    await tester.pumpWidget(app(home: const ControlloAbbonamentiPagina()));
+    await aspetta(tester, find.text('Importi da aggiornare'));
+    expect(find.textContaining('Salvata a 9,99 €, paghi 12,99 €'), findsOneWidget);
+    expect(find.text('Bollette più alte del solito'), findsOneWidget);
+    expect(find.textContaining('contro 70,00 € dello stesso periodo dell\'anno scorso'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Aggiorna'));
+    await aspetta(tester, find.textContaining('scadenza aggiornata a 12,99 €'));
+    await aspettaCheSparisca(tester, find.text('Importi da aggiornare'));
+    final r = await leggi(
+      tester,
+      () => db.get("SELECT importo_cent FROM recurrences WHERE nome = 'Spotify'"),
+    );
+    expect(r['importo_cent'], -1299);
     expect(tester.takeException(), isNull);
     await chiudi(tester);
   });

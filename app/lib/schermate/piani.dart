@@ -185,6 +185,8 @@ class _BudgetState extends State<_Budget> {
   String? _spazio;
   BudgetMese? _budget;
   Future<List<(Categoria, int)>>? _suggerimenti;
+  Future<AssegnazioneSpazio>? _assegnazione;
+  Future<List<(Categoria, int)>>? _senzaLimite;
 
   ArchivioPiani get _piani => Servizi.of(context).archivio.piani;
 
@@ -204,11 +206,18 @@ class _BudgetState extends State<_Budget> {
     setState(() {
       _spazio = id;
       _budget = null;
+      _assegnazione = null;
+      _senzaLimite = null;
       _suggerimenti = id == null ? null : _piani.suggerimenti(id);
     });
     if (id != null) {
       _ascoltoBudget = _piani.budget(id).listen((b) {
-        if (mounted) setState(() => _budget = b);
+        if (!mounted) return;
+        setState(() {
+          _budget = b;
+          _assegnazione = _piani.assegnazione(id, budget: b);
+          _senzaLimite = _piani.senzaLimite(id);
+        });
       });
     }
   }
@@ -243,7 +252,11 @@ class _BudgetState extends State<_Budget> {
       importoCent: importo,
       riporto: riporto.value,
     );
-    if (mounted) setState(() => _suggerimenti = _piani.suggerimenti(spazio));
+    if (mounted) {
+      setState(() {
+        _suggerimenti = _piani.suggerimenti(spazio);
+      });
+    }
   }
 
   Future<void> _modifica(RigaBudget r) async {
@@ -266,7 +279,11 @@ class _BudgetState extends State<_Budget> {
         riporto: riporto.value,
       );
     }
-    if (mounted) setState(() => _suggerimenti = _piani.suggerimenti(_spazio!));
+    if (mounted) {
+      setState(() {
+        _suggerimenti = _piani.suggerimenti(_spazio!);
+      });
+    }
   }
 
   @override
@@ -301,6 +318,20 @@ class _BudgetState extends State<_Budget> {
             const Center(child: CircularProgressIndicator())
           else ...[
             _Riepilogo(budget),
+            FutureBuilder<AssegnazioneSpazio>(
+              future: _assegnazione,
+              builder: (context, a) => a.data == null ? const SizedBox.shrink() : _Assegnazione(a.data!),
+            ),
+            FutureBuilder<List<(Categoria, int)>>(
+              future: _senzaLimite,
+              builder: (context, s) => s.data == null || s.data!.isEmpty
+                  ? const SizedBox.shrink()
+                  : _SenzaLimite(
+                      s.data!,
+                      albero: _albero,
+                      onLimite: (c, speso) => _aggiungi(categoria: c, suggerito: limiteSuggerito([speso])),
+                    ),
+            ),
             if (budget.righe.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -893,6 +924,135 @@ class _EditorObiettivoState extends State<_EditorObiettivo> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Dove vanno le entrate di un mese normale: spese fisse, limiti, da mettere
+/// da parte e quanto resta libero.
+class _Assegnazione extends StatelessWidget {
+  const _Assegnazione(this.a);
+  final AssegnazioneSpazio a;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final schema = Theme.of(context).colorScheme;
+    final m = a.mese;
+    Widget riga(String nome, int cent, {bool forte = false, Color? colore}) {
+      final stile = forte ? testo.titleSmall : testo.bodyMedium;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(child: Text(nome, style: stile)),
+            Text(
+              euro(cent),
+              style: stile?.copyWith(color: colore, fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Dove vanno le entrate di un mese normale', style: testo.titleMedium),
+            const SizedBox(height: 8),
+            if (!m.calcolabile)
+              Text(
+                'Le entrate di questo spazio non sono ancora note: servono entrate o versamenti negli ultimi mesi.',
+                style: testo.bodySmall,
+              )
+            else ...[
+              riga('Entrate di un mese normale', m.entrateCent),
+              riga('Spese fisse (scadenze fuori dai limiti)', -m.fisseCent),
+              riga('Limiti del budget', -m.limitiCent),
+              riga('Da mettere da parte (obiettivi e viaggi)', -m.accantonamentiCent),
+              const Divider(),
+              riga(
+                m.inEccesso ? 'Assegnato più di quanto entra' : 'Non assegnato',
+                m.nonAssegnatoCent,
+                forte: true,
+                colore: m.inEccesso ? schema.error : null,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                m.inEccesso
+                    ? 'Hai assegnato ${euro(-m.nonAssegnatoCent)} più di quanto entra in un mese normale: '
+                          'abbassa un limite o un accantonamento, oppure il mese finisce in rosso.'
+                    : m.nonAssegnatoCent == 0
+                    ? 'Ogni euro ha un posto.'
+                    : 'Sono soldi liberi: puoi alzare un limite, metterli da parte o tenerli come margine '
+                          'per gli imprevisti.',
+                style: testo.bodySmall,
+              ),
+            ],
+            if (a.riportoCent != 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                a.riportoCent > 0
+                    ? 'Nei limiti di questo mese ci sono ${euro(a.riportoCent)} avanzati dai mesi scorsi.'
+                    : 'Nei limiti di questo mese mancano ${euro(-a.riportoCent)} sforati nei mesi scorsi.',
+                style: testo.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Spese del mese in categorie senza un tetto.
+class _SenzaLimite extends StatelessWidget {
+  const _SenzaLimite(this.voci, {required this.albero, required this.onLimite});
+  final List<(Categoria, int)> voci;
+  final AlberoCategorie? albero;
+  final void Function(Categoria, int) onLimite;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    final totale = voci.fold(0, (t, v) => t + v.$2);
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.rule_folder_outlined),
+              title: Text('Senza limite questo mese: ${euro(totale)}', style: testo.titleSmall),
+              subtitle: const Text(
+                'Spese in categorie che non hanno un tetto. Un limite le tiene d\'occhio.',
+              ),
+            ),
+            for (final (c, speso) in voci.take(6))
+              ListTile(
+                dense: true,
+                leading: albero == null
+                    ? null
+                    : Icon(iconaCategoria(albero!, c.id), color: coloreCategoria(albero!, c.id)),
+                title: Text(albero?.nomeCompleto(c.id) ?? c.nome),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(euro(speso)),
+                    const SizedBox(width: 8),
+                    TextButton(onPressed: () => onLimite(c, speso), child: const Text('Metti un limite')),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

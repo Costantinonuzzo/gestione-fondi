@@ -93,8 +93,109 @@ void main() {
       'stesso nome: n2 n1',
       'Musica: s1 a1',
     ]);
+    // la bolletta della luce e' salita da 60 a 90: segnalata tra le bollette, non tra i rincari
+    expect(c.bollette.map((r) => r.voce.id), ['b1']);
+    expect(c.bollette.single.motivo, Rincaro.motivoPagamentoPrima);
+    expect(c.daAggiornare, isEmpty);
     // la palestra non si paga da agosto
     expect(c.fermi.map((f) => (f.voce.id, f.giorni)), [('p1', 129)]);
-    expect(c.segnalazioni, 5);
+    expect(c.segnalazioni, 6);
+  });
+
+  test('bollette contro l\'anno scorso, importi da aggiornare e rincari in un anno', () {
+    final oggi = DateTime(2026, 12, 8);
+    final voci = [
+      // luce: lo stesso periodo dell'anno scorso costava 70, ora 95 (+36%)
+      VoceAbbonamento(
+        id: 'luce',
+        nome: 'Luce',
+        tipo: 'bolletta',
+        importoCent: -7000,
+        frequenza: Frequenza.bimestrale,
+        importoStimato: true,
+        pagamenti: [
+          (DateTime(2025, 12, 3), 7000),
+          (DateTime(2026, 2, 3), 8000),
+          (DateTime(2026, 4, 3), 6000),
+          (DateTime(2026, 6, 3), 5000),
+          (DateTime(2026, 8, 3), 5000),
+          (DateTime(2026, 10, 3), 6000),
+          (DateTime(2026, 12, 3), 9500),
+        ],
+      ),
+      // gas: senza un anno di storia si confronta con la media delle ultime tre (50 -> 90)
+      VoceAbbonamento(
+        id: 'gas',
+        nome: 'Gas',
+        tipo: 'bolletta',
+        importoCent: -5000,
+        frequenza: Frequenza.mensile,
+        importoStimato: true,
+        pagamenti: [
+          (DateTime(2026, 9, 10), 5000),
+          (DateTime(2026, 10, 10), 5000),
+          (DateTime(2026, 11, 10), 5000),
+          (DateTime(2026, 12, 7), 9000),
+        ],
+      ),
+      // Spotify salvato a 9,99 ma pagato 12,99 da tre mesi: importo da aggiornare
+      VoceAbbonamento(
+        id: 'sp',
+        nome: 'Spotify',
+        tipo: 'abbonamento',
+        importoCent: -999,
+        frequenza: Frequenza.mensile,
+        pagamenti: [
+          (DateTime(2025, 11, 3), 999),
+          (DateTime(2025, 12, 3), 1099),
+          (DateTime(2026, 10, 3), 1299),
+          (DateTime(2026, 11, 3), 1299),
+          (DateTime(2026, 12, 3), 1299),
+        ],
+      ),
+      // palestra: aumento appena arrivato e scadenza al prezzo vecchio
+      VoceAbbonamento(
+        id: 'pal',
+        nome: 'Palestra',
+        tipo: 'abbonamento',
+        importoCent: -3000,
+        frequenza: Frequenza.mensile,
+        pagamenti: [(DateTime(2026, 11, 1), 3000), (DateTime(2026, 12, 1), 3500)],
+      ),
+    ];
+    final c = controllaAbbonamenti(voci, oggi: oggi);
+    // dalla differenza piu' grande: gas +40 €, luce +25 €
+    expect(c.bollette.map((r) => r.voce.id), ['gas', 'luce']);
+    final luce = c.bollette.last;
+    expect(luce.motivo, Rincaro.motivoAnnoScorso);
+    expect(luce.primaCent, 7000);
+    expect(luce.dopoCent, 9500);
+    expect(luce.aggiornabile, isFalse);
+    final gas = c.bollette.first;
+    expect(gas.motivo, Rincaro.motivoMedia);
+    expect(gas.primaCent, 5000);
+
+    expect(c.rincari.map((r) => r.voce.id), ['pal']);
+    expect(c.rincari.single.aggiornabile, isTrue);
+    // il rincaro appena segnalato non torna anche tra gli importi da aggiornare
+    expect(c.daAggiornare.map((a) => a.voce.id), ['sp']);
+    final sp = c.daAggiornare.single;
+    expect(sp.nuovoCent, 1299);
+    expect(sp.attualeCent, 999);
+    expect(sp.differenzaCent, 300);
+    expect(sp.dal, DateTime(2026, 11, 3));
+
+    // in un anno: Spotify da 10,99 (dicembre 2025) a 12,99 = +24 € all'anno;
+    // la palestra non ha un anno di storia e le bollette non contano
+    expect(c.rincariAnnuali.map((r) => r.voce.id), ['sp']);
+    expect(c.rincariAnnuali.single.primaCent, 1099);
+    expect(c.rincariAnnuali.single.da, DateTime(2025, 12, 3));
+    expect(c.rincariAnnuali.single.inPiuAllAnnoCent, 2400);
+    expect(c.aumentoAnnuoCent, 2400);
+    expect(c.baseAnnuaCent, 1099 * 12);
+    expect(c.aumentoAnnuo, closeTo(2400 / 13188, 0.0001));
+    expect(c.segnalazioni, 4);
+
+    expect(confrontoBolletta([(DateTime(2026, 1, 1), 100)]), isNull);
   });
 }

@@ -189,7 +189,8 @@ bool sembraNomeDiPersona(String descrizione) {
 }
 
 /// Il movimento e' un pagamento di questa scadenza? Stesso spazio, verso
-/// coerente e descrizione che contiene il testo di riconoscimento.
+/// coerente e descrizione che contiene il testo di riconoscimento; con
+/// [importoEsatto] (acquisti a rate) anche lo stesso importo.
 bool eUnPagamento({
   required String testoScadenza,
   required int importoScadenzaCent,
@@ -197,9 +198,12 @@ bool eUnPagamento({
   String? note,
   required int importoCent,
   required String tipo,
+  bool importoEsatto = false,
 }) {
   if (tipo == 'giroconto') return false;
   if ((importoScadenzaCent < 0) != (importoCent < 0)) return false;
+  // una rata e' sempre uguale: altri acquisti con lo stesso servizio non sono suoi pagamenti
+  if (importoEsatto && importoCent.abs() != importoScadenzaCent.abs()) return false;
   final t = normalizzaTesto(testoScadenza);
   if (t.isEmpty) return false;
   return normalizzaTesto('$descrizione ${note ?? ''}').contains(t);

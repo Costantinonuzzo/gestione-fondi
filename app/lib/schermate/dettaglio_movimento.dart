@@ -13,6 +13,7 @@ import 'dividi_movimento.dart';
 import 'etichette.dart';
 import 'garanzie.dart';
 import 'nuovo_movimento.dart';
+import 'rate.dart';
 import 'scontrini.dart';
 
 /// Tipo di categoria adatto al movimento: le uscite e i rimborsi sono spese.
@@ -235,6 +236,26 @@ class _Dettaglio extends StatelessWidget {
                 },
                 icon: const Icon(Icons.assignment_return_outlined),
                 label: const Text('Aspetto un rimborso (reso, nota spese...)'),
+              ),
+            ),
+          if (!m.giroconto && m.importoCent < 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () async {
+                  final messaggi = ScaffoldMessenger.of(context);
+                  if (await apriPianoRate(context, movimento: m)) {
+                    messaggi.showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Salvato tra le scadenze: le rate che restano entrano nella previsione',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.credit_score_outlined),
+                label: const Text('È un acquisto a rate (Klarna, Scalapay, PayPal...)'),
               ),
             ),
           if (!m.giroconto && m.importoCent < 0) SezioneGaranzia(m: m),

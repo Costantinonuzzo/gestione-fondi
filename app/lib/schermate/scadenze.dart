@@ -12,6 +12,7 @@ import '../dati/archivio.dart';
 import '../dati/scadenze.dart';
 import '../dati/servizi.dart';
 import 'abbonamenti.dart';
+import 'rate.dart';
 import 'calendario.dart';
 import 'cruscotto.dart' show Riquadro;
 import 'letture.dart';
@@ -33,6 +34,7 @@ class _ScadenzeState extends State<Scadenze> {
   Stream<List<Scadenza>>? _scadenze;
   Future<List<RicorrenzaProposta>>? _proposte;
   Future<List<ProposteMensilita>>? _mensilita;
+  Future<List<PianoRateProposto>>? _rate;
 
   @override
   void didChangeDependencies() {
@@ -41,15 +43,18 @@ class _ScadenzeState extends State<Scadenze> {
     _scadenze ??= archivio.scadenze.scadenze();
     _proposte ??= archivio.scadenze.proposte();
     _mensilita ??= archivio.scadenze.proposteMensilita();
+    _rate ??= archivio.rate.proposte();
   }
 
   void _aggiornaProposte() {
-    final scadenze = Servizi.of(context).archivio.scadenze;
-    final proposte = scadenze.proposte();
-    final mensilita = scadenze.proposteMensilita();
+    final archivio = Servizi.of(context).archivio;
+    final proposte = archivio.scadenze.proposte();
+    final mensilita = archivio.scadenze.proposteMensilita();
+    final rate = archivio.rate.proposte();
     setState(() {
       _proposte = proposte;
       _mensilita = mensilita;
+      _rate = rate;
     });
   }
 
@@ -121,6 +126,7 @@ class _ScadenzeState extends State<Scadenze> {
                 ),
               _Riepilogo(elenco),
               const RiquadroAbbonamenti(),
+              const RiquadroRate(),
               _PerSettore(elenco),
               FutureBuilder<List<ProposteMensilita>>(
                 future: _mensilita,
@@ -141,6 +147,17 @@ class _ScadenzeState extends State<Scadenze> {
                 builder: (context, p) => p.data == null || p.data!.isEmpty
                     ? const SizedBox.shrink()
                     : _Proposte(p.data!, onAggiungi: (x) => _apri(proposta: x)),
+              ),
+              FutureBuilder<List<PianoRateProposto>>(
+                future: _rate,
+                builder: (context, p) => p.data == null || p.data!.isEmpty
+                    ? const SizedBox.shrink()
+                    : ProposteRate(
+                        p.data!,
+                        onAggiungi: (x) async {
+                          if (await apriPianoRate(context, proposta: x) && mounted) _aggiornaProposte();
+                        },
+                      ),
               ),
               if (elenco.isEmpty)
                 const Padding(
@@ -605,8 +622,11 @@ class _EditorState extends State<_Editor> {
     if (v != null) _usaVoce(v);
   }
 
-  Future<void> _salva(List<Conto> conti) async {
+  Future<void> _salva(List<Conto> contiCaricati) async {
     final archivio = Servizi.of(context).archivio;
+    // i conti possono non essere ancora arrivati dal database: si aspettano
+    final conti = contiCaricati.isNotEmpty ? contiCaricati : await archivio.conti().first;
+    if (!mounted) return;
     final int cent;
     try {
       cent = centesimiDaTesto(_importo.text).abs();
@@ -622,8 +642,11 @@ class _EditorState extends State<_Editor> {
       _salvando = true;
       _errore = null;
     });
-    final albero = _albero;
-    if (_categoria != null && albero != null && !albero.perId.containsKey(_categoria)) {
+    // la categoria proposta puo' non esistere ancora tra quelle sincronizzate (voce di
+    // terzo livello): si ripiega sul ramo piu' vicino, aspettando l'albero se non e' arrivato
+    final albero = _albero ??= await archivio.categorie().first;
+    if (!mounted) return;
+    if (_categoria != null && !albero.perId.containsKey(_categoria)) {
       _categoria = _idCategoria(_voce?.categoria);
     }
     // una volta sola: annuale che finisce il giorno stesso

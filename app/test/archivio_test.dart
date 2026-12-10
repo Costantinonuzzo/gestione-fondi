@@ -36,6 +36,7 @@ import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
+import 'package:gestione_fondi/dati/rate.dart';
 import 'package:gestione_fondi/dati/spendibile.dart';
 import 'package:gestione_fondi/dati/viaggi.dart';
 import 'package:gestione_fondi/dati/widget_home.dart';
@@ -4921,6 +4922,198 @@ void main() {
     final con = await consigli.osservaSaluteConStorico().first;
     expect(con.rispettoAlMeseScorso, 7);
     expect(con.perMese.map((x) => x.$1.month), [11, 12]);
+  });
+
+  test(
+    'acquisti a rate: proposti dai movimenti, salvati con la fine, contati tra le rate e i debiti',
+    () async {
+      final personale = await spazioPersonale();
+      final conto = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Revolut',
+        tipo: 'corrente',
+        saldoInizialeCent: 100000,
+        dataSaldoIniziale: DateTime(2026, 9, 1),
+      );
+      Future<String> uscita(DateTime data, int cent, String descrizione) => archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: cent,
+        data: data,
+        descrizione: descrizione,
+      );
+      for (final mese in [9, 10, 11]) {
+        await archivio.creaMovimento(
+          accountId: conto,
+          entrata: true,
+          importoCent: 200000,
+          data: DateTime(2026, mese, 27),
+          descrizione: 'Stipendio',
+        );
+        await uscita(DateTime(2026, mese, 3), 50000, 'Spese');
+      }
+      final k1 = await uscita(DateTime(2026, 10, 5), 4990, 'Klarna*ZALANDO');
+      final k2 = await uscita(DateTime(2026, 11, 4), 4990, 'Klarna*ZALANDO');
+      await uscita(DateTime(2026, 11, 8), 2500, 'Klarna*IKEA'); // un pagamento solo non basta
+      await uscita(DateTime(2026, 11, 10), 999, 'PayPal *Spotify');
+      final rate = ArchivioRate(archivio, oggi: () => DateTime(2026, 11, 20));
+      final proposte = await rate.proposte();
+      expect(proposte, hasLength(1));
+      final p = proposte.single;
+      expect(p.fornitore.nome, 'Klarna');
+      expect(p.rataCent, 4990);
+      expect(p.pagate, 2);
+      expect(p.movimenti, [k1, k2]);
+      expect(p.spaceId, personale);
+      expect(p.accountId, conto);
+      // le rate Klarna non vengono proposte anche come abbonamento
+      final scadenze = ArchivioScadenze(
+        db,
+        utenteId: () => archivio.utenteId(),
+        oggi: () => DateTime(2026, 11, 20),
+      );
+      expect((await scadenze.proposte()).map((x) => x.nome), isNot(contains('Klarna*ZALANDO')));
+
+      final id = await rate.salvaProposta(p);
+      final s = (await archivio.scadenze.elenco()).singleWhere((x) => x.id == id);
+      expect(s.tipo, 'rata');
+      expect(s.nome, 'Klarna · 3 rate');
+      expect(s.importoCent, -4990);
+      expect(s.inizio, DateTime(2026, 10, 5));
+      expect(s.fine, DateTime(2026, 12, 5));
+      expect(s.pagamenti, hasLength(2));
+      expect(s.note, contains('3 rate da 49,90 €'));
+      // i movimenti sono collegati: niente piu' proposte
+      expect(await rate.proposte(), isEmpty);
+      final quadro = await rate.inCorso();
+      expect(quadro.piani.map((x) => x.id), [id]);
+      expect(quadro.residuoCent, 4990);
+      expect(quadro.rateRimanenti, 1);
+      expect(quadro.ultimaRata, DateTime(2026, 12, 5));
+      // la rata che resta e' un debito per la salute
+      final salute = await ArchivioConsigli(archivio, oggi: () => DateTime(2026, 11, 20)).salute();
+      expect(salute.indicatori.singleWhere((i) => i.chiave == 'debiti').valore, '49,90 €');
+      // finito il piano, sparisce dal quadro
+      expect((await ArchivioRate(archivio, oggi: () => DateTime(2026, 12, 6)).inCorso()).piani, isEmpty);
+
+      // a mano da un movimento: l'IKEA e' la seconda di quattro rate
+      final ikea = (await archivio.movimenti().first).singleWhere((m) => m.descrizione == 'Klarna*IKEA');
+      final id2 = await rate.creaDaMovimento(ikea, totale: 4, numero: 2);
+      final s2 = (await archivio.scadenze.elenco()).singleWhere((x) => x.id == id2);
+      expect(s2.nome, 'Klarna · 4 rate');
+      expect(s2.inizio, DateTime(2026, 10, 8));
+      expect(s2.fine, DateTime(2027, 1, 8));
+      expect(s2.pagamenti, [DateTime(2026, 11, 8)]);
+      final quadro2 = await rate.inCorso();
+      expect(quadro2.piani.map((x) => x.id), [id, id2]);
+      expect(quadro2.residuoCent, 4990 + 2 * 2500);
+    },
+  );
+
+  test('budget: dove vanno le entrate di un mese normale e spese senza limite', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      saldoInizialeCent: 200000,
+      dataSaldoIniziale: DateTime(2026, 6, 1),
+    );
+    for (var m = 6; m <= 11; m++) {
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: true,
+        importoCent: 200000,
+        data: DateTime(2026, m, 27),
+        descrizione: 'Stipendio',
+      );
+    }
+    for (final (chiave, parent, livello) in [
+      ('spesa.casa', null, 1),
+      ('spesa.casa.abitazione', 'spesa.casa', 2),
+      ('spesa.casa.abitazione.affitto', 'spesa.casa.abitazione', 3),
+      ('spesa.svago', null, 1),
+      ('spesa.svago.ristoranti', 'spesa.svago', 2),
+      ('spesa.svago.shopping', 'spesa.svago', 2),
+    ]) {
+      await db.execute(
+        'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
+        [idCategoria(chiave), parent == null ? null : idCategoria(parent), livello, 'spesa', chiave, chiave],
+      );
+    }
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'affitto',
+      nome: 'Affitto',
+      importoCent: -70000,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 1),
+      accountId: conto,
+      categoryId: idCategoria('spesa.casa.abitazione.affitto'),
+    );
+    await archivio.scadenze.salva(
+      spaceId: personale,
+      tipo: 'abbonamento',
+      nome: 'Netflix',
+      importoCent: -1299,
+      importoStimato: false,
+      frequenza: Frequenza.mensile,
+      inizio: DateTime(2026, 1, 5),
+      accountId: conto,
+    );
+    Future<void> uscita(DateTime data, int cent, String chiave) => archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: cent,
+      data: data,
+      descrizione: chiave,
+      categoryId: idCategoria(chiave),
+    );
+    await uscita(DateTime(2026, 12, 2), 15000, 'spesa.svago.shopping');
+    await uscita(DateTime(2026, 12, 4), 8000, 'spesa.svago.ristoranti');
+    final piani = ArchivioPiani(archivio, oggi: () => DateTime(2026, 12, 10));
+    await piani.impostaLimite(
+      spaceId: personale,
+      categoryId: idCategoria('spesa.svago.ristoranti'),
+      importoCent: 30000,
+    );
+    // 1.200 € entro fine novembre 2027: 100 € al mese
+    await piani.salvaObiettivo(
+      spaceId: personale,
+      nome: 'Vacanza',
+      importoCent: 120000,
+      scadenza: DateTime(2027, 11, 30),
+    );
+
+    final a = await piani.assegnazione(personale);
+    expect(a.mese.entrateCent, 200000);
+    expect(a.fisse.map((s) => s.nome), unorderedEquals(['Affitto', 'Netflix']));
+    expect(a.mese.fisseCent, 71299);
+    expect(a.mese.limitiCent, 30000);
+    expect(a.obiettiviCent, 10000);
+    expect(a.viaggiCent, 0);
+    expect(a.mese.accantonamentiCent, 10000);
+    expect(a.mese.nonAssegnatoCent, 200000 - 71299 - 30000 - 10000);
+    expect(a.mese.inEccesso, isFalse);
+    expect(a.riportoCent, 0);
+    final senza = await piani.senzaLimite(personale);
+    expect(senza.map((x) => (x.$1.chiave, x.$2)), [('spesa.svago.shopping', 15000)]);
+
+    // con un limite su tutta la casa l'affitto sta nel limite, non tra le fisse
+    await piani.impostaLimite(spaceId: personale, categoryId: idCategoria('spesa.casa'), importoCent: 80000);
+    final b = await piani.assegnazione(personale);
+    expect(b.fisse.map((s) => s.nome), ['Netflix']);
+    expect(b.mese.fisseCent, 1299);
+    expect(b.mese.limitiCent, 110000);
+    // assegnato piu' di quanto entra
+    await piani.impostaLimite(
+      spaceId: personale,
+      categoryId: idCategoria('spesa.svago.shopping'),
+      importoCent: 100000,
+    );
+    expect((await piani.assegnazione(personale)).mese.inEccesso, isTrue);
+    expect(await piani.senzaLimite(personale), isEmpty);
   });
 }
 

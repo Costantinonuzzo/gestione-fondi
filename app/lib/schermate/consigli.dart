@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/formati.dart';
 import '../comune/tema.dart';
 import '../comune/moduli.dart';
 import '../dati/servizi.dart';
@@ -26,6 +27,7 @@ String? _etichettaAzione(AzioneConsiglio? a) => switch (a) {
   AzioneConsiglio.apriScadenze => 'Vedi le scadenze',
   AzioneConsiglio.apriCategoria => 'Vedi la categoria',
   AzioneConsiglio.apriDetraibili => 'Vedi le spese',
+  AzioneConsiglio.aggiornaScadenza => 'Aggiorna la scadenza',
   null => null,
 };
 
@@ -48,6 +50,12 @@ Future<void> _esegui(BuildContext context, Consiglio c) async {
       );
     case AzioneConsiglio.apriDetraibili:
       await apriDetraibili(context);
+    case AzioneConsiglio.aggiornaScadenza:
+      final id = c.riferimentoId, importo = c.importoCent;
+      if (id == null || importo == null) return;
+      final messaggi = ScaffoldMessenger.of(context);
+      await Servizi.of(context).archivio.scadenze.aggiornaImporto(id, -importo);
+      messaggi.showSnackBar(SnackBar(content: Text('Scadenza aggiornata a ${euro(importo)}')));
     case null:
       return;
   }
