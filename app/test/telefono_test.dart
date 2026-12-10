@@ -42,7 +42,9 @@ void main() {
 
   setUpAll(() async {
     await initializeDateFormatting('it_IT');
-    if (cartellaSchermate != null) await _caricaCaratteri();
+    // sempre i caratteri veri: col carattere dei test (lettere larghe uguali)
+    // i testi sono piu' larghi che nell'app e sembrano uscire dai bordi
+    await _caricaCaratteri();
   });
 
   setUp(() async {
