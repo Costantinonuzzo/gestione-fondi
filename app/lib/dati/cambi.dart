@@ -25,6 +25,10 @@ class ArchivioCambi {
   static const _pausaDopoErrore = Duration(minutes: 10);
   static const _giorniTenuti = 400;
 
+  /// Oltre questi giorni senza cambi nuovi il file di oggi non basta: mancherebbero i
+  /// giorni in mezzo (una spesa datata in quel periodo userebbe un cambio vecchio).
+  static const _giorniSenzaCambi = 4;
+
   TabellaCambi? _memoria;
   DateTime? _ultimoTentativo;
 
@@ -58,7 +62,9 @@ class ArchivioCambi {
     if (s != null && s.scaricata != null && adesso.difference(s.scaricata!) < _validita) return s;
     if (_ultimoTentativo != null && adesso.difference(_ultimoTentativo!) < _pausaDopoErrore) return s;
     _ultimoTentativo = adesso;
-    final xml = await _scarica(Uri.parse(s == null || s.vuota ? urlCambiBce90Giorni : urlCambiBceOggi));
+    final ultima = s?.ultimaData;
+    final daCapo = ultima == null || adesso.difference(ultima).inDays > _giorniSenzaCambi;
+    final xml = await _scarica(Uri.parse(daCapo ? urlCambiBce90Giorni : urlCambiBceOggi));
     if (xml == null) return s;
     try {
       final nuova = TabellaCambi.daXmlBce(xml, scaricata: adesso);

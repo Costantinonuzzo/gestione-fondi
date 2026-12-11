@@ -17,6 +17,11 @@ Future<bool> _apriNelBrowser(Uri u) => launchUrl(u, mode: LaunchMode.externalApp
 Future<void> apriBanca(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CollegamentoBancaPagina()));
 
+/// Il collegamento diretto vale solo per i conti abilitati nel pannello di Enable Banking.
+const avvisoBancaSuRichiesta =
+    'Il collegamento diretto alla banca è disponibile su richiesta e solo per alcuni conti. '
+    'Se non riesce, importa l\'estratto conto da Movimenti: funziona con qualsiasi banca.';
+
 /// Collegamento automatico dei conti con la banca (PSD2, tramite Enable Banking).
 class CollegamentoBancaPagina extends StatefulWidget {
   const CollegamentoBancaPagina({super.key, this.apriIndirizzo = _apriNelBrowser});
@@ -211,6 +216,18 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // nell'uso gratuito di Enable Banking si leggono solo i conti abilitati da chi gestisce l'app
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, size: 20, color: testo.bodySmall?.color),
+              const SizedBox(width: 8),
+              Expanded(child: Text(avvisoBancaSuRichiesta, style: testo.bodySmall)),
+            ],
+          ),
+        ),
         Text(
           'Con il collegamento i movimenti arrivano da soli a ogni apertura dell\'app, senza scaricare '
           'l\'estratto conto. È in sola lettura: l\'app non può fare pagamenti. Il consenso dura fino a '

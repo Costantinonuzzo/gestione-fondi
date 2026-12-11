@@ -44,8 +44,9 @@ class ImpostazioniMutuo {
   /// Penale per l'estinzione anticipata, in percentuale del capitale estinto.
   final double penalePercento;
 
-  /// Il giorno in cui arrivano i soldi: un mese prima della prima rata.
-  DateTime get erogazione => DateTime(primaRata.year, primaRata.month - 1, primaRata.day);
+  /// Il giorno in cui arrivano i soldi: un mese prima della prima rata (senza sforare
+  /// se il mese prima e' piu' corto: prima rata il 30 marzo -> erogazione il 28 febbraio).
+  DateTime get erogazione => giornoDopoMesi(primaRata, -1);
 
   PianoAmmortamento piano() => pianoAmmortamento(
     capitaleCent: importoCent,

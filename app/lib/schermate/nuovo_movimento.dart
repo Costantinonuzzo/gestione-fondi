@@ -76,13 +76,28 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
   bool _cambiCaricati = false;
 
   /// Mostra la scelta della valuta e scarica i cambi della BCE se servono.
+  /// Le valute da proporre: quelle della BCE appena la tabella c'e', prima l'elenco dei viaggi.
+  Iterable<String> get _valuteDisponibili {
+    final v = _cambi?.valute;
+    return v == null || v.isEmpty ? valuteViaggio.keys : v;
+  }
+
+  /// Dollaro, se c'e' (c'e' sempre); altrimenti la prima valuta disponibile.
+  /// Mai la prima in ordine alfabetico, che sarebbe il dollaro australiano.
+  String _valutaIniziale() {
+    final valute = _valuteDisponibili.toList();
+    return valute.isEmpty || valute.contains('USD') ? 'USD' : valute.first;
+  }
+
   void _attivaValuta() {
-    setState(() => _valuta = _cambi?.valute.firstOrNull ?? 'USD');
+    setState(() => _valuta = _valutaIniziale());
     _caricamentoCambi ??= Servizi.of(context).archivio.cambi.tabella().then((t) {
       if (mounted) {
         setState(() {
           _cambi = t;
           _cambiCaricati = true;
+          // scelta prima che arrivasse la tabella BCE: potrebbe non esserci piu' (MAD, EGP...)
+          if (_valuta != null && !_valuteDisponibili.contains(_valuta)) _valuta = _valutaIniziale();
         });
       }
       return t;
@@ -212,7 +227,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
     final descrizione = _descrizione.text.trim();
     var note = _note.text.trim().isEmpty ? null : _note.text.trim();
     // importo in valuta: si salva in euro al cambio BCE del giorno, e la nota ricorda l'originale
-    if (_valuta case final valuta?) {
+    if (_valuta case final valuta? when _tipo != TipoInserimento.trasferimento) {
       final q = _quotazione;
       if (q == null) {
         setState(() => _errore = 'Cambio BCE non disponibile per questa data: scrivi l\'importo in euro');
@@ -414,6 +429,8 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                       onSelectionChanged: (v) => setState(() {
                         _tipo = v.first;
                         _categoria = null;
+                        // i trasferimenti sono sempre in euro: la valuta scelta per una spesa non resta
+                        if (_tipo == TipoInserimento.trasferimento) _valuta = null;
                         _conto = _predefinito(conti);
                         _verso = _tipo == TipoInserimento.trasferimento
                             ? _predefinito(conti, diverso: _conto)
@@ -465,7 +482,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                               initialValue: _valuta,
                               decoration: const InputDecoration(labelText: 'Valuta'),
                               items: [
-                                for (final v in _cambi?.valute ?? valuteViaggio.keys)
+                                for (final v in _valuteDisponibili)
                                   DropdownMenuItem(value: v, child: Text('$v · ${valuteViaggio[v] ?? v}')),
                               ],
                               onChanged: (v) => setState(() => _valuta = v),

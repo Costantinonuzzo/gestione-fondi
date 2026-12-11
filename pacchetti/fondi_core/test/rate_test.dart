@@ -21,6 +21,8 @@ void main() {
     expect(fornitoreRate('PayPal paga in 3 rate - Zalando')?.nome, 'PayPal');
     expect(fornitoreRate('Clearpay')?.rateAbituali, 4);
     expect(fornitoreRate('Hotel Palma'), isNull);
+    expect(fornitoreRate('BAR ALMA'), isNull);
+    expect(fornitoreRate('Alma - rata 2 di 3')?.nome, 'Alma');
     expect(fornitoreRate('Esselunga'), isNull);
   });
 

@@ -315,9 +315,9 @@ class ArchivioPianoRisparmio {
       FROM transactions t JOIN accounts a ON a.id = t.account_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'giroconto'
         AND a.tipo IN (${_tipiDaParte.map((_) => '?').join(', ')})
-        AND COALESCE(t.descrizione, '') <> ? AND t.data >= ? AND t.data < ?
+        AND ${sqlSenzaCorrezioniSaldo()} AND t.data >= ? AND t.data < ?
     ''',
-              [..._tipiDaParte, descrizioneAggiornamentoValore, _data(mese), _data(meseDopo)],
+              [..._tipiDaParte, ...descrizioniCorrezioneSaldo, _data(mese), _data(meseDopo)],
             ))['totale']
             as int;
     final versamenti =

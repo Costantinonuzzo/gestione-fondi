@@ -298,7 +298,7 @@ class _DialogoRateState extends State<_DialogoRate> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Annulla')),
-        FilledButton(onPressed: _salvo ? null : _salva, child: const Text('Salva')),
+        FilledButton(onPressed: _salvo || restano <= 0 ? null : _salva, child: const Text('Salva')),
       ],
     );
   }

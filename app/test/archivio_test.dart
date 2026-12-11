@@ -4017,6 +4017,13 @@ void main() {
       importoCent: 10000,
       data: DateTime(2027, 2, 25),
     );
+    // il deposito vale di piu' (rivalutazione scritta dall'app): non sono soldi messi da parte
+    await archivio.aggiornaValore(
+      deposito,
+      valoreCent: 40000 + 60000,
+      data: DateTime(2027, 2, 26),
+      descrizione: descrizioneAggiornamentoPrezzi,
+    );
     await ArchivioInteressiDeposito(
       archivio,
       oggi: () => DateTime(2027, 3, 1),

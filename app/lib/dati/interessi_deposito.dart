@@ -336,7 +336,7 @@ class ArchivioInteressiDeposito {
 
   /// Descrizione con cui si allinea il saldo a quello della banca (e da cui
   /// riparte il controllo del tasso).
-  static const descrizioneAllineamento = 'Allineamento al saldo della banca';
+  static const descrizioneAllineamento = descrizioneAllineamentoBanca;
 
   /// Confronta gli interessi calcolati con il saldo vero [saldoBancaCent] del
   /// giorno [al], dall'ultimo allineamento (o dal saldo di partenza). Null se

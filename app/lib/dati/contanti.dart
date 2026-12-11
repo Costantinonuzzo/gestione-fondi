@@ -109,7 +109,7 @@ class ArchivioContanti {
   final DateTime Function() _oggi;
 
   static const descrizionePrelievo = 'Prelievo';
-  static const descrizioneConteggio = 'Conteggio dei contanti';
+  static const descrizioneConteggio = descrizioneConteggioContanti;
   static const ultimiMovimenti = 15;
 
   DateTime get _giornoOggi {

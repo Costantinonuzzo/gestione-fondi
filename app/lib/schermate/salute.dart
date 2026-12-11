@@ -265,7 +265,11 @@ class _Fondo extends StatelessWidget {
               children: [
                 const Text('0'),
                 const Spacer(),
-                Text('$meta mesi', style: testo.bodySmall),
+                // il punto di mezzo della barra, solo se cade su un numero intero di mesi
+                if (obiettivo.isEven)
+                  Text('${obiettivo ~/ 2} mesi', style: testo.bodySmall)
+                else
+                  const SizedBox.shrink(),
                 const Spacer(),
                 Text('$obiettivo mesi', style: testo.bodySmall),
               ],

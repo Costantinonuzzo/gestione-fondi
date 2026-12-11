@@ -210,16 +210,18 @@ class ArchivioAvvisi {
     );
     final questo = await totali(inizio, fine);
     final precedente = await totali(prima, inizio);
-    // giroconti netti verso depositi, salvadanai e investimenti
+    // giroconti netti verso depositi, salvadanai e investimenti; le correzioni di saldo
+    // scritte dall'app (valore del deposito, prezzi dei titoli, allineamenti) non contano
     final versoRisparmi =
         (await archivio.db.get(
               '''
       SELECT COALESCE(SUM(t.importo_cent), 0) AS totale
       FROM transactions t JOIN accounts a ON a.id = t.account_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'giroconto'
-        AND a.tipo IN ('risparmio', 'salvadanaio', 'investimenti') AND t.data >= ? AND t.data < ?
+        AND a.tipo IN ('risparmio', 'salvadanaio', 'investimenti')
+        AND ${sqlSenzaCorrezioniSaldo()} AND t.data >= ? AND t.data < ?
       ''',
-              [g(inizio), g(fine)],
+              [...descrizioniCorrezioneSaldo, g(inizio), g(fine)],
             ))['totale']
             as int;
     final interessi =

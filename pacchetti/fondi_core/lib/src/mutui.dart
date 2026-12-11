@@ -357,8 +357,13 @@ DateTime _g(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// Lo stesso giorno del mese [mesiDopo] mesi dopo [d], fermandosi all'ultimo
 /// giorno quando il mese e' piu' corto (31 gennaio -> 28 febbraio).
-DateTime _stessoGiorno(DateTime d, int mesiDopo) {
-  final primo = DateTime(d.year, d.month + mesiDopo, 1);
+/// Lo stesso giorno di [d] spostato di [mesi] mesi (anche indietro), fermandosi
+/// all'ultimo giorno se il mese di arrivo e' piu' corto: 31 gennaio + 1 = 28 febbraio,
+/// mai "3 marzo" come farebbe DateTime da solo.
+DateTime giornoDopoMesi(DateTime d, int mesi) {
+  final primo = DateTime(d.year, d.month + mesi, 1);
   final ultimo = DateTime(primo.year, primo.month + 1, 0).day;
   return DateTime(primo.year, primo.month, math.min(d.day, ultimo));
 }
+
+DateTime _stessoGiorno(DateTime d, int mesiDopo) => giornoDopoMesi(d, mesiDopo);

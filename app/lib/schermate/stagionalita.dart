@@ -86,6 +86,13 @@ class _Mesi extends StatelessWidget {
   final Stagionalita st;
   final Map<String, String> nomi;
 
+  /// ", soprattutto Casa, Regali" con i nomi di categoria che si conoscono; niente se nessuno
+  /// (prima che i nomi arrivino, o se le categorie sono state cancellate).
+  String _soprattutto(MeseTipo m) {
+    final n = [for (final c in m.categorie) ?nomi[c.id]];
+    return n.isEmpty ? '' : ', soprattutto ${n.join(', ')}';
+  }
+
   String _maiuscola(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
   @override
@@ -118,7 +125,7 @@ class _Mesi extends StatelessWidget {
                         TextSpan(
                           text:
                               ' rispetto a un mese normale'
-                              '${m.categorie.isEmpty ? '' : ', soprattutto ${[for (final c in m.categorie) ?nomi[c.id]].join(', ')}'}',
+                              '${_soprattutto(m)}',
                         ),
                       ],
                     ),

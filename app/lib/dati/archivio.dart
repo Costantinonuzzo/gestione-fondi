@@ -94,6 +94,29 @@ class VoceInAttesa {
 /// Descrizione dei movimenti che aggiornano il valore di un bene o di un debito.
 const descrizioneAggiornamentoValore = 'Aggiornamento del valore';
 
+/// Giroconto scritto dall'app quando si aggiornano i prezzi dei titoli (investimenti.dart).
+const descrizioneAggiornamentoPrezzi = 'Aggiornamento dei prezzi';
+
+/// Giroconto scritto dall'app per allineare un deposito al saldo letto in banca.
+const descrizioneAllineamentoBanca = 'Allineamento al saldo della banca';
+
+/// Giroconto scritto dall'app quando si contano i contanti.
+const descrizioneConteggioContanti = 'Conteggio dei contanti';
+
+/// Le descrizioni dei giroconti "a una gamba" con cui l'app corregge un saldo: non sono
+/// soldi messi da parte, e le somme dei risparmi li saltano (vedi [sqlSenzaCorrezioniSaldo]).
+const descrizioniCorrezioneSaldo = [
+  descrizioneAggiornamentoValore,
+  descrizioneAggiornamentoPrezzi,
+  descrizioneAllineamentoBanca,
+  descrizioneConteggioContanti,
+];
+
+/// Frammento SQL `COALESCE(t.descrizione, '') NOT IN (?, ?, ...)`: tra i parametri vanno
+/// passate, nello stesso punto, le [descrizioniCorrezioneSaldo].
+String sqlSenzaCorrezioniSaldo([String alias = 't']) =>
+    "COALESCE($alias.descrizione, '') NOT IN (${descrizioniCorrezioneSaldo.map((_) => '?').join(', ')})";
+
 class VoceMovimento {
   VoceMovimento({
     required this.id,

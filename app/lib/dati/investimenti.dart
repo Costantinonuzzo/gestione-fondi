@@ -53,7 +53,7 @@ class ArchivioInvestimenti {
   static String _chiave(String contoId) => 'investimenti:$contoId';
 
   /// Descrizione del giroconto che allinea il conto alle posizioni.
-  static const descrizioneAllineamento = 'Aggiornamento dei prezzi';
+  static const descrizioneAllineamento = descrizioneAggiornamentoPrezzi;
 
   Future<List<Posizione>> posizioni(String contoId) async {
     final r = await archivio.db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [

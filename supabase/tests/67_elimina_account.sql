@@ -31,6 +31,8 @@ insert into public.transactions (space_id, account_id, tipo, stato, data, import
   values (:casa, :contocasa, 'uscita', 'registrato', '2026-12-01', -5000, -5000, 'Spesa di Anna', :anna, :anna);
 insert into public.friend_loans (space_id, persona, importo_cent, data, created_by)
   values (:casa, 'Carla', 2000, '2026-12-02', :anna);
+insert into public.split_entries (space_id, tipo, user_id, importo_cent, data, descrizione, created_by)
+  values (:casa, 'spesa_condivisa', :anna, 6000, '2026-12-01', 'Spesa condivisa pagata da Anna', :anna);
 
 -- nessuno aggiunge piu' persone a mano: si entra solo con un invito
 do $$ declare bloccato boolean := false; begin
@@ -45,6 +47,11 @@ reset role;
 select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","email":"bruno@example.com"}', false) as _claims \gset
 set role authenticated;
 select public.accetta_invito('tok-bruno') is not null as invito_accettato \gset
+-- Bruno paga una spesa condivisa e pareggia qualcosa verso Anna
+insert into public.split_entries (space_id, tipo, user_id, importo_cent, data, descrizione, created_by)
+  values (:casa, 'spesa_condivisa', :bruno, 4000, '2026-12-03', 'Spesa condivisa pagata da Bruno', :bruno);
+insert into public.split_entries (space_id, tipo, user_id, verso_user_id, importo_cent, data, created_by)
+  values (:casa, 'pareggio', :bruno, :anna, 1000, '2026-12-04', :bruno);
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -92,6 +99,10 @@ do $$ begin
   assert not exists (select 1 from public.space_invites where space_id = 'aaaaaaaa-0000-0000-0000-000000000067'
           and email = 'terzo@example.com'), 'invito in sospeso di Anna rimasto';
   assert (select count(*) from auth.users) = (select n from utenti_prima) + 1, 'gli altri utenti e Bruno devono restare';
+  assert (select count(*) from public.split_entries where space_id = 'aaaaaaaa-0000-0000-0000-000000000067') = 1
+    and not exists (select 1 from public.split_entries where user_id = '66666666-6666-6666-6666-666666666666'
+      or verso_user_id = '66666666-6666-6666-6666-666666666666'),
+    'le spese condivise di Anna e i pareggi verso di lei devono sparire, quella di Bruno restare';
 end $$;
 drop table utenti_prima;
 \echo 'Cancellazione account: tutti i controlli superati.'

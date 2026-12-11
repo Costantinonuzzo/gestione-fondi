@@ -47,7 +47,8 @@ const fornitoriRate = <FornitoreRate>[
   FornitoreRate('PagoDIL', ['pagodil']),
   FornitoreRate('HeidiPay', ['heidipay']),
   FornitoreRate('Soisy', ['soisy']),
-  FornitoreRate('Alma', ['alma']),
+  // "alma" e' anche un nome e una parola comune (Bar Alma): serve che parli di rate
+  FornitoreRate('Alma', ['alma'], soloSeDiceRate: true),
 ];
 
 const _paroleRate = [

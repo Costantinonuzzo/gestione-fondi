@@ -152,4 +152,11 @@ void main() {
     expect(capitaleSostenibile(200000, 0, 10), 600000);
     expect(capitaleSostenibile(0, 3, 240), 0);
   });
+
+  test('giorno dopo N mesi: si ferma all\'ultimo giorno dei mesi corti, anche indietro', () {
+    expect(giornoDopoMesi(DateTime(2027, 1, 31), 1), DateTime(2027, 2, 28));
+    expect(giornoDopoMesi(DateTime(2027, 3, 30), -1), DateTime(2027, 2, 28));
+    expect(giornoDopoMesi(DateTime(2026, 12, 15), 1), DateTime(2027, 1, 15));
+    expect(giornoDopoMesi(DateTime(2027, 5, 31), -3), DateTime(2027, 2, 28));
+  });
 }

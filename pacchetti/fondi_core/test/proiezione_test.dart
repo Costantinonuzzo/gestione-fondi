@@ -39,4 +39,10 @@ void main() {
     expect(inflazioneDiFondoIstat, 1.8);
     expect(inflazioneIstatAggiornataAl, 'novembre 2026');
   });
+
+  test('proiezione: anni ripetuti o non positivi non fanno perdere gli altri punti', () {
+    final punti = proiettaRisparmio(capitaleCent: 100000, versamentoMensileCent: 10000, anni: [1, 1, 5, 0]);
+    expect(punti.map((p) => p.anni), [1, 5]);
+    expect(proiettaRisparmio(capitaleCent: 100000, versamentoMensileCent: 0, anni: [0, -2]), isEmpty);
+  });
 }

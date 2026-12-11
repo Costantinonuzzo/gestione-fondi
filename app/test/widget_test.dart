@@ -4301,6 +4301,23 @@ void main() {
     final riga = await leggi(tester, () => db.get('SELECT importo_cent, note FROM transactions'));
     expect(riga['importo_cent'], -10000);
     expect(riga['note'], '125,00 USD · 1 € = 1,25 USD (BCE ${oggi.day}/${oggi.month})');
+    // un trasferimento e' sempre in euro: passando a Trasferimento la valuta scelta sparisce
+    await tester.pump(const Duration(seconds: 5)); // via lo snackbar
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Nuovo movimento').last);
+    await tester.tap(find.text('Nuovo movimento').last);
+    await aspetta(tester, find.text('Pagato in un\'altra valuta?'));
+    await tester.tap(find.text('Pagato in un\'altra valuta?'));
+    await aspetta(tester, find.text('USD · Dollaro statunitense'));
+    await tester.tap(find.text('Trasferimento'));
+    await tester.pumpAndSettle();
+    expect(find.text('USD · Dollaro statunitense'), findsNothing);
+    expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Importo')).decoration?.suffixText, '€');
+    await tester.tap(find.text('Spesa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pagato in un\'altra valuta?'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Importo'))).pop();
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await chiudi(tester);
   });

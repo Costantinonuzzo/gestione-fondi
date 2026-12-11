@@ -38,12 +38,15 @@ Future<void> aggiornaValoreConto(
   required String accountId,
   required String nome,
   required int saldoCent,
+  int? propostoCent,
   bool deposito = false,
   bool interessiAutomatici = false,
 }) async {
   final archivio = Servizi.of(context).archivio;
   final messaggi = ScaffoldMessenger.of(context);
-  final valore = TextEditingController(text: formattaImportoSemplice(saldoCent));
+  // [propostoCent] precompila il campo (per esempio il residuo del piano del mutuo);
+  // [saldoCent] resta quello che il conto ha ora, ed e' quello che il testo "Ora ..." dice
+  final valore = TextEditingController(text: formattaImportoSemplice(propostoCent ?? saldoCent));
   final oggi = DateTime.now();
   var giorno = DateTime(oggi.year, oggi.month, oggi.day);
   String? errore;

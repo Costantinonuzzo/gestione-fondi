@@ -175,7 +175,8 @@ class _PaginaMutuoState extends State<PaginaMutuo> {
                   context,
                   accountId: q.contoId,
                   nome: q.nome,
-                  saldoCent: -q.residuoTeoricoCent!,
+                  saldoCent: q.saldoCent,
+                  propostoCent: -q.residuoTeoricoCent!,
                 ),
                 child: const Text('Allinea'),
               ),
@@ -602,6 +603,12 @@ class _DialogoPianoState extends State<_DialogoPiano> {
       if (_rata.text.trim().isNotEmpty) {
         rata = _cent(_rata);
         if (rata == null || rata == 0) return (null, 'La rata non è un importo valido.');
+        if (mesiPerEstinguere(importo, tasso, rata) == null) {
+          return (
+            null,
+            'Con questa rata non si copre nemmeno l\'interesse del mese: controlla rata e tasso.',
+          );
+        }
       }
     } else {
       rata = _cent(_rata, obbligatorio: true);
@@ -867,7 +874,7 @@ class _DialogoSimulatoreState extends State<_DialogoSimulatore> {
         capitaleCent: v.$1,
         tassoAnnuo: v.$2,
         mesi: _anni * 12,
-        primaRata: DateTime(oggi.year, oggi.month + 1, oggi.day),
+        primaRata: giornoDopoMesi(oggi, 1),
       );
       taeg = taegPrestito(piano, erogazione: oggi, speseInizialiCent: v.$3);
     }

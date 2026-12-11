@@ -4,10 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../comune/formati.dart';
 
 /// Scelte di inflazione proposte: obiettivo BCE, inflazione di fondo e ultimo dato ISTAT.
-const sceltaInflazione = <(String, double)>[
-  ('${inflazioneObiettivoBce}0% obiettivo BCE', inflazioneObiettivoBce),
-  ('$inflazioneDiFondoIstat% di fondo (ISTAT, $inflazioneIstatAggiornataAl)', inflazioneDiFondoIstat),
-  ('$inflazioneUltimaIstat% ultimo dato ISTAT', inflazioneUltimaIstat),
+final sceltaInflazione = <(String, double)>[
+  ('${_percento(inflazioneObiettivoBce)} obiettivo BCE', inflazioneObiettivoBce),
+  (
+    '${_percento(inflazioneDiFondoIstat)} di fondo (ISTAT, $inflazioneIstatAggiornataAl)',
+    inflazioneDiFondoIstat,
+  ),
+  ('${_percento(inflazioneUltimaIstat)} ultimo dato ISTAT', inflazioneUltimaIstat),
 ];
 
 /// Dove arrivano i soldi fra 1, 3, 5 e 10 anni: con gli interessi (al netto

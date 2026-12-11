@@ -166,10 +166,17 @@ class _ProfiloState extends State<Profilo> {
     if (conferma != true || !mounted) return;
     final servizi = Servizi.of(context);
     final messaggi = ScaffoldMessenger.of(context);
-    final navigatore = Navigator.of(context);
+    final navigatore = Navigator.of(context, rootNavigator: true);
+    const attesa = 'cancellazione-in-corso';
+    // toglie la finestra d'attesa se c'e' ancora, senza toccare le pagine sotto
+    void chiudiAttesa() {
+      if (navigatore.mounted) navigatore.popUntil((r) => r.settings.name != attesa);
+    }
+
     showDialog<void>(
       context: context,
       barrierDismissible: false,
+      routeSettings: const RouteSettings(name: attesa),
       builder: (_) => const PopScope(
         canPop: false,
         child: AlertDialog(
@@ -186,9 +193,10 @@ class _ProfiloState extends State<Profilo> {
     try {
       await servizi.blocco?.togli();
       await servizi.sinc.eliminaAccount();
+      chiudiAttesa();
       messaggi.showSnackBar(const SnackBar(content: Text('Account cancellato. Ci dispiace vederti andare.')));
     } catch (e) {
-      if (navigatore.mounted) navigatore.pop();
+      chiudiAttesa();
       messaggi.showSnackBar(SnackBar(content: Text(messaggioErrore(e))));
     }
   }

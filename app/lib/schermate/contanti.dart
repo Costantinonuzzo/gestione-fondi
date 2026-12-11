@@ -650,7 +650,7 @@ class _DialogoPrestitoState extends State<_DialogoPrestito> {
   final _descrizione = TextEditingController();
   bool _prestato = true;
   DateTime _data = _oggi();
-  DateTime? _promemoria = _oggi().add(const Duration(days: 7));
+  DateTime? _promemoria = piuGiorni(_oggi(), 7);
   String? _errore;
 
   @override

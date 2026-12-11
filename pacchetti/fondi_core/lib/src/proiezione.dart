@@ -58,8 +58,9 @@ List<PuntoProiezione> proiettaRisparmio({
   double inflazione = inflazioneObiettivoBce,
   List<int> anni = anniProiezione,
 }) {
-  if (anni.isEmpty) return const [];
-  final ordinati = [...anni]..sort();
+  // anni non positivi o ripetuti non avrebbero mai un punto e fermerebbero gli altri
+  final ordinati = anni.where((a) => a > 0).toSet().toList()..sort();
+  if (ordinati.isEmpty) return const [];
   final tassoMensile = tassoLordo / 100 * (1 - ritenuta) / 12;
   var capitale = capitaleCent.toDouble();
   var versato = capitaleCent.toDouble();
