@@ -21,6 +21,30 @@ variabile `SCHERMATE` salva anche le schermate come PNG, utili per controllare a
 SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_test.dart
 ```
 
+### Test di carico: 2, 5 e 10 anni di movimenti
+
+`test/anni_test.dart` genera anni di movimenti inventati di una famiglia su tutti i
+settori del catalogo (`test/aiuti/generatore_anni.dart`: stipendio, 120 pagamenti
+abituali con fornitori di esempio, bollette stagionali, rincari a gennaio, spese di ogni
+giorno, prelievi, giroconti, acquisti a rate) in un database temporaneo, poi misura i
+calcoli pesanti e le schermate, controlla che saldi e totali tornino e che il
+riconoscimento delle scadenze trovi ogni voce. Stampa una tabella con i tempi; con
+`RAPPORTO_ANNI=<file>` la salva. I dati vengono cancellati alla fine di ogni test.
+
+```sh
+ANNI_COMPLETI=1 RAPPORTO_ANNI=/tmp/rapporto_anni.md TZ=Europe/Rome flutter test test/anni_test.dart   # circa 4 minuti
+```
+
+Senza `ANNI_COMPLETI=1` gira solo il test a 2 anni (poco più di un minuto): è quello che fa la
+CI a ogni build, come guardia contro i calcoli che tornano lenti. L'ultima tabella completa è
+in [docs/test-di-carico.md](../docs/test-di-carico.md).
+
+Regola imparata con questo test: nelle query SQL, sul lato destro di un `LEFT JOIN`
+SQLite non usa l'indice sulle colonne delle viste di PowerSync (sono espressioni
+`json_extract`) e scorre tutta la tabella per ogni riga. Per unire le suddivisioni ai
+movimenti si usa la costante `leftJoinSplits` di `lib/dati/archivio.dart`, che passa
+dalla tabella `ps_data__transaction_splits` con l'espressione dell'indice.
+
 I dati del test sono inventati; le categorie sono quelle vere di `supabase/seed/categorie.sql`.
 
 ### Accessibilità

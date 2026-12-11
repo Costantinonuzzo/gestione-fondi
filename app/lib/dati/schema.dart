@@ -126,6 +126,7 @@ const schema = Schema([
       Column.text('deleted_at'),
     ],
     indexes: [
+      Index('movimenti_data', [IndexedColumn('data')]),
       Index('movimenti_conto_data', [IndexedColumn('account_id'), IndexedColumn('data')]),
       Index('movimenti_spazio_data', [IndexedColumn('space_id'), IndexedColumn('data')]),
       Index('movimenti_hash', [IndexedColumn('import_hash')]),

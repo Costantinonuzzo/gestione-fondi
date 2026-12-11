@@ -315,9 +315,24 @@ const sqlTotali = '''
     THEN -COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END), 0) AS accantonato
 ''';
 
+/// Le suddivisioni attive del movimento `t`, come `LEFT JOIN transaction_splits s
+/// ON s.transaction_id = t.id AND s.deleted_at IS NULL`, ma scritto perche' SQLite
+/// usi l'indice: sul lato destro di un LEFT JOIN non riesce a usare l'indice
+/// sull'espressione della vista di PowerSync e scorre tutte le suddivisioni per
+/// ogni movimento (con dieci anni di dati l'analisi ci metteva due minuti);
+/// con la tabella di PowerSync e la stessa espressione dell'indice fa una ricerca
+/// puntuale, e il secondo join sull'id da' le colonne con i tipi giusti.
+/// Il movimento deve chiamarsi `t`; le colonne della suddivisione sono `s.*`.
+const leftJoinSplits = '''
+  LEFT JOIN ps_data__transaction_splits sj
+    ON CAST(json_extract(sj.data, '\$.transaction_id') AS TEXT) = t.id
+   AND json_extract(sj.data, '\$.deleted_at') IS NULL
+  LEFT JOIN transaction_splits s ON s.id = sj.id''';
+
 /// Divisioni e categorie dei movimenti, per [sqlTotali].
-const sqlUnioneCategorie = '''
-  LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+const sqlUnioneCategorie =
+    '''
+  $leftJoinSplits
   LEFT JOIN categories c ON c.id = s.category_id
 ''';
 
@@ -455,15 +470,13 @@ class Archivio {
 
   static const _sqlConti = '''
     SELECT a.id, a.space_id, a.nome, a.tipo, a.istituto, s.tipo AS tipo_spazio,
-           COALESCE(a.saldo_iniziale_cent, 0) + COALESCE(SUM(
-             CASE WHEN t.stato = 'registrato' AND t.deleted_at IS NULL
-                   AND t.data >= COALESCE(a.data_saldo_iniziale, '0000-00-00')
-                  THEN t.importo_cent ELSE 0 END), 0) AS saldo_cent
+           COALESCE(a.saldo_iniziale_cent, 0) + COALESCE((
+             SELECT SUM(t.importo_cent) FROM transactions t
+             WHERE t.account_id = a.id AND t.stato = 'registrato' AND t.deleted_at IS NULL
+               AND t.data >= COALESCE(a.data_saldo_iniziale, '0000-00-00')), 0) AS saldo_cent
     FROM accounts a
     JOIN spaces s ON s.id = a.space_id
-    LEFT JOIN transactions t ON t.account_id = a.id
     WHERE a.deleted_at IS NULL AND COALESCE(a.archiviato, 0) = 0 AND (? IS NULL OR s.tipo = ?)
-    GROUP BY a.id
     ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
   ''';
 
@@ -536,6 +549,11 @@ class Archivio {
       perSezione((tipo) => _movimenti(limite: limite, tipoSpazio: tipo));
 
   /// Un movimento (per aprirne la scheda da altre schermate).
+  // Prima si scelgono gli ultimi [limite] movimenti (indice sulla data), poi si
+  // aggiungono conto, categorie, etichette e scontrini a ciascuno con sottoquery
+  // che usano gli indici. Il vecchio LEFT JOIN delle suddivisioni con GROUP BY
+  // faceva scorrere a SQLite tutte le suddivisioni per ogni movimento: con dieci
+  // anni di movimenti (16.000) l'elenco ci metteva 30 secondi, ora decine di ms.
   Future<VoceMovimento?> movimento(String id) async =>
       (await _movimenti(limite: 1, id: id).first).firstOrNull;
 
@@ -545,22 +563,27 @@ class Archivio {
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, t.importo_cent, t.tipo,
                t.space_id, t.account_id, t.note, t.giroconto_id,
                (t.import_hash IS NULL AND t.import_batch_id IS NULL) AS manuale,
-               a.nome AS conto, COALESCE(group_concat(c.nome, ', '), '') AS categorie,
-               MIN(s.category_id) AS category_id, COUNT(s.id) AS numero_split,
-               group_concat(s.category_id, ',') AS categorie_id,
+               a.nome AS conto,
+               COALESCE((SELECT group_concat(c.nome, ', ') FROM transaction_splits s
+                           JOIN categories c ON c.id = s.category_id
+                          WHERE s.transaction_id = t.id AND s.deleted_at IS NULL), '') AS categorie,
+               (SELECT MIN(s.category_id) FROM transaction_splits s
+                 WHERE s.transaction_id = t.id AND s.deleted_at IS NULL) AS category_id,
+               (SELECT COUNT(s.id) FROM transaction_splits s
+                 WHERE s.transaction_id = t.id AND s.deleted_at IS NULL) AS numero_split,
+               (SELECT group_concat(s.category_id, ',') FROM transaction_splits s
+                 WHERE s.transaction_id = t.id AND s.deleted_at IS NULL) AS categorie_id,
                (SELECT group_concat(g.nome, char(31)) FROM transaction_tags tt
                   JOIN tags g ON g.id = tt.tag_id AND g.deleted_at IS NULL
                  WHERE tt.transaction_id = t.id) AS etichette,
                (SELECT COUNT(*) FROM attachments x
                  WHERE x.transaction_id = t.id AND x.deleted_at IS NULL) AS scontrini
-        FROM transactions t
+        FROM (SELECT * FROM transactions t
+              WHERE t.deleted_at IS NULL AND t.stato = 'registrato'$_soloSezione AND (? IS NULL OR t.id = ?)
+              ORDER BY t.data DESC, t.created_at DESC
+              LIMIT ?) t
         JOIN accounts a ON a.id = t.account_id
-        LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
-        LEFT JOIN categories c ON c.id = s.category_id
-        WHERE t.deleted_at IS NULL AND t.stato = 'registrato'$_soloSezione AND (? IS NULL OR t.id = ?)
-        GROUP BY t.id
         ORDER BY t.data DESC, t.created_at DESC
-        LIMIT ?
       ''',
         parameters: [tipoSpazio, tipoSpazio, id, id, limite],
       )
@@ -678,7 +701,7 @@ class Archivio {
             '''
       SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
         AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?

@@ -13,7 +13,7 @@ class ArchivioRate {
 
   ArchivioScadenze get _scadenze => archivio.scadenze;
 
-  /// Piani riconosciuti nei movimenti degli ultimi 13 mesi e non ancora salvati.
+  /// Piani riconosciuti nei movimenti degli ultimi 25 mesi e non ancora salvati.
   Future<List<PianoRateProposto>> proposte() async =>
       rilevaRate(await _scadenze.movimentiStorici(), oggi: oggi());
 

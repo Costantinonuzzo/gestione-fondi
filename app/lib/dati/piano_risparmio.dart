@@ -97,7 +97,7 @@ class ArchivioPianoRisparmio {
       '''
       SELECT MIN(t.data) AS data FROM transactions t
       LEFT JOIN recurrences r ON r.id = t.recurrence_id
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'entrata'
         AND t.data >= ? AND t.data < ?
@@ -271,7 +271,7 @@ class ArchivioPianoRisparmio {
         -SUM(CASE WHEN COALESCE(c.necessita, p.necessita) = 'discrezionale'
           THEN COALESCE(s.importo_cent, t.importo_cent) ELSE 0 END) AS desideri
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       LEFT JOIN categories p ON p.id = c.parent_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo IN ('uscita', 'rimborso')

@@ -118,7 +118,7 @@ class ArchivioPiani {
       '''
       SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.space_id = ?
         AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
@@ -137,7 +137,7 @@ class ArchivioPiani {
       '''
       SELECT s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.space_id = ?
         AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?

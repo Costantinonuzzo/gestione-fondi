@@ -138,7 +138,7 @@ class ArchivioViaggi {
       FROM transactions t
       JOIN transaction_tags tt ON tt.transaction_id = t.id
       JOIN tags g ON g.id = tt.tag_id AND g.deleted_at IS NULL AND lower(g.nome) = lower(?)
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN accounts a ON a.id = t.account_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo IN ('uscita', 'rimborso')
       GROUP BY t.id

@@ -16,7 +16,7 @@ extension ResocontoArchivio on Archivio {
              COALESCE(c.conta_come_spesa, 1) AS conta, sp.nome AS spazio, a.nome AS conto,
              r.nome AS scadenza
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       LEFT JOIN accounts a ON a.id = t.account_id
       LEFT JOIN spaces sp ON sp.id = t.space_id

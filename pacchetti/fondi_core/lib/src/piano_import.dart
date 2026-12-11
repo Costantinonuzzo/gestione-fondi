@@ -101,7 +101,10 @@ PianoImport pianificaImport({
   final id = nuovoId ?? () => _uuid.v4();
   // un sottoconto che riceve gia' i suoi movimenti da questo import non va riempito due volte
   final importati = {for (final d in destinazioni.values) d.accountId};
-  final daRiempire = [for (final s in sottoconti) if (!importati.contains(s.accountId)) s];
+  final daRiempire = [
+    for (final s in sottoconti)
+      if (!importati.contains(s.accountId)) s
+  ];
   final batchPerConto = <String, Map<String, Object?>>{};
   final movimenti = <RigaMovimento>[];
   var giaPresenti = 0, senzaConto = 0, daRegole = 0;

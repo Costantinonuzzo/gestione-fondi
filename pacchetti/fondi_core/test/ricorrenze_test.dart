@@ -148,6 +148,32 @@ void main() {
       for (final mese in [8, 9, 10, 11]) m(d(2026, mese, 1), -65000, 'Affitto', ricorrenza: 'r1'),
     ];
 
+    test('qualche cambio di prezzo non rende l\'importo variabile, una bolletta si\'', () {
+      final p = rilevaRicorrenze([
+        // Netflix: 12,99 per sei mesi, poi 13,99 (rincaro)
+        for (final mese in [1, 2, 3, 4, 5, 6]) m(d(2026, mese, 5), -1299, 'Netflix'),
+        for (final mese in [7, 8, 9, 10, 11]) m(d(2026, mese, 5), -1399, 'Netflix'),
+        // Spotify: sale, scende e risale, non e' un prezzo fisso
+        m(d(2026, 7, 9), -1099, 'Spotify'),
+        m(d(2026, 8, 9), -1199, 'Spotify'),
+        m(d(2026, 9, 9), -1099, 'Spotify'),
+        m(d(2026, 10, 9), -1199, 'Spotify'),
+        m(d(2026, 11, 9), -1099, 'Spotify'),
+      ], oggi: d(2026, 12, 8));
+      final perNome = {for (final x in p) x.nome: x};
+      expect(perNome['Netflix']!.importoVariabile, isFalse);
+      expect(perNome['Netflix']!.importoCent, -1399);
+      expect(perNome['Spotify']!.importoVariabile, isTrue);
+      expect(ePrezzoAScalini([1299, 1299, 1399]), isTrue);
+      expect(ePrezzoAScalini([1299, 1399, 1299]), isFalse);
+      expect(ePrezzoAScalini([1299, 1399, 1499]), isFalse);
+      expect(ePrezzoAScalini([1299]), isFalse);
+      // due rincari di gennaio in due anni di pagamenti mensili: prezzo fisso
+      expect(ePrezzoAScalini([...List.filled(12, 1299), ...List.filled(12, 1349), 1399]), isTrue);
+      // una bolletta cambia quasi ogni volta
+      expect(ePrezzoAScalini([6100, 5800, 6400, 6100, 7000, 6900]), isFalse);
+    });
+
     test('trova abbonamenti, canoni, stipendio e bollette', () {
       final p = rilevaRicorrenze(storico, oggi: d(2026, 12, 8));
       final perNome = {for (final x in p) x.nome: x};

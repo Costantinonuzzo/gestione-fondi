@@ -2,6 +2,36 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('doppioni: la parola generica in testa al nome non basta a farne due uguali', () {
+    VoceAbbonamento v(String id, String nome, {String? categoria}) => VoceAbbonamento(
+          id: id,
+          nome: nome,
+          tipo: 'abbonamento',
+          importoCent: -1000,
+          frequenza: Frequenza.mensile,
+          categoryId: categoria,
+          nomeCategoria: categoria,
+          pagamenti: [(DateTime(2026, 11, 20), 1000)],
+        );
+    final c = controllaAbbonamenti([
+      v('a1', 'Abbonamento ATM', categoria: 'bus'),
+      v('a2', 'Abbonamento Trenord', categoria: 'treno'),
+      v('c1', 'Corso di yoga', categoria: 'sport'),
+      v('c2', 'Corso di ceramica', categoria: 'hobby'),
+      v('p1', 'Polizza casa Generali', categoria: 'casa'),
+      v('p2', 'Polizza vita Allianz', categoria: 'vita'),
+      v('n1', 'Netflix', categoria: 'video'),
+      v('n2', 'Netflix Premium', categoria: 'video'),
+      v('y1', 'Corso di yoga Wellhub', categoria: 'sport2'),
+      // solo parole generiche: conta il nome intero
+      v('k1', 'Canone conto', categoria: 'banca1'),
+      v('k2', 'Canone carta', categoria: 'banca2'),
+      v('k3', 'Canone conto', categoria: 'banca3'),
+    ], oggi: DateTime(2026, 12, 8));
+    expect(c.doppioni.map((d) => d.voci.map((x) => x.id).join(' ')),
+        unorderedEquals(['n1 n2', 'c1 y1', 'k1 k3']));
+  });
+
   test('controllo abbonamenti: totali, rincari, doppioni e quelli non piu\' pagati', () {
     final oggi = DateTime(2026, 12, 8);
     final voci = [

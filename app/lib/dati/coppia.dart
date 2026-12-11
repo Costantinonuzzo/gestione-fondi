@@ -191,7 +191,7 @@ class ArchivioCoppia {
         SELECT COALESCE(SUM(COALESCE(s.importo_cent, t.importo_cent)), 0) AS totale
         FROM transactions t
         JOIN spaces sp ON sp.id = t.space_id AND sp.tipo = 'personale' AND sp.deleted_at IS NULL
-        LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+        $leftJoinSplits
         LEFT JOIN categories c ON c.id = s.category_id
         LEFT JOIN categories p ON p.id = c.parent_id
         WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'entrata'
@@ -235,7 +235,7 @@ class ArchivioCoppia {
       """
       SELECT t.data, -COALESCE(s.importo_cent, t.importo_cent) AS spesa, s.category_id
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.space_id = ? AND t.deleted_at IS NULL AND t.stato = 'registrato'
         AND t.tipo IN ('uscita', 'rimborso') AND t.data >= ? AND t.data < ?
@@ -423,7 +423,7 @@ class ArchivioCoppia {
              group_concat(s.category_id) AS categorie
       FROM transactions t
       JOIN spaces sp ON sp.id = t.space_id AND sp.tipo = 'personale'
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'uscita' AND t.importo_cent < 0
         AND t.data >= ?
         AND NOT EXISTS (SELECT 1 FROM split_entries e WHERE e.transaction_id = t.id)

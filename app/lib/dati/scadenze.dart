@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:powersync/powersync.dart' show PowerSyncDatabase;
 import 'package:uuid/uuid.dart';
 
+import 'archivio.dart' show leftJoinSplits;
 import 'promemoria.dart';
 
 const _uuid = Uuid();
@@ -407,16 +408,18 @@ class ArchivioScadenze {
     [DateTime.now().toUtc().toIso8601String(), id],
   );
 
-  /// Movimenti degli ultimi 13 mesi come servono a riconoscere ricorrenze e rate.
+  /// Movimenti degli ultimi 25 mesi come servono a riconoscere ricorrenze e rate:
+  /// due anni abbondanti, cosi' anche bollo, polizze e gli altri pagamenti annuali
+  /// hanno due pagamenti da confrontare (con 13 mesi ce n'era quasi sempre uno solo).
   Future<List<MovimentoStorico>> movimentiStorici() async {
     final adesso = oggi();
-    final dal = DateTime(adesso.year - 1, adesso.month - 1, adesso.day);
+    final dal = DateTime(adesso.year - 2, adesso.month - 1, adesso.day);
     final righe = await db.getAll(
       '''
       SELECT t.id, t.data, t.importo_cent, t.tipo, COALESCE(t.descrizione, '') AS descrizione,
              t.account_id, t.space_id, t.recurrence_id, MIN(s.category_id) AS category_id
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.data >= ?
       GROUP BY t.id
     ''',
@@ -442,7 +445,7 @@ class ArchivioScadenze {
     ];
   }
 
-  /// Pagamenti ricorrenti trovati negli ultimi 13 mesi e non ancora salvati come scadenze.
+  /// Pagamenti ricorrenti trovati negli ultimi 25 mesi e non ancora salvati come scadenze.
   Future<List<RicorrenzaProposta>> proposte() async {
     final movimenti = await movimentiStorici();
     final esistenti = await db.getAll('SELECT fornitore, nome FROM recurrences WHERE deleted_at IS NULL');
@@ -498,7 +501,7 @@ class ArchivioScadenze {
       SELECT t.id, t.data, t.importo_cent, COALESCE(t.descrizione, '') AS descrizione, t.account_id,
              t.space_id, t.recurrence_id, MIN(c.chiave) AS chiave
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'entrata' AND t.data >= ?
       GROUP BY t.id

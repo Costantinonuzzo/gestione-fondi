@@ -79,7 +79,7 @@ class ArchivioAnnoInBreve {
       '''
       SELECT substr(t.data, 1, 7) AS mese, s.category_id, -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo IN ('uscita', 'rimborso')
         AND t.data >= ? AND t.data < ? AND COALESCE(c.conta_come_spesa, 1) = 1
@@ -100,7 +100,7 @@ class ArchivioAnnoInBreve {
         SELECT t.data, -t.importo_cent AS importo, COALESCE(t.descrizione, '') AS descrizione,
                MIN(s.category_id) AS categoria
         FROM transactions t
-        LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+        $leftJoinSplits
         LEFT JOIN categories c ON c.id = s.category_id
         WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'uscita'
           AND t.data >= ? AND t.data < ? AND COALESCE(c.conta_come_spesa, 1) = 1

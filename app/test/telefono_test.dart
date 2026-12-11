@@ -32,6 +32,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' hide Column;
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, SupabaseClient;
 
+import 'aiuti/caratteri.dart';
+
 const _utente = '11111111-1111-1111-1111-111111111111';
 const _personale = '99999999-0000-0000-0000-000000000001';
 const _schermo = Key('schermo-telefono');
@@ -46,7 +48,7 @@ void main() {
 
   setUpAll(() async {
     await initializeDateFormatting('it_IT');
-    await _caricaCaratteri();
+    await caricaCaratteriDiProva();
   });
 
   setUp(() async {
@@ -485,43 +487,6 @@ Future<List<String>> _contrastoTesti(WidgetTester tester) async {
     }
   }
   return problemi;
-}
-
-/// I caratteri veri (Inter e le icone Material), altrimenti i test disegnano
-/// solo rettangoli al posto delle lettere.
-Future<void> _caricaCaratteri() async {
-  final inter = FontLoader('Inter');
-  for (final peso in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final f = File('assets/font/Inter-$peso.ttf');
-    if (f.existsSync()) inter.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
-  }
-  await inter.load();
-  final icone = _fileIcone();
-  if (icone != null) {
-    final caricatore = FontLoader('MaterialIcons')
-      ..addFont(Future.value(ByteData.sublistView(icone.readAsBytesSync())));
-    await caricatore.load();
-  }
-}
-
-/// Il carattere delle icone sta nella cache di Flutter.
-File? _fileIcone() {
-  final radici = <String>[];
-  if (Platform.environment['FLUTTER_ROOT'] case final r?) radici.add(r);
-  var d = File(Platform.resolvedExecutable).parent;
-  for (var i = 0; i < 8; i++) {
-    radici.add(d.path);
-    d = d.parent;
-  }
-  for (final r in radici) {
-    for (final f in [
-      File('$r/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf'),
-      File('$r/artifacts/material_fonts/MaterialIcons-Regular.otf'),
-    ]) {
-      if (f.existsSync()) return f;
-    }
-  }
-  return null;
 }
 
 /// Le categorie vere (dal seed di Supabase), se il file c'e'; altrimenti poche a mano.

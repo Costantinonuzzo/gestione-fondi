@@ -2,6 +2,8 @@
 /// bollette, canoni, stipendio) e li propone come scadenze.
 library;
 
+import 'dart:math' as math;
+
 import 'giorni.dart';
 import 'regole.dart';
 import 'ricorrenze.dart';
@@ -124,6 +126,10 @@ List<RicorrenzaProposta> rilevaRicorrenze(
     final tuttiUguali = importi.first == importi.last;
     final scarto = frequenza == Frequenza.settimanale ? 0.10 : 0.35;
     if (importi.any((i) => (i - medianoImporto).abs() > medianoImporto * scarto)) continue;
+    // un abbonamento che ha cambiato prezzo qualche volta (sempre X, poi sempre Y...)
+    // ha un importo fisso, non "variabile come una bolletta": cosi' il controllo
+    // abbonamenti puo' segnalare il prossimo rincaro
+    final variabile = !tuttiUguali && !ePrezzoAScalini([for (final m in serie) m.importoCent.abs()]);
 
     final breve = frequenza == Frequenza.settimanale || frequenza == Frequenza.mensile;
     final ultimo = serie.last;
@@ -148,7 +154,7 @@ List<RicorrenzaProposta> rilevaRicorrenze(
       testo: normalizzaTesto(ultimo.descrizione),
       frequenza: regolare,
       importoCent: ultimo.importoCent,
-      importoVariabile: !tuttiUguali,
+      importoVariabile: variabile,
       inizio: DateTime(ultimo.data.year, ultimo.data.month, ultimo.data.day),
       ultima: ultimo.data,
       prossima: prossimaData(regolare, ultimo.data, oggi),
@@ -207,4 +213,16 @@ bool eUnPagamento({
   final t = normalizzaTesto(testoScadenza);
   if (t.isEmpty) return false;
   return normalizzaTesto('$descrizione ${note ?? ''}').contains(t);
+}
+
+/// Gli importi (in ordine di data) sono un prezzo fisso cambiato poche volte:
+/// tratti di pagamenti uguali, con al piu' un cambio ogni sei pagamenti (e
+/// almeno uno). Una bolletta, che cambia quasi a ogni pagamento, non lo e'.
+bool ePrezzoAScalini(List<int> importi) {
+  if (importi.length < 2 || importi.toSet().length < 2) return false;
+  var cambi = 0;
+  for (var i = 1; i < importi.length; i++) {
+    if (importi[i] != importi[i - 1]) cambi++;
+  }
+  return cambi <= math.max(1, importi.length ~/ 6);
 }

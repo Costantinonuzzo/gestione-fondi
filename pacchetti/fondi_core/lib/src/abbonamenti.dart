@@ -184,9 +184,24 @@ class ControlloAbbonamenti {
 
 String _nomeBase(String nome) {
   final parole = nome.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim().split(' ');
-  // "Netflix Premium" e "netflix" sono lo stesso servizio
-  return parole.isEmpty ? '' : parole.first;
+  // "Netflix Premium" e "netflix" sono lo stesso servizio; "Abbonamento ATM" e
+  // "Abbonamento Trenord" no: le parole generiche in testa non contano
+  // "Canone conto" e "Canone carta" sono fatti solo di parole generiche:
+  // allora conta il nome intero, cosi' non diventano un doppione
+  return parole.firstWhere((p) => !_paroleGeneriche.contains(p), orElse: () => parole.join(' '));
 }
+
+/// Parole che non distinguono un servizio dall'altro, saltate in [_nomeBase].
+const _paroleGeneriche = {
+  'abbonamento', 'abb', 'abbonamenti', 'canone', 'quota', 'quote', 'corso', 'corsi', 'polizza',
+  'assicurazione', //
+  'rata', 'rate', 'tassa', 'tasse', 'bolletta', 'bollette', 'affitto', 'mutuo', 'prestito', 'contributi',
+  'pagamento', 'addebito', 'fattura', 'bonifico', 'sepa', 'rid', 'carta', 'conto', 'servizio', 'spese',
+  'spesa',
+  'il', 'lo', 'la', 'i', 'gli', 'le', 'un', 'una', 'del', 'dello', 'della', 'dei', 'degli', 'delle', 'di',
+  'da',
+  'a', 'al', 'allo', 'alla', 'ai', 'agli', 'alle', 'per', 'con', 'su', 'in', 'e',
+};
 
 /// Tipi con importo fisso: un aumento si vede dal pagamento prima.
 const _tipiFissi = {'abbonamento', 'assicurazione', 'affitto', 'rata', 'mutuo', 'altro'};

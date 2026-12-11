@@ -195,7 +195,7 @@ class ArchivioConsigli {
         COALESCE(c.necessita, p.necessita) AS essenza,
         -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS spesa
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       LEFT JOIN categories p ON p.id = c.parent_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
@@ -318,7 +318,7 @@ class ArchivioConsigli {
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, -t.importo_cent AS importo,
                MIN(s.category_id) AS categoria
         FROM transactions t
-        LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+        $leftJoinSplits
         LEFT JOIN categories c ON c.id = s.category_id
         WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo = 'uscita'
           AND t.recurrence_id IS NULL AND t.data >= ? AND COALESCE(c.conta_come_spesa, 1) = 1

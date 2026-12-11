@@ -32,7 +32,7 @@ extension FlussoArchivio on Archivio {
             SELECT t.tipo, s.category_id, COALESCE(c.conta_come_spesa, 1) AS conta,
                    SUM(COALESCE(s.importo_cent, t.importo_cent)) AS cent
             FROM transactions t
-            LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+            $leftJoinSplits
             LEFT JOIN categories c ON c.id = s.category_id
             WHERE t.deleted_at IS NULL AND t.stato = 'registrato'
               AND t.tipo IN ('entrata', 'uscita', 'rimborso') AND t.data >= ? AND t.data < ?$_filtro
@@ -71,7 +71,7 @@ extension FlussoArchivio on Archivio {
             SELECT CAST(substr(t.data, 9, 2) AS INTEGER) AS giorno,
                    -SUM(COALESCE(s.importo_cent, t.importo_cent)) AS cent, COUNT(DISTINCT t.id) AS n
             FROM transactions t
-            LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+            $leftJoinSplits
             LEFT JOIN categories c ON c.id = s.category_id
             WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo IN ('uscita', 'rimborso')
               AND COALESCE(c.conta_come_spesa, 1) = 1 AND t.data >= ? AND t.data < ?
@@ -95,7 +95,7 @@ extension FlussoArchivio on Archivio {
       SELECT t.id, COALESCE(t.descrizione, '') AS descrizione, -t.importo_cent AS cent,
              MIN(s.category_id) AS category_id, t.recurrence_id
       FROM transactions t
-      LEFT JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      $leftJoinSplits
       LEFT JOIN categories c ON c.id = s.category_id
       WHERE t.deleted_at IS NULL AND t.stato = 'registrato' AND t.tipo IN ('uscita', 'rimborso')
         AND COALESCE(c.conta_come_spesa, 1) = 1 AND t.data = ?
