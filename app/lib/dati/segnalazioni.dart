@@ -24,6 +24,9 @@ class ScrittoreSegnalazioniSupabase implements ScrittoreSegnalazioni {
       client.from('segnalazioni').insert(riga).timeout(attesaServer);
 }
 
+/// Mostrato finche' sul server manca la tabella delle segnalazioni (SQL non ancora eseguito).
+const testoServerNonPronto = 'Il server non è ancora pronto a ricevere le segnalazioni';
+
 enum EsitoSegnalazione {
   /// Arrivata al server.
   inviata,
@@ -100,15 +103,18 @@ class ArchivioSegnalazioni {
         errore.value = null;
       } on PostgrestException catch (e) {
         if (e.code != '23505') {
-          // gia' arrivata in un tentativo precedente: va solo tolta dalla coda
-          errore.value = messaggioErrore(e);
-          if (erroreTemporaneo(e)) return false;
+          // 23505 = gia' arrivata in un tentativo precedente: va solo tolta dalla coda
+          errore.value = _descrivi(e);
+          if (!_definitivo(e)) {
+            Registro.avviso('Segnalazione non inviata, si riprova piu\' tardi', e);
+            return false;
+          }
           Registro.errore('Segnalazione rifiutata dal server', e);
         }
       } catch (e) {
         errore.value = messaggioErrore(e);
-        if (erroreTemporaneo(e)) {
-          // senza rete si riprova piu' tardi, senza riempire il registro
+        if (erroreTemporaneo(e) || tipoErrore(e) == TipoErrore.sessioneScaduta) {
+          // senza rete (o da riaccedere) si riprova piu' tardi, senza riempire il registro
           Registro.avviso('Segnalazione non inviata, si riprova piu\' tardi', e);
           return false;
         }
@@ -117,6 +123,22 @@ class ArchivioSegnalazioni {
       await db.execute('DELETE FROM segnalazioni_in_coda WHERE id = ?', [id]);
     }
     return true;
+  }
+
+  /// Testo per l'utente quando il server rifiuta o non e' ancora pronto.
+  static String _descrivi(PostgrestException e) =>
+      _tabellaMancante(e) ? testoServerNonPronto : messaggioErrore(e);
+
+  /// Il server non ha (ancora) la tabella o una colonna: si aspetta, non si butta via.
+  static bool _tabellaMancante(PostgrestException e) => e.code == 'PGRST204' || e.code == 'PGRST205';
+
+  /// Esce dalla coda solo cio' che il server rifiuta per sempre (dati non validi, vincoli
+  /// 22xxx/23xxx). Tutto il resto (rete, server, sessione, tabella mancante, permessi)
+  /// resta in coda e si riprova piu' tardi: una segnalazione non va persa per un problema
+  /// di configurazione.
+  static bool _definitivo(PostgrestException e) {
+    final c = e.code ?? '';
+    return c.startsWith('22') || (c.startsWith('23') && c != '23505');
   }
 
   /// Appena la sincronizzazione torna collegata, riprova a inviare la coda.

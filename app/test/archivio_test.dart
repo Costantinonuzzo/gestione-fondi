@@ -3140,6 +3140,22 @@ void main() {
     expect(await segnalazioni.invia(testo: 'Terza'), EsitoSegnalazione.inviata);
     expect(await segnalazioni.inCoda().first, 0);
     expect(Registro.voci.first.messaggio, 'Segnalazione rifiutata dal server');
+    // tabella non ancora creata sul server (SQL da eseguire): resta in coda senza riempire il registro
+    final erroriPrima = Registro.erroriRecenti();
+    scrittore.errore = const PostgrestException(message: 'Could not find the table', code: 'PGRST205');
+    expect(await segnalazioni.invia(testo: 'Quarta', conRegistro: false), EsitoSegnalazione.inCoda);
+    expect(await segnalazioni.inCoda().first, 1);
+    expect(segnalazioni.errore.value, testoServerNonPronto);
+    expect(Registro.erroriRecenti(), erroriPrima);
+    // sessione da rinnovare: idem
+    scrittore.errore = const AuthException('JWT expired', statusCode: '401');
+    expect(await segnalazioni.spedisci(), isFalse);
+    expect(await segnalazioni.inCoda().first, 1);
+    // il server e' pronto: parte da sola alla prossima occasione
+    scrittore.errore = null;
+    expect(await segnalazioni.spedisci(), isTrue);
+    expect(await segnalazioni.inCoda().first, 0);
+    expect(scrittore.righe.last['testo'], 'Quarta');
 
     final testo = ArchivioSegnalazioni.testoDaCopiare(testo: 'Non salva', atteso: 'Salvare', versione: 94);
     expect(testo, startsWith('Segnalazione da Gestione Fondi versione 94'));
