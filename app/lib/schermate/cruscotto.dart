@@ -17,6 +17,7 @@ import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import '../dati/sottoconti.dart' show ArchivioSottoconti;
 import 'amici.dart';
+import 'benvenuto.dart';
 import 'contanti.dart';
 import 'anno_in_breve.dart';
 import 'garanzie.dart';
@@ -51,6 +52,7 @@ class Cruscotto extends StatefulWidget {
 class _CruscottoState extends State<Cruscotto> {
   Stream<List<Spazio>>? _spazi;
   Stream<List<Conto>>? _conti;
+  bool _guidaProposta = false;
 
   @override
   void didChangeDependencies() {
@@ -58,6 +60,18 @@ class _CruscottoState extends State<Cruscotto> {
     final archivio = Servizi.of(context).archivio;
     _spazi ??= archivio.spazi();
     _conti ??= archivio.conti();
+  }
+
+  /// Al primo avvio (spazio personale senza conti) apre la guida in quattro
+  /// passi, una volta sola per dispositivo.
+  void _proponiGuida(List<Spazio> spazi, List<Conto> conti) {
+    if (_guidaProposta || conti.isNotEmpty || !spazi.any((s) => !s.condiviso)) return;
+    _guidaProposta = true;
+    final archivio = Servizi.of(context).archivio;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await archivio.guidaVista() || !mounted) return;
+      await apriBenvenuto(context);
+    });
   }
 
   @override
@@ -89,6 +103,7 @@ class _CruscottoState extends State<Cruscotto> {
             stream: _conti,
             builder: (context, c) {
               if (!s.hasData || !c.hasData) return const Center(child: CircularProgressIndicator());
+              _proponiGuida(s.data!, c.data!);
               return _Contenuto(spazi: s.data!, conti: c.data!);
             },
           ),
@@ -117,7 +132,10 @@ class _Contenuto extends StatelessWidget {
 
     final avvio = <Widget>[
       if (!Configurazione.sincronizzazioneConfigurata) const _AvvisoSincronizzazione(),
-      if (senzaPersonale) _ContiPersonali(personale: personale),
+      if (senzaPersonale && !ciSonoConti)
+        _Benvenuto(personale: personale)
+      else if (senzaPersonale)
+        _ContiPersonali(personale: personale),
       if (condiviso == null) _PrimoAvvio(dopoIlPersonale: !senzaPersonale),
     ];
     final principali = <Widget>[
@@ -499,7 +517,7 @@ class _PrimoAvvio extends StatefulWidget {
 
 class _PrimoAvvioState extends State<_PrimoAvvio> {
   final _spazio = TextEditingController(text: 'Coppia');
-  final _conto = TextEditingController(text: 'Revolut cointestato');
+  final _conto = TextEditingController(text: 'Conto cointestato');
   final _codice = TextEditingController();
   bool _occupato = false;
   String? _errore;
@@ -512,9 +530,8 @@ class _PrimoAvvioState extends State<_PrimoAvvio> {
     );
     await archivio.creaConto(
       spaceId: id,
-      nome: _conto.text.trim().isEmpty ? 'Revolut cointestato' : _conto.text.trim(),
+      nome: _conto.text.trim().isEmpty ? 'Conto cointestato' : _conto.text.trim(),
       tipo: 'corrente',
-      istituto: 'Revolut',
     );
     if (mounted) setState(() => _occupato = false);
   }
@@ -608,36 +625,65 @@ class _PrimoAvvioState extends State<_PrimoAvvio> {
   }
 }
 
+/// App vuota: la guida in quattro passi, o il conto da solo.
+class _Benvenuto extends StatelessWidget {
+  const _Benvenuto({required this.personale});
+  final Spazio personale;
+
+  @override
+  Widget build(BuildContext context) {
+    final testo = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Benvenuto!', style: testo.titleMedium),
+            const SizedBox(height: 8),
+            const Text(
+              'In quattro passi: come userai l\'app (da solo o in coppia), il primo conto, come arrivano '
+              'i movimenti e dove trovi le cose. Ci vogliono due minuti.',
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => apriBenvenuto(context),
+                  icon: const Icon(Icons.play_arrow_outlined),
+                  label: const Text('Inizia la guida'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => unawaited(aggiungiConto(context, [personale])),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Aggiungi un conto e basta'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ci sono gia' conti (di coppia) ma nessuno personale.
 class _ContiPersonali extends StatelessWidget {
   const _ContiPersonali({required this.personale});
   final Spazio personale;
-
-  Future<void> _crea(BuildContext context) async {
-    final archivio = Servizi.of(context).archivio;
-    await archivio.creaConto(
-      spaceId: personale.id,
-      nome: 'Revolut personale',
-      tipo: 'corrente',
-      istituto: 'Revolut',
-    );
-    await archivio.creaConto(
-      spaceId: personale.id,
-      nome: 'Salvadanaio Revolut',
-      tipo: 'salvadanaio',
-      istituto: 'Revolut',
-    );
-  }
 
   @override
   Widget build(BuildContext context) => Card(
     child: ListTile(
       leading: const Icon(Icons.person_outline),
-      title: const Text('Benvenuto! Inizia dal tuo conto personale'),
-      subtitle: const Text(
-        'Crea il conto "Revolut personale" e il suo salvadanaio: li vedi solo tu. '
-        'Poi puoi collegarlo alla banca da Movimenti › Banca o importare l\'estratto conto.',
+      title: const Text('Aggiungi il tuo conto personale'),
+      subtitle: const Text('Lo vedi solo tu. Poi porti dentro i movimenti dall\'estratto conto o a mano.'),
+      trailing: FilledButton(
+        onPressed: () => unawaited(aggiungiConto(context, [personale])),
+        child: const Text('Aggiungi'),
       ),
-      trailing: FilledButton(onPressed: () => _crea(context), child: const Text('Crea')),
     ),
   );
 }

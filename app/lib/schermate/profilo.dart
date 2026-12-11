@@ -20,6 +20,7 @@ import 'aggiornamento.dart';
 import 'backup.dart';
 import 'banca.dart';
 import 'blocco.dart';
+import 'come_iniziare.dart';
 import 'registro.dart';
 
 /// Account, spazi e inviti, sicurezza, banca e backup, notifiche e app.
@@ -310,6 +311,15 @@ class _ProfiloState extends State<Profilo> {
               if (servizi.aspetto case final aspetto?) _SceltaAspetto(aspetto),
               if (servizi.accessibilita case final accessibilita?) _SceltaAccessibilita(accessibilita),
               SezioneVersione(controllo: servizi.aggiornamenti),
+              Card(
+                child: ListTile(
+                  leading: IconaModulo(Icons.menu_book_outlined, colore: ColoriApp.of(context).menta),
+                  title: const Text('Come iniziare'),
+                  subtitle: const Text('La guida all\'app: spazi, conti, movimenti, pianificazione, coppia'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => apriComeIniziare(context),
+                ),
+              ),
               Card(
                 child: ListTile(
                   leading: IconaModulo(Icons.tune, colore: ColoriApp.of(context).viola),

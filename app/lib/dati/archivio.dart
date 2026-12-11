@@ -1149,6 +1149,17 @@ class Archivio {
     });
   }
 
+  static const _chiaveGuida = 'benvenuto';
+
+  /// La guida al primo avvio e' gia' stata vista (o saltata) su questo dispositivo.
+  Future<bool> guidaVista() async =>
+      (await db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [_chiaveGuida])) != null;
+
+  Future<void> segnaGuidaVista() => db.writeTransaction((tx) async {
+    await tx.execute('DELETE FROM impostazioni WHERE id = ?', [_chiaveGuida]);
+    await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [_chiaveGuida, 'vista']);
+  });
+
   /// Trasferimento tra due conti (anche di spazi diversi, es. dal personale al
   /// cointestato, o un prelievo verso i contanti): due gambe di giroconto.
   Future<String> creaTrasferimento({

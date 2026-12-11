@@ -26,7 +26,9 @@ import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
 import 'package:gestione_fondi/schermate/backup.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
+import 'package:gestione_fondi/schermate/benvenuto.dart';
 import 'package:gestione_fondi/schermate/calendario.dart';
+import 'package:gestione_fondi/schermate/come_iniziare.dart';
 import 'package:gestione_fondi/schermate/coppia.dart';
 import 'package:gestione_fondi/schermate/giacenze.dart';
 import 'package:gestione_fondi/schermate/salute.dart';
@@ -237,7 +239,7 @@ void main() {
       await aspetta(tester, find.text('Conti condivisi'));
 
       expect(find.text('Crea spazio di coppia'), findsNothing);
-      expect(find.text('Revolut cointestato'), findsWidgets);
+      expect(find.text('Conto cointestato'), findsWidgets);
       expect(find.text('Conti condivisi'), findsOneWidget);
       final spazi = await leggi(tester, () => db.getAll('SELECT nome, tipo FROM spaces'));
       expect(spazi.single['tipo'], 'condiviso');
@@ -246,36 +248,112 @@ void main() {
   );
 
   testWidgets(
-    'primo avvio: prima il conto personale, poi il cointestato facoltativo',
-    timeout: const Timeout(Duration(seconds: 60)),
+    'primo avvio: la guida in quattro passi si apre da sola e crea il primo conto e i contanti',
+    timeout: const Timeout(Duration(seconds: 90)),
     (tester) async {
       tester.view.physicalSize = const Size(1280, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      final archivio = Archivio(db, utenteId: () => utente);
       await tester.runAsync(
         () => db.execute(
           "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
-          ['99999999-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111'],
+          ['99999999-0000-0000-0000-000000000001', utente],
         ),
       );
 
       await tester.pumpWidget(app());
-      await aspetta(tester, find.text('Benvenuto! Inizia dal tuo conto personale'));
-      expect(find.text('Poi, se c\'è, il conto cointestato'), findsOneWidget);
-      // il personale viene prima del cointestato
-      expect(
-        tester.getTopLeft(find.text('Benvenuto! Inizia dal tuo conto personale')).dy,
-        lessThan(tester.getTopLeft(find.text('Poi, se c\'è, il conto cointestato')).dy),
-      );
+      // spazio personale senza conti: la guida si apre da sola sopra il cruscotto
+      await aspetta(tester, find.text('Come userai l\'app?'));
+      expect(find.text('Passo 1 di 4'), findsOneWidget);
+      expect(find.text('Da solo'), findsOneWidget);
+      await tester.tap(find.text('Avanti'));
+      await aspetta(tester, find.text('Il primo conto'));
+      await tester.enterText(find.widgetWithText(TextField, 'Nome del conto'), 'Conto principale');
+      await tester.enterText(find.widgetWithText(TextField, 'Saldo di oggi (€)'), '1.250,50');
+      await tester.tap(find.text('Avanti'));
+      await aspetta(tester, find.text('Come arrivano i movimenti?'));
+      expect(find.text('Importa l\'estratto conto'), findsOneWidget);
+      expect(find.text('Collega la banca'), findsOneWidget);
+      await tester.tap(find.text('Avanti'));
+      await aspetta(tester, find.text('Dove trovi le cose'));
+      expect(find.text('Passo 4 di 4'), findsOneWidget);
+      await tester.tap(find.text('Inizia'));
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Crea'));
+      // di nuovo il cruscotto: i due conti creati, il cointestato ancora da proporre, niente guida
       await aspetta(tester, find.text('Conti personali'));
-      expect(find.text('Revolut personale'), findsOneWidget);
-      expect(find.text('Benvenuto! Inizia dal tuo conto personale'), findsNothing);
+      expect(find.text('Conto principale'), findsOneWidget);
+      expect(find.text('Contanti'), findsWidgets);
       expect(find.text('Hai anche un conto cointestato?'), findsOneWidget);
+      expect(find.text('Come userai l\'app?'), findsNothing);
+      final conti = await leggi(tester, () => archivio.conti().first);
+      expect(conti.singleWhere((c) => c.nome == 'Conto principale').saldoCent, 125050);
+      expect(conti.singleWhere((c) => c.nome == 'Contanti').tipo, 'contanti');
+      expect(await leggi(tester, archivio.guidaVista), isTrue);
       await chiudi(tester);
     },
   );
+
+  testWidgets('benvenuto: in coppia crea lo spazio, il conto in comune e i contanti, una volta sola', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const utente = '11111111-1111-1111-1111-111111111111';
+    final archivio = Archivio(db, utenteId: () => utente);
+    await tester.runAsync(
+      () => db.execute(
+        "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+        ['99999999-0000-0000-0000-000000000001', utente],
+      ),
+    );
+
+    await tester.pumpWidget(app(home: const PaginaBenvenuto()));
+    await aspetta(tester, find.text('Come userai l\'app?'));
+    await tester.tap(find.text('In coppia: creo io lo spazio'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nome dello spazio di coppia'), 'Casa');
+    await tester.tap(find.text('Avanti'));
+    await aspetta(tester, find.text('Il conto in comune'));
+    await tester.enterText(find.widgetWithText(TextField, 'Nome del conto cointestato'), 'Conto comune');
+    // il secondo "Saldo di oggi" e' quello del conto in comune
+    await tester.enterText(find.widgetWithText(TextField, 'Saldo di oggi (€)').last, '300');
+    await tester.tap(find.text('Avanti'));
+    await aspetta(tester, find.text('Come arrivano i movimenti?'));
+
+    final spazi = await leggi(tester, () => archivio.spazi().first);
+    expect(spazi.where((s) => s.condiviso).single.nome, 'Casa');
+    final conti = await leggi(tester, () => archivio.conti().first);
+    expect(conti.map((c) => c.nome).toSet(), {'Conto corrente', 'Contanti', 'Conto comune'});
+    final comune = conti.singleWhere((c) => c.nome == 'Conto comune');
+    expect(comune.saldoCent, 30000);
+    expect(comune.spazioCondiviso, isTrue);
+    expect(conti.singleWhere((c) => c.nome == 'Conto corrente').spazioCondiviso, isFalse);
+
+    // tornando indietro i conti non si ricreano
+    await tester.tap(find.text('Indietro'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Fatto: i conti sono creati'), findsOneWidget);
+    await tester.tap(find.text('Avanti'));
+    await aspetta(tester, find.text('Come arrivano i movimenti?'));
+    expect((await leggi(tester, () => archivio.conti().first)).length, 3);
+    await chiudi(tester);
+  });
+
+  testWidgets('come iniziare: la guida con una sezione per area', (tester) async {
+    tester.view.physicalSize = const Size(900, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(home: const PaginaComeIniziare()));
+    await aspetta(tester, find.text('Spazi e sezioni'));
+    for (final v in guidaComeIniziare) {
+      expect(find.text(v.titolo), findsOneWidget);
+    }
+    expect(find.textContaining('Importa estratto conto'), findsOneWidget);
+    await chiudi(tester);
+  });
 
   testWidgets(
     'confronti: mese con anno scorso e media, resoconto dell\'anno',
