@@ -135,22 +135,24 @@ class _ProfiloState extends State<Profilo> {
   }
 
   Future<void> _esci() async {
+    final servizi = Servizi.of(context);
+    final inAttesa = await servizi.sinc.modificheInAttesa();
+    if (!mounted) return;
     final conferma = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Uscire dall\'account?'),
-        content: const Text(
-          'I dati salvati su questo dispositivo vengono cancellati. '
-          'Le modifiche non ancora inviate al server andrebbero perse.',
-        ),
+        content: Text(testoUscita(inAttesa)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Esci')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(inAttesa > 0 ? 'Esci comunque' : 'Esci'),
+          ),
         ],
       ),
     );
     if (conferma != true || !mounted) return;
-    final servizi = Servizi.of(context);
     // i dati del dispositivo vengono cancellati: anche il blocco
     await servizi.blocco?.togli();
     await servizi.sinc.esci();
@@ -606,7 +608,6 @@ class PaginaAvanzate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final db = Servizi.of(context).archivio.db;
     return Scaffold(
       appBar: AppBar(title: const Text('Avanzate')),
       body: ListView(
@@ -615,14 +616,7 @@ class PaginaAvanzate extends StatelessWidget {
           GruppoImpostazioni(
             titolo: 'Sincronizzazione',
             icona: Icons.cloud_outlined,
-            children: [
-              StreamBuilder<SyncStatus>(
-                stream: db.statusStream,
-                initialData: db.currentStatus,
-                builder: (context, s) => _StatoSincronizzazione(s.data!),
-              ),
-              const _Rifiuto(),
-            ],
+            children: [const _StatoConAttesa(), const _Rifiuto()],
           ),
           const GruppoImpostazioni(
             titolo: 'Diagnostica',
@@ -957,6 +951,10 @@ class _PromemoriaState extends State<_Promemoria> {
     Icons.cloud_upload_outlined,
     breve ? 'Solo invio al server' : 'Solo invio al server (PowerSync non ancora configurato)',
   ),
+  SyncStatus(anyError: final e?) when erroreDiRete(e) => (
+    Icons.cloud_off_outlined,
+    breve ? 'Senza connessione' : 'Senza connessione: le modifiche partono appena torna la rete',
+  ),
   SyncStatus(anyError: != null) => (
     Icons.sync_problem,
     breve ? 'Problema di sincronizzazione' : 'Problema di sincronizzazione, nuovo tentativo in corso',
@@ -970,27 +968,74 @@ class _PromemoriaState extends State<_Promemoria> {
   ),
 };
 
+/// Stato della sincronizzazione con le modifiche ancora da inviare.
+class _StatoConAttesa extends StatefulWidget {
+  const _StatoConAttesa();
+
+  @override
+  State<_StatoConAttesa> createState() => _StatoConAttesaState();
+}
+
+class _StatoConAttesaState extends State<_StatoConAttesa> {
+  Stream<int>? _attesa;
+
+  @override
+  Widget build(BuildContext context) {
+    final servizi = Servizi.of(context);
+    _attesa ??= servizi.sinc.osservaModificheInAttesa();
+    final db = servizi.archivio.db;
+    return StreamBuilder<SyncStatus>(
+      stream: db.statusStream,
+      initialData: db.currentStatus,
+      builder: (context, s) => StreamBuilder<int>(
+        stream: _attesa,
+        initialData: 0,
+        builder: (context, n) => _StatoSincronizzazione(s.data!, inAttesa: n.data ?? 0),
+      ),
+    );
+  }
+}
+
 class _StatoSincronizzazione extends StatelessWidget {
-  const _StatoSincronizzazione(this.stato);
+  const _StatoSincronizzazione(this.stato, {this.inAttesa = 0});
   final SyncStatus stato;
+
+  /// Modifiche salvate qui e non ancora arrivate al server.
+  final int inAttesa;
 
   @override
   Widget build(BuildContext context) {
     final (icona, titolo) = descriviSincronizzazione(stato);
     final ultima = stato.lastSyncedAt;
+    final righe = [
+      if (ultima != null)
+        'Ultima sincronizzazione: ${data(ultima)} '
+            '${ultima.hour.toString().padLeft(2, '0')}:${ultima.minute.toString().padLeft(2, '0')}',
+      if (inAttesa > 0)
+        inAttesa == 1 ? '1 modifica in attesa di invio' : '$inAttesa modifiche in attesa di invio',
+    ];
     return Card(
       child: ListTile(
         leading: Icon(icona),
         title: Text(titolo),
-        subtitle: ultima == null
-            ? null
-            : Text(
-                'Ultima sincronizzazione: ${data(ultima)} '
-                '${ultima.hour.toString().padLeft(2, '0')}:${ultima.minute.toString().padLeft(2, '0')}',
-              ),
+        subtitle: righe.isEmpty ? null : Text(righe.join('\n')),
       ),
     );
   }
+}
+
+/// Cosa succede uscendo: se ci sono modifiche non inviate, lo dice chiaro.
+String testoUscita(int inAttesa) {
+  if (inAttesa == 0) {
+    return 'I dati salvati su questo dispositivo vengono cancellati: sono già tutti sul server '
+        'e li ritrovi al prossimo accesso.';
+  }
+  final quante = inAttesa == 1
+      ? 'c\'è 1 modifica non ancora inviata'
+      : 'ci sono $inAttesa modifiche non ancora inviate';
+  return 'Attenzione: $quante al server, probabilmente perché manca la connessione. '
+      'Se esci adesso ${inAttesa == 1 ? 'va persa' : 'vanno perse'}. '
+      'Meglio aspettare che la sincronizzazione finisca.';
 }
 
 /// Conferma della cancellazione dell'account: cosa sparisce e la parola ELIMINA.

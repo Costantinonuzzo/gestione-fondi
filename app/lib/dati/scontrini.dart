@@ -90,6 +90,22 @@ class ArchivioScontrini {
   /// Ultimo errore di invio (null se l'ultimo invio e' andato bene).
   final errore = ValueNotifier<String?>(null);
   Future<void>? _invio;
+  StreamSubscription<SyncStatus>? _rete;
+  bool _eraCollegato = false;
+
+  /// Appena la sincronizzazione torna collegata, riprova a inviare la coda:
+  /// senza, un invio fallito aspettava la prossima apertura dell'app.
+  void riprovaQuandoTornaLaRete(Stream<SyncStatus> stati) {
+    _rete ??= stati.listen((s) {
+      if (s.connected && !_eraCollegato) unawaited(invia());
+      _eraCollegato = s.connected;
+    });
+  }
+
+  Future<void> chiudi() async {
+    await _rete?.cancel();
+    _rete = null;
+  }
 
   Stream<List<Scontrino>> diMovimento(String transactionId) => db
       .watch(

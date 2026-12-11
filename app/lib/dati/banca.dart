@@ -5,6 +5,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'archivio.dart';
+import 'errori.dart';
 import 'registro.dart';
 
 /// Un conto autorizzato dalla banca dentro un collegamento.
@@ -129,25 +130,31 @@ class PonteBancaSupabase implements PonteBanca {
   /// Letture fatte ad app chiusa: la banca le conta tra le 4 giornaliere senza utente.
   final bool inSfondo;
 
+  /// Leggere i movimenti dalla banca puo' volerci un po': piu' tempo del solito.
+  static const attesaBanca = Duration(seconds: 90);
+
   Future<dynamic> _chiama(String via, {Map<String, dynamic>? corpo, Map<String, String>? parametri}) async {
     try {
-      final r = await client.functions.invoke(
-        'banca/$via',
-        body: corpo,
-        queryParameters: parametri,
-        method: corpo == null ? HttpMethod.get : HttpMethod.post,
-        headers: inSfondo ? const {'x-gf-sfondo': '1'} : null,
-      );
+      final r = await client.functions
+          .invoke(
+            'banca/$via',
+            body: corpo,
+            queryParameters: parametri,
+            method: corpo == null ? HttpMethod.get : HttpMethod.post,
+            headers: inSfondo ? const {'x-gf-sfondo': '1'} : null,
+          )
+          .timeout(attesaBanca);
       return r.data;
     } on FunctionsFetchException catch (e) {
-      throw ErroreBanca('Server non raggiungibile: ${e.details}');
+      // rete assente o server irraggiungibile: stato 0
+      throw ErroreBanca(messaggioErrore(e));
+    } on TimeoutException catch (e) {
+      throw ErroreBanca(messaggioErrore(e));
     } on FunctionException catch (e) {
-      final d = e.details;
-      if (d is Map && d['errore'] != null) throw ErroreBanca('${d['errore']}', stato: e.status);
       if (e.status == 404) {
         throw const ErroreBanca('La funzione "banca" non è ancora pubblicata su Supabase.', stato: 503);
       }
-      throw ErroreBanca('Errore del server (${e.status})', stato: e.status);
+      throw ErroreBanca(messaggioErrore(e), stato: e.status);
     }
   }
 

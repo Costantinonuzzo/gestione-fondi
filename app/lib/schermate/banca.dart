@@ -227,7 +227,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
                 errore.nonConfigurato
                     ? 'Il server non è ancora pronto'
                     : errore.stato == 0
-                    ? 'Server non raggiungibile'
+                    ? 'Nessuna connessione con il server'
                     : 'Il server ha risposto con un errore',
               ),
               subtitle: Text(errore.messaggio),

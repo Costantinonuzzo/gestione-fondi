@@ -1,10 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../comune/errori.dart';
 import '../dati/servizi.dart';
 
 class Accesso extends StatefulWidget {
-  const Accesso({super.key});
+  const Accesso({super.key, this.motivo, this.email});
+
+  /// Perche' si e' tornati qui senza volerlo (es. sessione scaduta), se e' cosi'.
+  final String? motivo;
+
+  /// Email da precompilare (quella dell'ultimo accesso).
+  final String? email;
 
   @override
   State<Accesso> createState() => _AccessoState();
@@ -12,7 +19,7 @@ class Accesso extends StatefulWidget {
 
 class _AccessoState extends State<Accesso> {
   final _modulo = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.email ?? '');
   final _password = TextEditingController();
   final _nome = TextEditingController();
   bool _registrazione = false;
@@ -46,22 +53,11 @@ class _AccessoState extends State<Accesso> {
       } else {
         await sinc.accedi(_email.text, _password.text);
       }
-    } on AuthException catch (e) {
-      _errore = _traduci(e.message);
     } catch (e) {
-      _errore = 'Connessione non riuscita. Controlla la rete e riprova.';
+      _errore = messaggioErrore(e);
     } finally {
       if (mounted) setState(() => _attesa = false);
     }
-  }
-
-  String _traduci(String messaggio) {
-    final m = messaggio.toLowerCase();
-    if (m.contains('invalid login')) return 'Email o password non corretti.';
-    if (m.contains('email not confirmed')) return 'Conferma prima l\'email dal link che ti abbiamo inviato.';
-    if (m.contains('already registered')) return 'Esiste gia\' un account con questa email: accedi.';
-    if (m.contains('password')) return 'La password deve avere almeno 8 caratteri.';
-    return messaggio;
   }
 
   @override
@@ -91,6 +87,13 @@ class _AccessoState extends State<Accesso> {
                     textAlign: TextAlign.center,
                     style: testo.bodyMedium,
                   ),
+                  if (widget.motivo case final motivo?) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      child: ListTile(leading: const Icon(Icons.info_outline), title: Text(motivo)),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   if (_registrazione) ...[
                     TextFormField(
@@ -191,10 +194,8 @@ Future<void> cambiaPassword(BuildContext context) async {
   try {
     await sinc.cambiaPassword(nuova.text);
     messaggi.showSnackBar(const SnackBar(content: Text('Password cambiata')));
-  } on AuthException catch (e) {
-    messaggi.showSnackBar(SnackBar(content: Text('Password non cambiata: ${e.message}')));
-  } catch (_) {
-    messaggi.showSnackBar(const SnackBar(content: Text('Connessione non riuscita. Riprova.')));
+  } catch (e) {
+    messaggi.showSnackBar(SnackBar(content: Text('Password non cambiata: ${messaggioErrore(e)}')));
   }
 }
 
@@ -229,15 +230,14 @@ class _RecuperoState extends State<_Recupero> {
     });
     try {
       await lavoro();
-    } on AuthException catch (e) {
+    } on AuthApiException catch (e) {
       final m = e.message.toLowerCase();
       _errore = m.contains('expired') || m.contains('invalid')
           ? 'Codice sbagliato o scaduto: controlla l\'ultima email o chiedine un altro.'
-          : m.contains('rate') || m.contains('seconds')
-          ? 'Troppe richieste: aspetta qualche minuto e riprova.'
-          : e.message;
-    } catch (_) {
-      _errore = 'Connessione non riuscita. Controlla la rete e riprova.';
+          : messaggioErrore(e);
+    } catch (e) {
+      // rete assente, server che non risponde, o i controlli fatti qui sopra
+      _errore = messaggioErrore(e);
     } finally {
       if (mounted) setState(() => _attesa = false);
     }

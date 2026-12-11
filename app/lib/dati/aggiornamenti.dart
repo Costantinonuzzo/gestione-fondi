@@ -4,6 +4,8 @@ import 'dart:io' show Platform;
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException, HttpMethod, SupabaseClient;
 
+import 'errori.dart' show attesaServer;
+
 /// Numero di questa versione: quello della release su GitHub ("build-N"),
 /// passato dalle GitHub Actions con --dart-define=VERSIONE_APP=N.
 /// Vale 0 nelle build fatte a mano e nei test: in quel caso non si controlla nulla.
@@ -35,7 +37,7 @@ class FonteVersioniSupabase implements FonteVersioni {
   @override
   Future<VersioneDisponibile?> ultima() async {
     try {
-      final r = await client.functions.invoke('versione', method: HttpMethod.get);
+      final r = await client.functions.invoke('versione', method: HttpMethod.get).timeout(attesaServer);
       final d = r.data is String ? jsonDecode(r.data as String) : r.data;
       if (d is! Map) return null;
       final numero = d['numero'];

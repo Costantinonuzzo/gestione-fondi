@@ -102,6 +102,18 @@ const guidaComeIniziare = <VoceGuida>[
     ],
   ),
   VoceGuida(
+    'Senza connessione',
+    Icons.cloud_off_outlined,
+    'L\'app funziona anche senza internet: tutto si salva sul dispositivo e parte verso il server '
+        'appena torna la rete.',
+    [
+      'Se resti offline con modifiche in attesa, una riga in basso (sul PC in alto) te lo dice e sparisce da sola.',
+      'Profilo > Avanzate mostra lo stato della sincronizzazione e quante modifiche aspettano.',
+      'Banca, inviti ed "Elimina account" hanno bisogno della rete: se manca, l\'app lo dice e basta riprovare.',
+      'Se la sessione scade torni all\'accesso con l\'email già scritta: i dati sul dispositivo restano.',
+    ],
+  ),
+  VoceGuida(
     'Sul telefono e per tutti',
     Icons.smartphone_outlined,
     'La stessa app su Windows e Android: sul telefono le cinque aree stanno nella barra in basso.',

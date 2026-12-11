@@ -6,6 +6,7 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../configurazione.dart';
+import 'errori.dart';
 import 'registro.dart';
 
 /// Esito dell'invio di una modifica al server.
@@ -124,11 +125,50 @@ class Sincronizzazione {
   /// Ultimo dato rifiutato dal server, da mostrare all'utente.
   final ultimoRifiuto = ValueNotifier<String?>(null);
 
+  /// Vero da quando [collega] e' stato chiamato: prima lo stato della
+  /// sincronizzazione non dice niente (schermata di accesso, test).
+  final collegamentoRichiesto = ValueNotifier<bool>(false);
+
+  /// Vero da quando l'utente esce di sua volonta' (Esci, Elimina account):
+  /// cosi' il ritorno alla schermata di accesso non passa per sessione scaduta.
+  bool uscitaVolontaria = false;
+
+  static const _chiaveUtente = 'utente_dispositivo';
+
   GoTrueClient get auth => client.auth;
   String? get utenteId => auth.currentUser?.id;
   String? get email => auth.currentUser?.email;
 
+  /// Modifiche salvate su questo dispositivo e non ancora arrivate al server.
+  Future<int> modificheInAttesa() async => (await db.getUploadQueueStats()).count;
+
+  /// Come [modificheInAttesa], aggiornato a ogni cambiamento.
+  Stream<int> osservaModificheInAttesa() =>
+      db.watch('SELECT count(*) AS n FROM ps_crud').map((r) => r.first['n'] as int);
+
+  /// Sullo stesso dispositivo entra una persona diversa dall'ultima (la sessione
+  /// di prima era scaduta senza "Esci"): i dati di prima, anche quelli non
+  /// inviati, non devono vedersi. Con la stessa persona non si tocca niente.
+  Future<void> preparaPerUtente(String id) async {
+    final r = await db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', [_chiaveUtente]);
+    final precedente = r?['valore'] as String?;
+    if (precedente == id) return;
+    if (precedente != null) {
+      await db.disconnectAndClear();
+      Registro.avviso('Dati del dispositivo azzerati: è entrato un altro utente');
+    }
+    await db.writeTransaction((tx) async {
+      await tx.execute('DELETE FROM impostazioni WHERE id = ?', [_chiaveUtente]);
+      await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [_chiaveUtente, id]);
+    });
+  }
+
   Future<void> collega() async {
+    final id = utenteId;
+    if (id == null) return;
+    uscitaVolontaria = false;
+    await preparaPerUtente(id);
+    collegamentoRichiesto.value = true;
     final uploader = MutationUploader(
       (db) => inviaModifiche(
         db,
@@ -178,6 +218,7 @@ class Sincronizzazione {
       auth.updateUser(UserAttributes(password: nuovaPassword));
 
   Future<void> esci() async {
+    uscitaVolontaria = true;
     await db.disconnectAndClear();
     await auth.signOut();
   }
@@ -188,17 +229,16 @@ class Sincronizzazione {
   /// un'eccezione col messaggio da mostrare e non tocca niente in locale.
   Future<void> eliminaAccount() async {
     try {
-      await client.functions.invoke('elimina-account', method: HttpMethod.post);
-    } on FunctionsFetchException catch (e) {
-      throw Exception('Server non raggiungibile: ${e.details}');
+      await client.functions.invoke('elimina-account', method: HttpMethod.post).timeout(attesaServer);
     } on FunctionException catch (e) {
-      final d = e.details;
-      if (d is Map && d['errore'] != null) throw Exception('${d['errore']}');
       if (e.status == 404) {
         throw Exception('La funzione "elimina-account" non è ancora pubblicata su Supabase.');
       }
-      throw Exception('Errore del server (${e.status})');
+      throw Exception(messaggioErrore(e));
+    } on TimeoutException catch (e) {
+      throw Exception(messaggioErrore(e));
     }
+    uscitaVolontaria = true;
     await db.disconnectAndClear();
     try {
       // l'utente sul server non c'e' piu': basta dimenticare la sessione qui
@@ -219,11 +259,12 @@ class Sincronizzazione {
           'invited_by': utenteId,
         })
         .select('token')
-        .single();
+        .single()
+        .timeout(attesaServer);
     return riga['token'] as String;
   }
 
   /// Accetta un invito: lo spazio arriva con la sincronizzazione.
   Future<void> accettaInvito(String codice) =>
-      client.rpc('accetta_invito', params: {'p_token': codice.trim()});
+      client.rpc('accetta_invito', params: {'p_token': codice.trim()}).timeout(attesaServer);
 }

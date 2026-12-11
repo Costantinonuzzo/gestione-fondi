@@ -58,6 +58,9 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, 
 
 import 'aiuti/ponte_finto.dart';
 
+import 'package:gestione_fondi/comune/errori.dart' show testoOffline;
+import 'package:gestione_fondi/schermate/cancello.dart' show motivoSessioneScaduta;
+
 class CanaleFinto implements CanaleNotifiche {
   final mostrate = <String>[];
 
@@ -172,10 +175,11 @@ void main() {
     ControlloAggiornamenti? aggiornamenti,
     LettoreScontrini? lettore,
     Widget home = const Guscio(),
+    String server = 'http://localhost:54321',
   }) {
     // client che non viene mai usato per la rete in questi test
     final client = SupabaseClient(
-      'http://localhost:54321',
+      server,
       'chiave-di-prova',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
     );
@@ -343,7 +347,7 @@ void main() {
   });
 
   testWidgets('come iniziare: la guida con una sezione per area', (tester) async {
-    tester.view.physicalSize = const Size(900, 3200);
+    tester.view.physicalSize = const Size(900, 3800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(app(home: const PaginaComeIniziare()));
@@ -713,6 +717,105 @@ void main() {
       await chiudi(tester);
     },
   );
+
+  testWidgets('accesso senza rete: messaggio in italiano; sessione scaduta spiegata', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // nei test dei widget ogni richiesta HTTP riceve un 400 finto: qui serve la rete vera,
+    // verso la porta 1 dove nessun server risponde, come senza connessione
+    final finto = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = finto);
+    await tester.pumpWidget(
+      app(
+        home: const Accesso(motivo: motivoSessioneScaduta, email: 'mario@example.com'),
+        server: 'http://127.0.0.1:1',
+      ),
+    );
+    await attendi(tester);
+    expect(find.text(motivoSessioneScaduta), findsOneWidget);
+    expect(find.text('mario@example.com'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'password123');
+    await tester.tap(find.text('Accedi'));
+    // il server di prova non esiste: la richiesta fallisce subito
+    await attendi(tester);
+    expect(find.text(testoOffline), findsOneWidget);
+    await chiudi(tester);
+  });
+
+  testWidgets('striscia di stato: offline con modifiche in attesa, modifica rifiutata, Avanzate', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const utente = '11111111-1111-1111-1111-111111111111';
+    const personale = '99999999-0000-0000-0000-000000000001';
+    final archivio = Archivio(db, utenteId: () => utente);
+    await tester.runAsync(() async {
+      await db.execute(
+        "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+        [personale, utente],
+      );
+      await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    });
+    await tester.pumpWidget(app());
+    await attendi(tester);
+    final sinc = Servizi.of(tester.element(find.byType(Guscio))).sinc;
+    // finche' nessuno ha chiesto il collegamento (schermata di accesso, test) la striscia tace
+    await tester.pump(const Duration(seconds: 25));
+    expect(find.textContaining('Sei offline'), findsNothing);
+    sinc.collegamentoRichiesto.value = true;
+    await attendi(tester);
+    expect(find.textContaining('Sei offline: '), findsOneWidget);
+    expect(find.textContaining('in attesa, partono appena torna la rete'), findsOneWidget);
+    await tester.tap(find.byTooltip('Chiudi'));
+    await tester.pump();
+    expect(find.textContaining('Sei offline'), findsNothing);
+
+    // una modifica rifiutata dal server: riga rossa con "Dettagli" che apre Avanzate
+    sinc.ultimoRifiuto.value = 'transactions: violazione';
+    await tester.pump();
+    expect(find.text('Una modifica è stata rifiutata dal server'), findsOneWidget);
+    await tester.tap(find.text('Dettagli'));
+    await tester.pumpAndSettle();
+    await attendi(tester);
+    expect(find.text('Avanzate'), findsOneWidget);
+    expect(find.textContaining('modifiche in attesa di invio'), findsOneWidget);
+    expect(find.text('transactions: violazione'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Avanzate'))).pop();
+    await tester.pumpAndSettle();
+    await chiudi(tester);
+  });
+
+  testWidgets('esci: dice quante modifiche non sono ancora state inviate', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const utente = '11111111-1111-1111-1111-111111111111';
+    const personale = '99999999-0000-0000-0000-000000000001';
+    final archivio = Archivio(db, utenteId: () => utente);
+    await tester.runAsync(() async {
+      await db.execute(
+        "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+        [personale, utente],
+      );
+      await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    });
+    await tester.pumpWidget(app());
+    await attendi(tester);
+    tester.widget<NavigationRail>(find.byType(NavigationRail)).onDestinationSelected!(4);
+    await attendi(tester);
+    await tester.tap(find.text('Esci'));
+    await attendi(tester);
+    expect(find.text('Uscire dall\'account?'), findsOneWidget);
+    expect(find.textContaining('non ancora inviate al server'), findsOneWidget);
+    expect(find.text('Esci comunque'), findsOneWidget);
+    await tester.tap(find.text('Annulla'));
+    await tester.pumpAndSettle();
+    await chiudi(tester);
+  });
 
   testWidgets('accesso: password dimenticata chiede l\'email e poi il codice', (tester) async {
     tester.view.physicalSize = const Size(1280, 1600);

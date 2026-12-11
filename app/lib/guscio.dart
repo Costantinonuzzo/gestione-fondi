@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'dati/aggiornamenti.dart';
 import 'dati/backup.dart';
 import 'dati/backup_automatico.dart';
+import 'dati/scontrini.dart';
 import 'dati/servizi.dart';
 import 'dati/widget_home.dart';
 import 'comune/tema.dart';
@@ -16,6 +17,7 @@ import 'schermate/movimenti.dart';
 import 'schermate/nuovo_movimento.dart';
 import 'schermate/piani.dart';
 import 'schermate/profilo.dart';
+import 'schermate/stato_rete.dart';
 import 'dati/registro.dart';
 
 /// Struttura principale: barra laterale su PC e tablet, barra in basso su telefono.
@@ -52,6 +54,7 @@ class _GuscioState extends State<Guscio> {
   Timer? _primoBackup;
   AggiornaWidget? _widget;
   StreamSubscription<Uri?>? _tocchiWidget;
+  ArchivioScontrini? _scontrini;
 
   @override
   void didChangeDependencies() {
@@ -79,6 +82,8 @@ class _GuscioState extends State<Guscio> {
       }
 
       avvia();
+      // scontrini rimasti in coda: si reinviano appena la rete torna
+      _scontrini = servizi.scontrini?..riprovaQuandoTornaLaRete(servizi.archivio.db.statusStream);
       _vita = AppLifecycleListener(onResume: avvia);
       if (SchermoWidgetAndroid.supportato) {
         // widget sulla Home di Android: dati aggiornati e pulsante "+"
@@ -91,6 +96,7 @@ class _GuscioState extends State<Guscio> {
       // con l'app sempre aperta (es. sul PC) la banca si rilegge da sola ogni qualche ora
       _ogniMezzora = Timer.periodic(const Duration(minutes: 30), (_) {
         if (servizi.banca case final banca?) unawaited(banca.avvia());
+        if (servizi.scontrini case final scontrini?) unawaited(scontrini.invia());
         unawaited(faiBackup());
       });
     }
@@ -123,6 +129,7 @@ class _GuscioState extends State<Guscio> {
     _primoBackup?.cancel();
     unawaited(_widget?.ferma());
     unawaited(_tocchiWidget?.cancel());
+    unawaited(_scontrini?.chiudi());
     super.dispose();
   }
 
@@ -176,13 +183,27 @@ class _GuscioState extends State<Guscio> {
                 ],
               ),
             ),
-            Expanded(child: pagina),
+            Expanded(
+              child: Column(
+                children: [
+                  const StrisciaStato(),
+                  Expanded(child: pagina),
+                ],
+              ),
+            ),
           ],
         ),
       );
     }
     return Scaffold(
-      body: SafeArea(child: pagina),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(child: pagina),
+            const StrisciaStato(),
+          ],
+        ),
+      ),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(border: Border(top: bordo)),
         child: Theme(

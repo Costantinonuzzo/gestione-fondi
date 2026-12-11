@@ -195,6 +195,12 @@ bool erroreDiRete(Object errore) {
     'Connection reset',
     'Connection closed',
     'Network is unreachable',
+    'Network unreachable',
+    'No address associated with hostname',
+    'Connection timed out',
+    'Software caused connection abort',
+    'Broken pipe',
     'HandshakeException',
+    'FunctionsFetchException',
   ].any(testo.contains);
 }

@@ -43,9 +43,13 @@ import 'package:gestione_fondi/dati/spendibile.dart';
 import 'package:gestione_fondi/dati/viaggi.dart';
 import 'package:gestione_fondi/dati/widget_home.dart';
 import 'package:powersync/powersync.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'aiuti/ponte_finto.dart';
+
+import 'package:gestione_fondi/dati/errori.dart';
+import 'package:gestione_fondi/schermate/profilo.dart' show descriviSincronizzazione, testoUscita;
+import 'package:gestione_fondi/schermate/stato_rete.dart' show testoStrisciaOffline;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Registra le scritture che andrebbero a Supabase; puo' simulare errori.
 class ScrittoreFinto implements ScrittoreRemoto {
@@ -2942,6 +2946,157 @@ void main() {
     },
   );
 
+  test('errori di rete: un messaggio in italiano per ogni caso', () {
+    expect(messaggioErrore(const SocketException('Failed host lookup: x.supabase.co')), testoOffline);
+    expect(messaggioErrore(TimeoutException('x', const Duration(seconds: 30))), testoServerNonRisponde);
+    expect(
+      messaggioErrore(const FunctionsFetchException(details: SocketException('Connection refused'))),
+      testoOffline,
+    );
+    expect(messaggioErrore(const FunctionException(status: 500)), testoErroreServer);
+    expect(messaggioErrore(const FunctionException(status: 404)), contains('non è ancora pubblicata'));
+    expect(
+      messaggioErrore(const FunctionException(status: 409, details: {'errore': 'Consenso scaduto'})),
+      'Consenso scaduto',
+    );
+    expect(tipoErrore(const FunctionException(status: 401)), TipoErrore.sessioneScaduta);
+    expect(
+      messaggioErrore(AuthRetryableFetchException(message: 'ClientException with SocketException: rete')),
+      testoOffline,
+    );
+    expect(
+      messaggioErrore(const AuthApiException('Invalid login credentials', statusCode: '400')),
+      'Email o password non corretti.',
+    );
+    expect(
+      messaggioErrore(
+        const AuthApiException('Invalid Refresh Token: Refresh Token Not Found', statusCode: '400'),
+      ),
+      testoSessioneScaduta,
+    );
+    expect(
+      messaggioErrore(
+        const AuthApiException('For security purposes, you can only request this after 42 seconds.'),
+      ),
+      testoTroppeRichieste,
+    );
+    expect(
+      messaggioErrore(const PostgrestException(message: 'JWT expired', code: 'PGRST301')),
+      testoSessioneScaduta,
+    );
+    expect(
+      messaggioErrore(const PostgrestException(message: 'denied', code: '42501')),
+      'Operazione non permessa.',
+    );
+    expect(
+      messaggioErrore(const PostgrestException(message: 'Invito non valido', code: 'P0001')),
+      'Invito non valido',
+    );
+    expect(
+      messaggioErrore(const StorageException('Object not found', statusCode: '404')),
+      contains('non c\'è più'),
+    );
+    expect(messaggioErrore(StateError('nessuno spazio')), 'Bad state: nessuno spazio');
+    expect(erroreTemporaneo(const SocketException('x')), isTrue);
+    expect(erroreTemporaneo(const FunctionException(status: 503)), isTrue);
+    expect(erroreTemporaneo(const AuthApiException('Invalid login credentials')), isFalse);
+    expect(erroreDiRete(TimeoutException('x')), isTrue);
+    expect(erroreDiRete(Exception('Connection timed out')), isTrue);
+  });
+
+  test('stato della sincronizzazione: senza rete non e\' un problema, un errore vero si\'', () {
+    expect(
+      descriviSincronizzazione(statoFinto(downloadError: const SocketException('Failed host lookup'))).$2,
+      startsWith('Senza connessione'),
+    );
+    expect(
+      descriviSincronizzazione(statoFinto(downloadError: const SocketException('x')), breve: true).$2,
+      'Senza connessione',
+    );
+    expect(
+      descriviSincronizzazione(statoFinto(uploadError: StateError('rotto'))).$2,
+      startsWith('Problema di sincronizzazione'),
+    );
+    expect(descriviSincronizzazione(statoFinto(connected: true)).$2, 'Sincronizzato in tempo reale');
+    expect(testoUscita(0), contains('già tutti sul server'));
+    expect(testoUscita(1), contains('c\'è 1 modifica non ancora inviata'));
+    expect(testoUscita(3), contains('ci sono 3 modifiche non ancora inviate'));
+    expect(testoStrisciaOffline(1), 'Sei offline: 1 modifica in attesa, parte appena torna la rete');
+    expect(testoStrisciaOffline(4), 'Sei offline: 4 modifiche in attesa, partono appena torna la rete');
+  });
+
+  test('modifiche in attesa: contate e osservate; un altro utente azzera il dispositivo', () async {
+    final client = SupabaseClient(
+      'http://localhost:54321',
+      'chiave-di-prova',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    final sinc = Sincronizzazione(db, client);
+    expect(await sinc.modificheInAttesa(), 0);
+    final conteggi = <int>[];
+    final ascolto = sinc.osservaModificheInAttesa().listen(conteggi.add);
+    final personale = await spazioPersonale();
+    await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final inAttesa = await sinc.modificheInAttesa();
+    expect(inAttesa, greaterThan(0));
+    // il conteggio osservato segue la coda di invio
+    expect(conteggi.last, inAttesa);
+    await ascolto.cancel();
+
+    // la stessa persona di prima: niente cambia
+    await sinc.preparaPerUtente('utente-1');
+    await sinc.preparaPerUtente('utente-1');
+    expect(await db.getAll('SELECT id FROM accounts'), hasLength(1));
+    expect(await sinc.modificheInAttesa(), inAttesa);
+    // un'altra persona sullo stesso dispositivo: tutto azzerato, anche la coda
+    await sinc.preparaPerUtente('utente-2');
+    expect(await db.getAll('SELECT id FROM accounts'), isEmpty);
+    expect(await sinc.modificheInAttesa(), 0);
+    final r = await db.getOptional('SELECT valore FROM impostazioni WHERE id = ?', ['utente_dispositivo']);
+    expect(r?['valore'], 'utente-2');
+  });
+
+  test('scontrini: l\'invio riprova da solo quando torna la rete', () async {
+    final personale = await spazioPersonale();
+    final mio = await archivio.creaConto(spaceId: personale, nome: 'Revolut', tipo: 'corrente');
+    final m = await archivio.creaMovimento(
+      accountId: mio,
+      entrata: false,
+      importoCent: 1000,
+      data: DateTime.now(),
+      descrizione: 'Pizza',
+    );
+    final remoto = StorageFinto()..errore = const SocketException('rete assente');
+    final scontrini = ArchivioScontrini(
+      db,
+      cartella: Directory('${cartella.path}/scontrini_rete'),
+      remoto: remoto,
+    );
+    final stati = StreamController<SyncStatus>.broadcast();
+    scontrini.riprovaQuandoTornaLaRete(stati.stream);
+    await scontrini.aggiungi(
+      spaceId: personale,
+      transactionId: m,
+      byte: Uint8List.fromList(List.filled(100, 1)),
+      estensione: 'jpg',
+    );
+    await scontrini.invia();
+    expect(await scontrini.inCoda().first, 1);
+    expect(scontrini.errore.value, isNotNull);
+
+    // la rete torna: l'invio riparte senza aspettare la prossima apertura
+    remoto.errore = null;
+    stati.add(statoFinto());
+    stati.add(statoFinto(connected: true));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(await scontrini.inCoda().first, 0);
+    expect(remoto.file, hasLength(1));
+    expect(scontrini.errore.value, isNull);
+    await scontrini.chiudi();
+    await stati.close();
+  });
+
   test('registro degli errori: senza internet un solo avviso, non un errore a ogni tentativo', () {
     addTearDown(Registro.azzera);
     Registro.azzera();
@@ -5385,3 +5540,20 @@ class SchermoFinto implements SchermoWidget {
     return c.future.timeout(const Duration(seconds: 10));
   }
 }
+
+/// Uno stato della sincronizzazione costruito a mano per i test (PowerSync non
+/// offre un costruttore pubblico: il copyWith e' deprecato).
+// ignore: invalid_use_of_internal_member
+SyncStatus statoFinto({bool connected = false, Object? uploadError, Object? downloadError}) => SyncStatus(
+  connected: connected,
+  connecting: false,
+  lastSyncedAt: null,
+  downloadProgress: null,
+  downloading: false,
+  uploading: false,
+  downloadError: downloadError,
+  uploadError: uploadError,
+  priorityStatusEntries: const [],
+  streamSubscriptions: null,
+  lastAppliedCheckpoint: null,
+);
