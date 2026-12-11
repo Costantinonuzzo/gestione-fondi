@@ -22,6 +22,7 @@ import 'banca.dart';
 import 'blocco.dart';
 import 'come_iniziare.dart';
 import 'registro.dart';
+import 'segnalazione.dart';
 
 /// Account, spazi e inviti, sicurezza, banca e backup, notifiche e app.
 /// Le cose tecniche (sincronizzazione, registro degli errori) stanno in Avanzate.
@@ -322,6 +323,9 @@ class _ProfiloState extends State<Profilo> {
                   onTap: () => apriComeIniziare(context),
                 ),
               ),
+              RigaSegnalazione(
+                leading: IconaModulo(Icons.feedback_outlined, colore: ColoriApp.of(context).pesca),
+              ),
               Card(
                 child: ListTile(
                   leading: IconaModulo(Icons.tune, colore: ColoriApp.of(context).viola),
@@ -621,7 +625,7 @@ class PaginaAvanzate extends StatelessWidget {
           const GruppoImpostazioni(
             titolo: 'Diagnostica',
             icona: Icons.bug_report_outlined,
-            children: [RigaRegistro()],
+            children: [RigaRegistro(), RigaSegnalazione()],
           ),
           GruppoImpostazioni(
             titolo: 'Informazioni',

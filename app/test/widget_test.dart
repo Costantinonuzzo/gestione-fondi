@@ -20,6 +20,7 @@ import 'package:gestione_fondi/dati/registro.dart';
 import 'package:gestione_fondi/dati/scadenze.dart';
 import 'package:gestione_fondi/dati/schema.dart';
 import 'package:gestione_fondi/dati/scontrini.dart';
+import 'package:gestione_fondi/dati/segnalazioni.dart';
 import 'package:gestione_fondi/dati/servizi.dart';
 import 'package:gestione_fondi/dati/sincronizzazione.dart';
 import 'package:gestione_fondi/guscio.dart';
@@ -171,6 +172,7 @@ void main() {
   Widget app({
     GestorePromemoria Function(Archivio)? promemoria,
     ArchivioScontrini? scontrini,
+    ArchivioSegnalazioni? segnalazioni,
     GestoreBlocco? blocco,
     ControlloAggiornamenti? aggiornamenti,
     LettoreScontrini? lettore,
@@ -189,6 +191,7 @@ void main() {
       sinc: Sincronizzazione(db, client),
       promemoria: promemoria?.call(archivio),
       scontrini: scontrini,
+      segnalazioni: segnalazioni,
       blocco: blocco,
       aggiornamenti: aggiornamenti,
       lettore: lettore,
@@ -2183,6 +2186,60 @@ void main() {
     expect(find.text('È disponibile una nuova versione'), findsOneWidget);
     await tester.tap(find.text('Più tardi'));
     await attendi(tester);
+    await chiudi(tester);
+  });
+
+  testWidgets('segnala un problema: modulo dal Profilo, invio senza rete in coda, copia', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Registro.azzera();
+    addTearDown(Registro.azzera);
+    String? copiato;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copiato = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final scrittore = ScrittoreSegnalazioniFinto()..errore = const SocketException('rete assente');
+    final segnalazioni = ArchivioSegnalazioni(db, scrittore: scrittore, versione: 94);
+    await tester.pumpWidget(app(segnalazioni: segnalazioni));
+    await attendi(tester);
+    tester.widget<NavigationRail>(find.byType(NavigationRail)).onDestinationSelected!(4);
+    await attendi(tester);
+    await tester.scrollUntilVisible(
+      find.text('Segnala un problema'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Segnala un problema'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cosa è successo?'), findsOneWidget);
+    expect(find.text('È vuoto: nessun errore registrato su questo dispositivo'), findsOneWidget);
+
+    // vuoto: non parte
+    await tester.tap(find.text('Invia'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scrivi cosa è successo'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Cosa è successo?'), 'Il grafico resta vuoto');
+    await tester.tap(find.text('Copia il testo'));
+    await tester.pumpAndSettle();
+    expect(copiato, contains('Cosa è successo:\nIl grafico resta vuoto'));
+    expect(copiato, startsWith('Segnalazione da Gestione Fondi versione 94'));
+    // l'avviso "Testo copiato" se ne va prima del prossimo
+    await tester.pump(const Duration(seconds: 5));
+
+    await tester.tap(find.text('Invia'));
+    await attendi(tester);
+    // senza rete resta in coda e il Profilo lo dice
+    expect(find.textContaining('Segnalazione salvata, parte da sola appena possibile'), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.text('Cosa è successo?'), findsNothing);
+    expect(find.text('1 segnalazione in attesa di rete: parte da sola'), findsOneWidget);
+    expect(scrittore.righe, isEmpty);
     await chiudi(tester);
   });
 
@@ -4263,5 +4320,17 @@ class _ImprontaFinta implements Biometria {
   Future<EsitoBiometria> verifica(String motivo) async {
     chiamate++;
     return esito;
+  }
+}
+
+/// Tabella "segnalazioni" finta per i test dei widget.
+class ScrittoreSegnalazioniFinto implements ScrittoreSegnalazioni {
+  final righe = <Map<String, dynamic>>[];
+  Object? errore;
+
+  @override
+  Future<void> inserisci(Map<String, dynamic> riga) async {
+    if (errore != null) throw errore!;
+    righe.add(riga);
   }
 }

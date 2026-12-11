@@ -10,6 +10,7 @@ import 'blocco.dart';
 import 'lettura_scontrini.dart';
 import 'notifiche.dart';
 import 'scontrini.dart';
+import 'segnalazioni.dart';
 import 'sincronizzazione.dart';
 
 /// Rende disponibili archivio locale e sincronizzazione a tutte le schermate.
@@ -22,6 +23,7 @@ class Servizi extends InheritedWidget {
     this.avvisi,
     this.banca,
     this.scontrini,
+    this.segnalazioni,
     this.blocco,
     this.aggiornamenti,
     this.lettore,
@@ -44,6 +46,9 @@ class Servizi extends InheritedWidget {
 
   /// Foto degli scontrini; assente nei test che non le usano.
   final ArchivioScontrini? scontrini;
+
+  /// Segnalazioni di problemi; assente nei test che non le usano.
+  final ArchivioSegnalazioni? segnalazioni;
 
   /// Blocco con PIN o impronta; assente nei test che non lo usano.
   final GestoreBlocco? blocco;

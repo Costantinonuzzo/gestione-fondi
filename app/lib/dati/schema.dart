@@ -389,6 +389,15 @@ const schema = Schema([
   ),
   // file degli scontrini ancora da inviare (o da cancellare) nello storage
   Table.localOnly('scontrini_in_coda', [Column.text('azione'), Column.text('percorso'), Column.text('mime')]),
+  // segnalazioni di problemi scritte senza rete: partono appena torna
+  Table.localOnly('segnalazioni_in_coda', [
+    Column.text('testo'),
+    Column.text('atteso'),
+    Column.text('registro'),
+    Column.integer('versione'),
+    Column.text('sistema'),
+    Column.text('creata_il'),
+  ]),
   Table('import_batches', [
     Column.text('space_id'),
     Column.text('account_id'),

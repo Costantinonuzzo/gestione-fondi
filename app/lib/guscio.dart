@@ -7,6 +7,7 @@ import 'dati/aggiornamenti.dart';
 import 'dati/backup.dart';
 import 'dati/backup_automatico.dart';
 import 'dati/scontrini.dart';
+import 'dati/segnalazioni.dart';
 import 'dati/servizi.dart';
 import 'dati/widget_home.dart';
 import 'comune/tema.dart';
@@ -55,6 +56,7 @@ class _GuscioState extends State<Guscio> {
   AggiornaWidget? _widget;
   StreamSubscription<Uri?>? _tocchiWidget;
   ArchivioScontrini? _scontrini;
+  ArchivioSegnalazioni? _segnalazioni;
 
   @override
   void didChangeDependencies() {
@@ -78,12 +80,14 @@ class _GuscioState extends State<Guscio> {
       void avvia() {
         if (servizi.banca case final banca?) unawaited(banca.avvia());
         if (servizi.scontrini case final scontrini?) unawaited(scontrini.invia());
+        if (servizi.segnalazioni case final segnalazioni?) unawaited(segnalazioni.spedisci());
         if (servizi.aggiornamenti case final aggiornamenti?) unawaited(_proponi(aggiornamenti));
       }
 
       avvia();
       // scontrini rimasti in coda: si reinviano appena la rete torna
       _scontrini = servizi.scontrini?..riprovaQuandoTornaLaRete(servizi.archivio.db.statusStream);
+      _segnalazioni = servizi.segnalazioni?..riprovaQuandoTornaLaRete(servizi.archivio.db.statusStream);
       _vita = AppLifecycleListener(onResume: avvia);
       if (SchermoWidgetAndroid.supportato) {
         // widget sulla Home di Android: dati aggiornati e pulsante "+"
@@ -130,6 +134,7 @@ class _GuscioState extends State<Guscio> {
     unawaited(_widget?.ferma());
     unawaited(_tocchiWidget?.cancel());
     unawaited(_scontrini?.chiudi());
+    unawaited(_segnalazioni?.chiudi());
     super.dispose();
   }
 

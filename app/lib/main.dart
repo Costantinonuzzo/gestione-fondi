@@ -25,6 +25,7 @@ import 'dati/lettura_scontrini.dart';
 import 'dati/notifiche.dart';
 import 'dati/schema.dart';
 import 'dati/scontrini.dart';
+import 'dati/segnalazioni.dart';
 import 'dati/servizi.dart';
 import 'dati/sfondo.dart';
 import 'dati/sincronizzazione.dart';
@@ -80,6 +81,7 @@ Future<void> main() async {
           remoto: StorageSupabase(client),
         );
 
+  final segnalazioni = ArchivioSegnalazioni(db, scrittore: ScrittoreSegnalazioniSupabase(client));
   final aggiornamenti = ControlloAggiornamenti(db, FonteVersioniSupabase(client));
   final blocco = GestoreBlocco(db, biometria: kIsWeb ? null : BiometriaDispositivo());
   await blocco.carica();
@@ -96,6 +98,7 @@ Future<void> main() async {
       avvisi: avvisi,
       banca: banca,
       scontrini: scontrini,
+      segnalazioni: segnalazioni,
       blocco: blocco,
       aggiornamenti: aggiornamenti,
       lettore: lettoreDelDispositivo(),

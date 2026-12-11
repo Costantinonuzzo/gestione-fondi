@@ -50,6 +50,7 @@ import 'package:gestione_fondi/dati/errori.dart';
 import 'package:gestione_fondi/schermate/profilo.dart' show descriviSincronizzazione, testoUscita;
 import 'package:gestione_fondi/schermate/stato_rete.dart' show testoStrisciaOffline;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:gestione_fondi/dati/segnalazioni.dart';
 
 /// Registra le scritture che andrebbero a Supabase; puo' simulare errori.
 class ScrittoreFinto implements ScrittoreRemoto {
@@ -3097,6 +3098,58 @@ void main() {
     await stati.close();
   });
 
+  test('segnalazioni: in coda senza rete, inviate appena torna, doppioni ignorati', () async {
+    addTearDown(Registro.azzera);
+    Registro.azzera();
+    Registro.errore('Qualcosa', StateError('rotto'));
+    final scrittore = ScrittoreSegnalazioniFinto()..errore = const SocketException('rete assente');
+    final segnalazioni = ArchivioSegnalazioni(db, scrittore: scrittore, versione: 94);
+    final stati = StreamController<SyncStatus>.broadcast();
+    segnalazioni.riprovaQuandoTornaLaRete(stati.stream);
+
+    await expectLater(segnalazioni.invia(testo: '   '), throwsArgumentError);
+    final esito = await segnalazioni.invia(testo: 'Il grafico resta vuoto', atteso: 'Le colonne del mese');
+    expect(esito, EsitoSegnalazione.inCoda);
+    expect(await segnalazioni.inCoda().first, 1);
+    expect(segnalazioni.errore.value, testoOffline);
+    expect(scrittore.righe, isEmpty);
+    // senza rete: un avviso nel registro, non un errore
+    expect(Registro.erroriRecenti(), 1);
+
+    // la rete torna: parte da sola, con registro, versione e sistema
+    scrittore.errore = null;
+    stati.add(statoFinto(connected: true));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(await segnalazioni.inCoda().first, 0);
+    expect(scrittore.righe, hasLength(1));
+    final riga = scrittore.righe.single;
+    expect(riga['testo'], 'Il grafico resta vuoto');
+    expect(riga['atteso'], 'Le colonne del mese');
+    expect(riga['versione'], 94);
+    expect(riga['sistema'], ArchivioSegnalazioni.sistema);
+    expect(riga['registro'], contains('ERRORE: Qualcosa'));
+    expect(riga['id'], isNotEmpty);
+    expect(segnalazioni.errore.value, isNull);
+
+    // senza registro e gia' arrivata (chiave doppia): si toglie dalla coda senza rumore
+    scrittore.errore = const PostgrestException(message: 'duplicate key', code: '23505');
+    expect(await segnalazioni.invia(testo: 'Seconda', conRegistro: false), EsitoSegnalazione.inviata);
+    expect(await segnalazioni.inCoda().first, 0);
+    // rifiutata per sempre (testo non valido): esce dalla coda e finisce nel registro
+    scrittore.errore = const PostgrestException(message: 'check violation', code: '23514');
+    expect(await segnalazioni.invia(testo: 'Terza'), EsitoSegnalazione.inviata);
+    expect(await segnalazioni.inCoda().first, 0);
+    expect(Registro.voci.first.messaggio, 'Segnalazione rifiutata dal server');
+
+    final testo = ArchivioSegnalazioni.testoDaCopiare(testo: 'Non salva', atteso: 'Salvare', versione: 94);
+    expect(testo, startsWith('Segnalazione da Gestione Fondi versione 94'));
+    expect(testo, contains('Cosa è successo:\nNon salva'));
+    expect(testo, contains('Cosa mi aspettavo:\nSalvare'));
+    expect(testo, contains('--- Registro degli errori ---'));
+    await segnalazioni.chiudi();
+    await stati.close();
+  });
+
   test('registro degli errori: senza internet un solo avviso, non un errore a ogni tentativo', () {
     addTearDown(Registro.azzera);
     Registro.azzera();
@@ -5557,3 +5610,15 @@ SyncStatus statoFinto({bool connected = false, Object? uploadError, Object? down
   streamSubscriptions: null,
   lastAppliedCheckpoint: null,
 );
+
+/// Tabella "segnalazioni" finta: tiene le righe o lancia [errore].
+class ScrittoreSegnalazioniFinto implements ScrittoreSegnalazioni {
+  final righe = <Map<String, dynamic>>[];
+  Object? errore;
+
+  @override
+  Future<void> inserisci(Map<String, dynamic> riga) async {
+    if (errore != null) throw errore!;
+    righe.add(riga);
+  }
+}

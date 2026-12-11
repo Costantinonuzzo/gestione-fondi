@@ -99,6 +99,8 @@ const guidaComeIniziare = <VoceGuida>[
       'Profilo > Blocco: PIN o impronta all\'apertura.',
       'Profilo > Backup: esporta tutto in un file e, se vuoi, un backup automatico.',
       'Profilo > "Elimina account" cancella tutto per sempre; lo spazio di coppia passa all\'altra persona.',
+      'Profilo > "Segnala un problema": racconti cosa è successo e arriva a chi sviluppa l\'app, con il '
+          'registro degli errori se vuoi; funziona anche senza rete.',
     ],
   ),
   VoceGuida(
