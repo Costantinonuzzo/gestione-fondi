@@ -6,11 +6,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../comune/formati.dart';
+import '../configurazione.dart';
 import '../dati/banca.dart';
 import 'profilo.dart' show paddingImpostazioni;
 
 const etichettaChiavePropria = 'Usa la tua applicazione Enable Banking';
 const indirizzoEnableBanking = 'https://enablebanking.com/cp/applications';
+
+/// L'indirizzo di ritorno della funzione banca, se il server non ne indica un altro
+/// (lo dice solo la versione della funzione con la rotta "stato").
+const indirizzoRitornoPredefinito = '${Configurazione.supabaseUrl}/functions/v1/banca/ritorno';
 
 Future<bool> _apriNelBrowser(Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
 
@@ -139,7 +144,7 @@ class _PaginaChiavePropriaState extends State<PaginaChiavePropria> {
         valueListenable: widget.banca.stato,
         builder: (context, stato, _) {
           final propria = stato?.chiavePropria;
-          final ritorno = stato?.ritorno;
+          final ritorno = stato?.ritorno ?? indirizzoRitornoPredefinito;
           return Form(
             key: _modulo,
             child: ListView(
@@ -188,16 +193,15 @@ class _PaginaChiavePropriaState extends State<PaginaChiavePropria> {
                   2,
                   'In "Applications" crea una nuova applicazione: ambiente Production, un nome a piacere e, come '
                   'Redirect URL, questo indirizzo:',
-                  dettaglio: ritorno == null
-                      ? const Text('(l\'indirizzo arriva dal server: riapri la pagina con la rete)')
-                      : SelectableText(ritorno, style: testo.bodySmall?.copyWith(fontFamily: 'monospace')),
-                  azione: ritorno == null
-                      ? null
-                      : OutlinedButton.icon(
-                          onPressed: () => _copiaRitorno(ritorno),
-                          icon: const Icon(Icons.copy),
-                          label: const Text('Copia l\'indirizzo'),
-                        ),
+                  dettaglio: SelectableText(
+                    ritorno,
+                    style: testo.bodySmall?.copyWith(fontFamily: 'monospace'),
+                  ),
+                  azione: OutlinedButton.icon(
+                    onPressed: () => _copiaRitorno(ritorno),
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copia l\'indirizzo'),
+                  ),
                 ),
                 const _Passo(
                   3,

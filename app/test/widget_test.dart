@@ -27,6 +27,7 @@ import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
 import 'package:gestione_fondi/schermate/backup.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
+import 'package:gestione_fondi/schermate/banca_chiave.dart' show indirizzoRitornoPredefinito;
 import 'package:gestione_fondi/schermate/benvenuto.dart';
 import 'package:gestione_fondi/schermate/calendario.dart';
 import 'package:gestione_fondi/schermate/come_iniziare.dart';
@@ -2290,17 +2291,19 @@ void main() {
           tipo: 'corrente',
         );
       });
-      final ponte = PonteFinto();
+      // il server non dice l'indirizzo di ritorno: la pagina mostra quello predefinito
+      final ponte = PonteFinto()..ritorno = null;
       final client = SupabaseClient(
         'http://localhost:54321',
         'chiave-di-prova',
         authOptions: const AuthClientOptions(autoRefreshToken: false),
       );
+      final sincBanca = SincronizzatoreBanca(archivio, ponte);
       await tester.pumpWidget(
         Servizi(
           archivio: archivio,
           sinc: Sincronizzazione(db, client),
-          banca: SincronizzatoreBanca(archivio, ponte),
+          banca: sincBanca,
           child: GestioneFondiApp(home: CollegamentoBancaPagina(apriIndirizzo: (_) async => true)),
         ),
       );
@@ -2311,6 +2314,12 @@ void main() {
       await tester.tap(find.text('Usa la tua applicazione Enable Banking'));
       await attendi(tester);
       expect(find.text('La tua applicazione Enable Banking'), findsOneWidget);
+      expect(find.text(indirizzoRitornoPredefinito), findsOneWidget);
+      expect(indirizzoRitornoPredefinito, endsWith('.supabase.co/functions/v1/banca/ritorno'));
+      // quando il server lo dice, vale il suo
+      ponte.ritorno = PonteFinto.ritornoFinto;
+      await tester.runAsync(sincBanca.caricaStato);
+      await tester.pump();
       expect(find.text(PonteFinto.ritornoFinto), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextFormField, 'ID dell\'applicazione'), 'app-mia');
       await tester.enterText(

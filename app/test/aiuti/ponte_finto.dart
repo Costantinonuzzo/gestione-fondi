@@ -15,6 +15,9 @@ class PonteFinto implements PonteBanca {
   var modalitaAttuale = ModalitaBanca.ristretta;
   ({String appId, String chiave})? credenziali;
   static const ritornoFinto = 'https://prova.supabase.co/functions/v1/banca/ritorno';
+
+  /// Indirizzo di ritorno detto dal server (null: versione della funzione che non lo dice).
+  String? ritorno = ritornoFinto;
   var _n = 0;
 
   @override
@@ -28,7 +31,7 @@ class PonteFinto implements PonteBanca {
     modalita: modalitaAttuale,
     configurato: true,
     chiavePropria: credenziali == null ? null : ChiavePropria(appId: credenziali!.appId, dal: adesso()),
-    ritorno: ritornoFinto,
+    ritorno: ritorno,
   );
 
   @override
