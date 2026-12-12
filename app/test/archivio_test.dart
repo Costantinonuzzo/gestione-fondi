@@ -1152,20 +1152,22 @@ void main() {
     expect(primo, hasLength(1));
     expect(primo.single.errore, isNull);
     final salvati = primo.single.salvataggio!;
-    expect((salvati.importati, salvati.saldiImpostati), (3, 1));
+    expect((salvati.importati, salvati.inAttesa, salvati.saldiImpostati), (3, 1, 1));
     // conto vuoto: si leggono gli ultimi 89 giorni
     expect(ponte.richiesteDal.single, DateTime(2026, 9, 10));
-    // saldo dell'app = saldo della banca
-    expect((await archivio.conti().first).single.saldoCent, 200000);
+    // saldo dell'app = saldo contabile della banca meno il caffe' in attesa, gia' scalato come su Revolut
+    expect((await archivio.conti().first).single.saldoCent, 199700);
+    expect(primo.single.saldo!.corrisponde, isTrue);
     final movimenti = await archivio.movimenti().first;
     expect(movimenti.firstWhere((m) => m.importoCent == -50000).tipo, 'giroconto');
     expect(movimenti.firstWhere((m) => m.importoCent == 150000).tipo, 'entrata');
     final lotto = await db.get('SELECT formato, nome_file FROM import_batches');
     expect((lotto['formato'], lotto['nome_file']), ('psd2', 'Collegamento Revolut'));
     expect(banca.collegamenti.value!.single.ultimoAggiornamento, adesso);
-    // il movimento non ancora contabilizzato si vede a parte, fuori dai totali
-    final attesa = await archivio.inAttesa().first;
-    expect(attesa.map((m) => (m.descrizione, m.importoCent, m.conto)), [('Bar', -300, 'Revolut personale')]);
+    // il movimento non ancora contabilizzato e' un movimento vero, segnato "in attesa"
+    expect(movimenti.where((m) => m.inAttesa).map((m) => (m.descrizione, m.importoCent, m.conto)), [
+      ('Bar', -300, 'Revolut personale'),
+    ]);
 
     // riaprendo l'app subito dopo non si richiama la banca
     expect(await banca.aggiornaTutti(), isEmpty);
@@ -1187,12 +1189,13 @@ void main() {
     ];
     final secondo = await banca.aggiornaTutti();
     expect(
-      await archivio.inAttesa().first,
+      (await archivio.movimenti().first).where((m) => m.inAttesa),
       isEmpty,
-      reason: 'contabilizzato o sparito: non e\' piu\' in attesa',
+      reason: 'il caffe\' in attesa e\' sparito senza essere contabilizzato: tolto',
     );
     expect(ponte.richiesteDal.last, DateTime(2026, 11, 28));
-    expect((secondo.single.salvataggio!.importati, secondo.single.salvataggio!.saldiImpostati), (1, 0));
+    final s2 = secondo.single.salvataggio!;
+    expect((s2.importati, s2.saldiImpostati, s2.rientrati, s2.giaPresenti), (1, 0, 1, 3));
     expect((await archivio.conti().first).single.saldoCent, 196000);
 
     // consenso scaduto: l'errore arriva all'utente, i dati restano
@@ -1247,114 +1250,186 @@ void main() {
     expect((await d.daProporre())!.numero, 13);
   });
 
-  test('banca: saldo disponibile di Revolut, voci in attesa e riallineamento', () async {
-    final personale = await spazioPersonale();
-    final conto = await archivio.creaConto(
-      spaceId: personale,
-      nome: 'Cointestato',
-      tipo: 'corrente',
-      istituto: 'Revolut',
-    );
-    var adesso = DateTime(2026, 12, 11, 10);
-    // la banca da' solo il disponibile (ITAV): 200, con un pagamento da 131 ancora in attesa gia' tolto
-    Map<String, dynamic> disponibile(String importo) => {
-      'balance_type': 'ITAV',
-      'balance_amount': {'amount': importo, 'currency': 'EUR'},
-    };
-    final ponte = PonteFinto(orologio: () => adesso)
-      ..transazioni = [
+  test(
+    'banca: le voci in attesa scalano subito come su Revolut, poi diventano definitive o rientrano',
+    () async {
+      final personale = await spazioPersonale();
+      final conto = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Cointestato',
+        tipo: 'corrente',
+        istituto: 'Revolut',
+      );
+      var adesso = DateTime(2026, 12, 11, 10);
+      // la banca da' solo il disponibile (ITAV): 200, con un pagamento da 131 ancora in attesa gia' tolto
+      Map<String, dynamic> disponibile(String importo) => {
+        'balance_type': 'ITAV',
+        'balance_amount': {'amount': importo, 'currency': 'EUR'},
+      };
+      final stipendio = transazione(
+        ref: 'a1',
+        importo: '1500.00',
+        data: '2026-12-01',
+        uscita: false,
+        controparte: 'DITTA ESEMPIO',
+      );
+      final ponte = PonteFinto(orologio: () => adesso)
+        ..transazioni = [
+          stipendio,
+          transazione(
+            ref: 'a2',
+            importo: '131.00',
+            data: '2026-12-11',
+            stato: 'PDNG',
+            controparte: 'Negozio online',
+          ),
+        ]
+        ..saldi = [disponibile('200.00')];
+      final c = (await ponte.collega(accountId: conto, banca: 'Revolut')).id;
+      ponte.consenso(c);
+      final banca = SincronizzatoreBanca(archivio, ponte, orologio: () => adesso);
+      Future<int> saldo() async => (await archivio.conti().first).single.saldoCent;
+      Future<List<VoceMovimento>> elenco() => archivio.movimenti().first;
+      Future<Iterable<VoceMovimento>> correzioni() async =>
+          (await elenco()).where((m) => m.descrizione == descrizioneAllineamentoBanca);
+
+      final primo = (await banca.aggiornaTutti()).single;
+      expect(primo.errore, isNull);
+      expect((primo.salvataggio!.importati, primo.salvataggio!.inAttesa), (1, 1));
+      // come sulla carta: il pagamento in attesa e' gia' scalato
+      expect(await saldo(), 20000);
+      final negozio = (await elenco()).singleWhere((m) => m.inAttesa);
+      expect(
+        (negozio.descrizione, negozio.importoCent, negozio.data),
+        ('Negozio online', -13100, DateTime(2026, 12, 11)),
+      );
+      final s = primo.saldo!;
+      expect(
+        (s.saldoCent, s.tipo, s.inAttesaCent, s.attesoCent, s.appCent, s.allineatoCent),
+        (20000, 'ITAV', -13100, 20000, 20000, null),
+      );
+      expect(s.corrisponde, isTrue);
+      expect(await archivio.consigli.saldiBancaDiversi(), isEmpty);
+      // la categoria data mentre e' in attesa resta quando diventa definitivo
+      final casa = idCategoria('spesa.casa.arredamento');
+      await archivio.assegnaCategoria(negozio, casa);
+      // rileggendo subito non si crea un doppione
+      final ripetuto = (await banca.aggiornaTutti(forza: true)).single.salvataggio!;
+      expect((ripetuto.importati, ripetuto.inAttesa, ripetuto.giaPresenti), (0, 0, 1));
+      expect(await saldo(), 20000);
+
+      // la banca contabilizza il pagamento: stesso movimento, non piu' in attesa, saldo invariato
+      adesso = DateTime(2026, 12, 12, 10);
+      ponte.transazioni = [
+        stipendio,
+        transazione(ref: 'a2', importo: '131.00', data: '2026-12-12', controparte: 'Negozio online'),
+      ];
+      final secondo = (await banca.aggiornaTutti()).single;
+      expect((secondo.salvataggio!.importati, secondo.salvataggio!.confermati), (0, 1));
+      expect(await saldo(), 20000);
+      final confermato = (await elenco()).singleWhere((m) => m.descrizione == 'Negozio online');
+      expect(
+        (confermato.id, confermato.inAttesa, confermato.data, confermato.categoryId),
+        (negozio.id, false, DateTime(2026, 12, 12), casa),
+      );
+      expect(secondo.saldo!.allineatoCent, isNull);
+      expect(await correzioni(), isEmpty);
+
+      // un pagamento va in attesa: scende subito...
+      adesso = DateTime(2026, 12, 13, 10);
+      ponte.transazioni = [
+        ...ponte.transazioni,
+        transazione(ref: 'a3', importo: '20.00', data: '2026-12-13', stato: 'PDNG', controparte: 'Bar'),
+      ];
+      ponte.saldi = [disponibile('180.00')];
+      await banca.aggiornaTutti(forza: true);
+      expect(await saldo(), 18000);
+      // ... e non va a buon fine: sparisce e i soldi rientrano
+      adesso = DateTime(2026, 12, 14, 10);
+      ponte.transazioni.removeWhere((t) => t['entry_reference'] == 'a3');
+      ponte.saldi = [disponibile('200.00')];
+      final rientro = (await banca.aggiornaTutti(forza: true)).single;
+      expect(rientro.salvataggio!.rientrati, 1);
+      expect(await saldo(), 20000);
+      expect((await elenco()).where((m) => m.descrizione == 'Bar'), isEmpty);
+      expect(await correzioni(), isEmpty);
+
+      // la banca contabilizza con un altro riferimento e un importo un po' diverso (cambio valuta)
+      adesso = DateTime(2026, 12, 15, 10);
+      ponte.transazioni = [
+        ...ponte.transazioni,
         transazione(
-          ref: 'a1',
-          importo: '1500.00',
-          data: '2026-12-01',
-          uscita: false,
-          controparte: 'DITTA ESEMPIO',
-        ),
-        transazione(
-          ref: 'a2',
-          importo: '131.00',
-          data: '2026-12-11',
+          ref: 'h-attesa',
+          importo: '50.00',
+          data: '2026-12-15',
           stato: 'PDNG',
-          controparte: 'Negozio online',
+          controparte: 'Hotel',
         ),
-      ]
-      ..saldi = [disponibile('200.00')];
-    final c = (await ponte.collega(accountId: conto, banca: 'Revolut')).id;
-    ponte.consenso(c);
-    final banca = SincronizzatoreBanca(archivio, ponte, orologio: () => adesso);
-    Future<int> saldo() async => (await archivio.conti().first).single.saldoCent;
+      ];
+      ponte.saldi = [disponibile('150.00')];
+      await banca.aggiornaTutti(forza: true);
+      final hotel = (await elenco()).singleWhere((m) => m.inAttesa);
+      expect(await saldo(), 15000);
+      adesso = DateTime(2026, 12, 17, 10);
+      ponte.transazioni = [
+        ...ponte.transazioni.where((t) => t['entry_reference'] != 'h-attesa'),
+        transazione(ref: 'h-fine', importo: '52.00', data: '2026-12-17', controparte: 'Hotel'),
+      ];
+      ponte.saldi = [disponibile('148.00')];
+      final cambio = (await banca.aggiornaTutti(forza: true)).single.salvataggio!;
+      expect((cambio.importati, cambio.confermati, cambio.rientrati), (0, 1, 0));
+      final hotelFinale = (await elenco()).singleWhere((m) => m.descrizione == 'Hotel');
+      expect((hotelFinale.id, hotelFinale.importoCent, hotelFinale.inAttesa), (hotel.id, -5200, false));
+      expect(await saldo(), 14800);
+      expect(await correzioni(), isEmpty);
 
-    final primo = (await banca.aggiornaTutti()).single;
-    expect(primo.errore, isNull);
-    // l'app conta solo i movimenti contabilizzati: 200 della banca + 131 che deve ancora registrare
-    expect(await saldo(), 33100);
-    expect((await archivio.inAttesa().first).single.importoCent, -13100);
-    final s = primo.saldo!;
-    expect(
-      (s.saldoCent, s.tipo, s.inAttesaCent, s.attesoCent, s.appCent, s.allineatoCent),
-      (20000, 'ITAV', -13100, 33100, 33100, null),
-    );
-    expect(s.corrisponde, isTrue);
-    expect(await archivio.consigli.saldiBancaDiversi(), isEmpty);
+      // un saldo che non torna: l'app si allinea da sola con una correzione visibile
+      adesso = DateTime(2026, 12, 18, 10);
+      ponte.saldi = [disponibile('160.00')];
+      final terzo = (await banca.aggiornaTutti(forza: true)).single;
+      expect(terzo.saldo!.allineatoCent, 1200);
+      expect(await saldo(), 16000);
+      final correzione = (await correzioni()).single;
+      expect(
+        (correzione.importoCent, correzione.tipo, correzione.data),
+        (1200, 'giroconto', DateTime(2026, 12, 18)),
+      );
 
-    // il pagamento viene contabilizzato: il saldo diventa quello della banca, senza correzioni
-    adesso = DateTime(2026, 12, 12, 10);
-    ponte.transazioni = [
-      ponte.transazioni.first,
-      transazione(ref: 'a2', importo: '131.00', data: '2026-12-12', controparte: 'Negozio online'),
-    ];
-    final secondo = (await banca.aggiornaTutti()).single;
-    expect(secondo.salvataggio!.importati, 1);
-    expect(await saldo(), 20000);
-    expect(secondo.saldo!.allineatoCent, isNull);
-    expect(await archivio.inAttesa().first, isEmpty);
-    Future<Iterable<VoceMovimento>> correzioni() async =>
-        (await archivio.movimenti().first).where((m) => m.descrizione == descrizioneAllineamentoBanca);
-    expect(await correzioni(), isEmpty);
+      // un movimento a mano dopo la lettura: la differenza si segnala e si allinea con un tocco
+      await archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 1000,
+        data: adesso,
+        descrizione: 'Spesa a mano',
+      );
+      expect(await saldo(), 15000);
+      final consiglio = (await archivio.consigli.saldiBancaDiversi()).single;
+      expect(consiglio.azione, AzioneConsiglio.apriBanca);
+      expect(consiglio.titolo, 'Il saldo di Cointestato non corrisponde alla banca');
+      expect(consiglio.testo, contains('mancano 10,00 €'));
+      expect((await archivio.consigli.calcola()).first.tipo, 'saldo_banca');
+      expect(await archivio.saldiBanca.allinea(conto, oggi: adesso), 1000);
+      expect(await saldo(), 16000);
+      expect((await archivio.saldiBanca.di(conto))!.corrisponde, isTrue);
+      expect(await archivio.consigli.saldiBancaDiversi(), isEmpty);
+      expect(await archivio.saldiBanca.allinea(conto, oggi: adesso), isNull);
 
-    // un saldo che non torna, senza voci in attesa: l'app si allinea da sola con una correzione visibile
-    adesso = DateTime(2026, 12, 13, 10);
-    ponte.saldi = [disponibile('250.00')];
-    final terzo = (await banca.aggiornaTutti(forza: true)).single;
-    expect(terzo.saldo!.allineatoCent, 5000);
-    expect(await saldo(), 25000);
-    final correzione = (await correzioni()).single;
-    expect(
-      (correzione.importoCent, correzione.tipo, correzione.data),
-      (5000, 'giroconto', DateTime(2026, 12, 13)),
-    );
-
-    // con voci in attesa la differenza viene solo segnalata (pagina Banca e punto di attenzione)
-    adesso = DateTime(2026, 12, 14, 10);
-    ponte.transazioni = [
-      ...ponte.transazioni,
-      transazione(ref: 'a3', importo: '20.00', data: '2026-12-14', stato: 'PDNG', controparte: 'Bar'),
-    ];
-    ponte.saldi = [disponibile('100.00')];
-    final quarto = (await banca.aggiornaTutti(forza: true)).single;
-    // contabile atteso 100 + 20 = 120, nell'app 250
-    expect(quarto.saldo!.allineatoCent, isNull);
-    expect(
-      (quarto.saldo!.attesoCent, quarto.saldo!.appCent, quarto.saldo!.differenzaCent),
-      (12000, 25000, -13000),
-    );
-    expect(await saldo(), 25000);
-    final consiglio = (await archivio.consigli.saldiBancaDiversi()).single;
-    expect(consiglio.azione, AzioneConsiglio.apriBanca);
-    expect(consiglio.titolo, 'Il saldo di Cointestato non corrisponde alla banca');
-    expect(consiglio.testo, contains('ci sono in più 130,00 €'));
-    expect(consiglio.testo, contains('senza le voci in attesa (-20,00 €)'));
-    expect((await archivio.consigli.calcola()).first.tipo, 'saldo_banca');
-    // ... e si allinea con un tocco
-    expect(await archivio.saldiBanca.allinea(conto, oggi: adesso), -13000);
-    expect(await saldo(), 12000);
-    expect((await archivio.saldiBanca.di(conto))!.corrisponde, isTrue);
-    expect(await archivio.consigli.saldiBancaDiversi(), isEmpty);
-    expect(await archivio.saldiBanca.allinea(conto, oggi: adesso), isNull);
-    // scollegando si dimentica la lettura
-    await archivio.saldiBanca.dimentica(conto);
-    expect(await archivio.saldiBanca.elenco(), isEmpty);
-  });
+      // scollegando, le voci in attesa restano come movimenti normali e la lettura si dimentica
+      ponte.transazioni = [
+        ...ponte.transazioni,
+        transazione(ref: 'a9', importo: '5.00', data: '2026-12-18', stato: 'PDNG', controparte: 'Edicola'),
+      ];
+      ponte.saldi = [disponibile('155.00')];
+      await banca.aggiornaTutti(forza: true);
+      expect((await elenco()).where((m) => m.inAttesa), hasLength(1));
+      await archivio.confermaInAttesa(conto);
+      await archivio.saldiBanca.dimentica(conto);
+      expect((await elenco()).where((m) => m.inAttesa), isEmpty);
+      expect(await saldo(), 15500);
+      expect(await archivio.saldiBanca.elenco(), isEmpty);
+    },
+  );
 
   test('banca: sostituisce l\'estratto conto e passa categorie, etichette e scontrini', () async {
     final personale = await spazioPersonale();
@@ -2008,6 +2083,58 @@ void main() {
     final ancora = await archivio.importaDaBanca(esito: esito, accountId: conto, nomeBanca: 'Revolut');
     expect(ancora.importati, 0);
     expect(saldi[contanti], (await archivio.conti().first).firstWhere((c) => c.id == contanti).saldoCent);
+  });
+
+  test('banca: prelievo in attesa con le due gambe, e la stessa voce in attesa e contabilizzata', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final contanti = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Contanti',
+      tipo: 'contanti',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    Map<String, dynamic> prelievo(String ref, String stato) => {
+      'entry_reference': ref,
+      'transaction_amount': {'currency': 'EUR', 'amount': '50.00'},
+      'credit_debit_indicator': 'DBIT',
+      'status': stato,
+      'booking_date': '2026-12-04',
+      'remittance_information': ['Prelievo contanti ATM Roma'],
+    };
+    Future<Map<String, int>> saldi() async => {
+      for (final c in await archivio.conti().first) c.id: c.saldoCent,
+    };
+    Future<EsitoSalvataggio> leggi(List<Map<String, dynamic>> t) => archivio.importaDaBanca(
+      esito: leggiMovimentiBanca(t),
+      inAttesa: leggiMovimentiInAttesa(t),
+      accountId: conto,
+      nomeBanca: 'Revolut',
+    );
+
+    // in attesa: i soldi passano subito ai Contanti
+    expect((await leggi([prelievo('P1', 'PDNG')])).inAttesa, 1);
+    expect(await saldi(), {conto: -5000, contanti: 5000});
+    // il prelievo non va a buon fine: spariscono tutte e due le gambe
+    expect((await leggi([])).rientrati, 1);
+    expect(await saldi(), {conto: 0, contanti: 0});
+    expect(await archivio.movimenti().first, isEmpty);
+
+    // la banca mostra per un momento la stessa voce in attesa e contabilizzata: conta una volta
+    await leggi([prelievo('P2', 'PDNG')]);
+    final doppia = await leggi([prelievo('P2', 'PDNG'), prelievo('P2', 'BOOK')]);
+    expect((doppia.importati, doppia.confermati, doppia.inAttesa), (0, 1, 0));
+    expect(await saldi(), {conto: -5000, contanti: 5000});
+    expect((await archivio.movimenti().first).where((m) => m.inAttesa), isEmpty);
+    expect(await archivio.movimenti().first, hasLength(2));
+    final dopo = await leggi([prelievo('P2', 'BOOK')]);
+    expect((dopo.importati, dopo.confermati, dopo.rientrati), (0, 0, 0));
+    expect(await saldi(), {conto: -5000, contanti: 5000});
   });
 
   test('avvisi: spese grandi, cointestato, addebiti doppi, budget, una volta sola', () async {

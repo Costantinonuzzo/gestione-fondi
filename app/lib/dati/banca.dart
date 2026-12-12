@@ -338,7 +338,10 @@ class SincronizzatoreBanca {
         '''
         SELECT s.tipo AS tipo_spazio,
                (SELECT MAX(t.data) FROM transactions t
-                 WHERE t.account_id = a.id AND t.deleted_at IS NULL) AS ultimo
+                 WHERE t.account_id = a.id AND t.deleted_at IS NULL) AS ultimo,
+               (SELECT MIN(t.data) FROM transactions t
+                 WHERE t.account_id = a.id AND t.deleted_at IS NULL
+                   AND t.import_hash LIKE '$prefissoInAttesa%') AS prima_attesa
         FROM accounts a JOIN spaces s ON s.id = a.space_id
         WHERE a.id = ? AND a.deleted_at IS NULL
         ''',
@@ -350,25 +353,31 @@ class SincronizzatoreBanca {
       final oggi = _adesso();
       // cambiando conto della banca si riparte dallo storico, senza doppioni
       final cambioConto = contoBanca != null && contoBanca != c.contoBanca;
-      final dal = dataInizioLettura(
+      var dal = dataInizioLettura(
         oggi: oggi,
         ultimoAggiornamento: cambioConto ? null : c.ultimoAggiornamento,
         ultimoMovimento: DateTime.tryParse('${info['ultimo'] ?? ''}'),
       );
+      // si rilegge almeno dalla voce in attesa piu' vecchia, per sapere se e' stata
+      // contabilizzata o se e' sparita (entro lo storico che la banca fornisce)
+      final attesa = DateTime.tryParse('${info['prima_attesa'] ?? ''}');
+      if (attesa != null && attesa.isBefore(dal)) {
+        final minimo = dataInizioLettura(oggi: oggi);
+        dal = attesa.isBefore(minimo) ? minimo : attesa;
+      }
       final lettura = await ponte.movimenti(collegamentoId: c.id, dal: dal, contoBanca: contoBanca);
-      final movimenti = _movimenti(lettura, personale: info['tipo_spazio'] == 'personale');
-      // il saldo a cui allinearsi e' quello dei soli movimenti contabilizzati: se la banca
-      // da' il disponibile (Revolut), le voci in attesa vanno rimesse, altrimenti alla
-      // contabilizzazione verrebbero tolte due volte
+      final (movimenti, attese) = _movimenti(lettura, personale: info['tipo_spazio'] == 'personale');
+      // le voci in attesa diventano movimenti che contano subito, come su Revolut;
+      // il saldo di partenza si calcola sui soli contabilizzati, poi si aggiungono loro
       final inAttesa = leggiInAttesa(lettura.transazioni);
       final salvataggio = await archivio.importaDaBanca(
         esito: movimenti,
+        inAttesa: attese,
         accountId: c.accountId,
         nomeBanca: c.banca,
         saldoBancaCent: saldoContabileBanca(lettura.saldi, inAttesa),
         oggi: oggi,
       );
-      await archivio.salvaInAttesa(c.accountId, inAttesa);
       final saldo = await archivio.saldiBanca.registra(
         accountId: c.accountId,
         saldi: lettura.saldi,
@@ -385,17 +394,22 @@ class SincronizzatoreBanca {
     return esito;
   }
 
-  EsitoImportRevolut _movimenti(LetturaBanca lettura, {required bool personale}) {
+  /// I movimenti contabilizzati e quelli in attesa della lettura.
+  (EsitoImportRevolut, EsitoImportRevolut) _movimenti(LetturaBanca lettura, {required bool personale}) {
     final movimenti = leggiMovimentiBanca(lettura.transazioni);
-    if (!personale) return movimenti;
+    final attese = leggiMovimentiInAttesa(lettura.transazioni);
+    if (!personale) return (movimenti, attese);
     // da un conto personale, i trasferimenti col conto cointestato sono giroconti
     final cointestati = {
-      for (final m in movimenti.movimenti)
+      for (final m in [...movimenti.movimenti, ...attese.movimenti])
         if (m.probabileContoCointestato && m.controparte != null) m.controparte!,
     };
     return cointestati.isEmpty
-        ? movimenti
-        : leggiMovimentiBanca(lettura.transazioni, contiPropri: cointestati);
+        ? (movimenti, attese)
+        : (
+            leggiMovimentiBanca(lettura.transazioni, contiPropri: cointestati),
+            leggiMovimentiInAttesa(lettura.transazioni, contiPropri: cointestati),
+          );
   }
 
   /// Primo giorno che la banca fornisce (gli ultimi 89 giorni).
@@ -420,16 +434,17 @@ class SincronizzatoreBanca {
     final dal = dataInizioLettura(oggi: oggi);
     final lettura = await ponte.movimenti(collegamentoId: c.id, dal: dal, contoBanca: c.contoBanca);
     final inAttesa = leggiInAttesa(lettura.transazioni);
+    final (movimenti, attese) = _movimenti(lettura, personale: info['tipo'] == 'personale');
     final esito = await archivio.sostituisciEstratto(
       accountId: c.accountId,
-      esito: _movimenti(lettura, personale: info['tipo'] == 'personale'),
+      esito: movimenti,
+      inAttesa: attese,
       nomeBanca: c.banca,
       dal: dal,
       tutto: tutto,
       saldoBancaCent: saldoContabileBanca(lettura.saldi, inAttesa),
       oggi: oggi,
     );
-    await archivio.salvaInAttesa(c.accountId, inAttesa);
     final saldo = await archivio.saldiBanca.registra(
       accountId: c.accountId,
       saldi: lettura.saldi,

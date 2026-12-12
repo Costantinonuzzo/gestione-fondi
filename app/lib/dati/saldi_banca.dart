@@ -32,7 +32,7 @@ class SaldoBancaConto {
   /// Somma dei movimenti che la banca mostra ma non ha ancora contabilizzato (uscite negative).
   final int inAttesaCent;
 
-  /// Il saldo che l'app deve avere con i soli movimenti contabilizzati.
+  /// Il saldo che l'app deve avere, voci in attesa comprese (come su Revolut).
   final int attesoCent;
 
   /// Il saldo dell'app.
@@ -90,12 +90,13 @@ class ArchivioSaldiBanca {
     return r == null ? null : _da(r);
   }
 
-  /// Registra la lettura della banca appena fatta, dopo aver salvato i movimenti.
+  /// Registra la lettura della banca appena fatta, dopo aver salvato i movimenti
+  /// (anche quelli in attesa, che nell'app contano gia' come su Revolut).
   ///
-  /// Se la banca non ha movimenti in attesa e il saldo dell'app non corrisponde,
-  /// scrive da se' la correzione "Allineamento al saldo della banca" di oggi (si
-  /// vede tra i movimenti). Con voci in attesa il saldo della banca e' meno
-  /// certo, quindi la differenza resta solo segnalata e si allinea con un tocco.
+  /// Se il saldo dell'app non corrisponde al disponibile della banca scrive da
+  /// se' la correzione "Allineamento al saldo della banca" di oggi (si vede tra
+  /// i movimenti). Se non puo' (saldo di partenza dopo oggi) la differenza resta
+  /// segnalata e si allinea con un tocco.
   Future<SaldoBancaConto?> registra({
     required String accountId,
     required List<Map<String, dynamic>> saldi,
@@ -103,11 +104,11 @@ class ArchivioSaldiBanca {
     required DateTime oggi,
   }) async {
     final letto = saldoBancaLetto(saldi);
-    final atteso = saldoContabileBanca(saldi, inAttesa);
+    final atteso = saldoDisponibileBanca(saldi, inAttesa);
     if (letto == null || atteso == null) return null;
     var app = await _saldoApp(accountId);
     int? allineato;
-    if (inAttesa.isEmpty && app != atteso) {
+    if (app != atteso) {
       try {
         final id = await archivio.aggiornaValore(
           accountId,
@@ -143,7 +144,7 @@ class ArchivioSaldiBanca {
     return di(accountId);
   }
 
-  /// Porta il saldo dell'app a quello contabile dell'ultima lettura con una
+  /// Porta il saldo dell'app a quello della banca all'ultima lettura con una
   /// correzione di oggi. Restituisce la differenza scritta (null se gia' uguale).
   Future<int?> allinea(String accountId, {DateTime? oggi}) async {
     final s = await di(accountId);

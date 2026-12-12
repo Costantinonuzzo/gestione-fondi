@@ -12,6 +12,7 @@ import 'amici.dart';
 import 'dividi_movimento.dart';
 import 'etichette.dart';
 import 'garanzie.dart';
+import 'movimenti.dart' show testoInAttesa;
 import 'nuovo_movimento.dart';
 import 'rate.dart';
 import 'scontrini.dart';
@@ -136,6 +137,17 @@ class _Dettaglio extends StatelessWidget {
                   : (m.importoCent < 0 ? schema.error : schema.primary),
             ),
           ),
+          if (m.inAttesa) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.hourglass_top, size: 20, color: schema.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Expanded(child: Text(testoInAttesa, style: testo.bodyMedium)),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           _Voce('Data', data(m.data)),
           _Voce('Conto', m.conto),

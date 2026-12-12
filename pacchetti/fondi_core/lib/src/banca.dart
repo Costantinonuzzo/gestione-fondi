@@ -24,26 +24,59 @@ String? _testo(Object? v) {
   return s == null || s.isEmpty ? null : s;
 }
 
+/// Prefisso dell'impronta (`import_hash`) dei movimenti che la banca non ha
+/// ancora contabilizzato. Sono movimenti veri, che contano nei saldi come fa
+/// Revolut: quando la banca li contabilizza perdono il prefisso, se spariscono
+/// (pagamento non andato a buon fine) vengono tolti e i soldi rientrano.
+const prefissoInAttesa = 'attesa:';
+
+/// Il movimento con questa impronta e' ancora in attesa di contabilizzazione.
+bool eInAttesa(Object? importHash) => importHash is String && importHash.startsWith(prefissoInAttesa);
+
+/// L'impronta che avra' il movimento in attesa una volta contabilizzato.
+String hashContabilizzato(String importHash) =>
+    eInAttesa(importHash) ? importHash.substring(prefissoInAttesa.length) : importHash;
+
 /// Legge le transazioni restituite da `GET /accounts/{uid}/transactions`.
-/// Solo quelle contabilizzate (BOOK); le altre arriveranno a una prossima lettura.
+/// Solo quelle contabilizzate (BOOK); quelle in attesa si leggono con
+/// [leggiMovimentiInAttesa].
 /// [contiPropri]: intestatari dei conti propri (es. il cointestato) per i giroconti.
 EsitoImportRevolut leggiMovimentiBanca(
   List<Map<String, dynamic>> transazioni, {
   Iterable<String> contiPropri = const [],
+}) =>
+    _leggiBanca(transazioni, contiPropri: contiPropri, inAttesa: false);
+
+/// I movimenti in attesa (PDNG) come movimenti da salvare: contano subito nel
+/// saldo, con l'impronta che comincia con [prefissoInAttesa].
+EsitoImportRevolut leggiMovimentiInAttesa(
+  List<Map<String, dynamic>> transazioni, {
+  Iterable<String> contiPropri = const [],
+}) =>
+    _leggiBanca(transazioni, contiPropri: contiPropri, inAttesa: true);
+
+EsitoImportRevolut _leggiBanca(
+  List<Map<String, dynamic>> transazioni, {
+  required Iterable<String> contiPropri,
+  required bool inAttesa,
 }) {
   final propri = {for (final c in contiPropri) _nome(c): c};
   final movimenti = <MovimentoProposto>[];
   final scartate = <RigaScartata>[];
   final occorrenze = <String, int>{};
+  var lette = 0;
 
   for (var i = 0; i < transazioni.length; i++) {
     final t = transazioni[i];
     final numero = i + 1;
     final stato = (_testo(t['status']) ?? 'BOOK').toUpperCase();
-    if (stato != 'BOOK') {
+    if (inAttesa) {
+      if (stato != 'PDNG') continue;
+    } else if (stato != 'BOOK') {
       scartate.add(RigaScartata(numero, MotivoScarto.nonCompletato, stato));
       continue;
     }
+    lette++;
     final importo = t['transaction_amount'];
     final testoImporto = importo is Map ? '${importo['amount'] ?? ''}' : '';
     final int cent;
@@ -57,8 +90,11 @@ EsitoImportRevolut leggiMovimentiBanca(
       scartate.add(RigaScartata(numero, MotivoScarto.importoZero, testoImporto));
       continue;
     }
+    // in attesa conta il giorno del pagamento: la data contabile ancora non c'e'
     final data = DateTime.tryParse(
-      _testo(t['booking_date']) ?? _testo(t['value_date']) ?? _testo(t['transaction_date']) ?? '',
+      inAttesa
+          ? _testo(t['transaction_date']) ?? _testo(t['value_date']) ?? _testo(t['booking_date']) ?? ''
+          : _testo(t['booking_date']) ?? _testo(t['value_date']) ?? _testo(t['transaction_date']) ?? '',
     );
     if (data == null) {
       scartate.add(RigaScartata(numero, MotivoScarto.rigaNonValida, 'data mancante'));
@@ -81,7 +117,7 @@ EsitoImportRevolut leggiMovimentiBanca(
     final pagamentoCarta =
         _testo(t['merchant_category_code']) != null || (codice != null && _carta.hasMatch(codice));
 
-    final saldoDopo = t['balance_after_transaction'];
+    final saldoDopo = inAttesa ? null : t['balance_after_transaction'];
     int? saldoCent;
     if (saldoDopo is Map && saldoDopo['amount'] != null) {
       try {
@@ -103,7 +139,7 @@ EsitoImportRevolut leggiMovimentiBanca(
       importoCent: importoCent,
       commissioneCent: 0,
       valuta: valuta,
-      stato: 'COMPLETED',
+      stato: inAttesa ? 'PENDING' : 'COMPLETED',
       saldoCent: saldoCent,
     );
 
@@ -121,14 +157,15 @@ EsitoImportRevolut leggiMovimentiBanca(
 
     // il riferimento della banca è stabile: rileggere lo stesso periodo non crea doppioni
     final riferimento = _testo(t['entry_reference']) ?? _testo(t['transaction_id']);
-    final String hash;
+    final String impronta;
     if (riferimento != null) {
-      hash = 'eb:$riferimento';
+      impronta = 'eb:$riferimento';
     } else {
       final base = [data.toIso8601String(), descrizione, importoCent, valuta, controparte ?? ''].join('|');
       final volte = occorrenze.update(base, (v) => v + 1, ifAbsent: () => 1);
-      hash = 'eb:${sha256.convert(utf8.encode('$base|$volte')).toString().substring(0, 32)}';
+      impronta = 'eb:${sha256.convert(utf8.encode('$base|$volte')).toString().substring(0, 32)}';
     }
+    final hash = inAttesa ? '$prefissoInAttesa$impronta' : impronta;
 
     movimenti.add(
       MovimentoProposto(
@@ -146,11 +183,12 @@ EsitoImportRevolut leggiMovimentiBanca(
       ),
     );
   }
-  return EsitoImportRevolut(movimenti, scartate, transazioni.length);
+  return EsitoImportRevolut(movimenti, scartate, inAttesa ? lette : transazioni.length);
 }
 
-/// Movimento non ancora contabilizzato (stato PDNG): la banca lo mostra ma
-/// puo' ancora cambiare importo o sparire, quindi non entra nei movimenti.
+/// Movimento non ancora contabilizzato (stato PDNG), ridotto a quello che
+/// serve per i conti sul saldo della banca. Nell'app diventa un movimento vero
+/// (vedi [leggiMovimentiInAttesa]).
 class MovimentoInAttesa {
   const MovimentoInAttesa({
     required this.data,
@@ -254,6 +292,88 @@ int? saldoContabileBanca(List<Map<String, dynamic>> saldi, List<MovimentoInAttes
   if (s == null) return null;
   if (!s.comprendeInAttesa) return s.cent;
   return s.cent - inAttesa.fold<int>(0, (t, m) => t + m.importoCent);
+}
+
+/// Il saldo che deve avere l'app, che conta anche i movimenti in attesa come
+/// fa Revolut: il disponibile della banca, oppure il contabile piu' le voci in
+/// attesa se la banca da' solo quello (le uscite in attesa sono negative).
+int? saldoDisponibileBanca(List<Map<String, dynamic>> saldi, List<MovimentoInAttesa> inAttesa) {
+  final s = saldoBancaLetto(saldi);
+  if (s == null) return null;
+  if (s.comprendeInAttesa) return s.cent;
+  return s.cent + inAttesa.fold<int>(0, (t, m) => t + m.importoCent);
+}
+
+/// Un movimento in attesa gia' salvato, o un movimento contabilizzato appena letto.
+typedef MovimentoInAttesaDaAbbinare = ({String hash, DateTime data, int importoCent, String descrizione});
+
+/// Abbina i movimenti appena contabilizzati dalla banca ([contabilizzati]) ai
+/// movimenti in attesa salvati che la banca non mostra piu' come tali
+/// ([inAttesa]): sono lo stesso pagamento, che diventa definitivo.
+///
+/// Prima per riferimento della banca (l'impronta senza [prefissoInAttesa]),
+/// poi per importo uguale a non piu' di [giorni] giorni, infine per stessa
+/// descrizione, stesso segno e importo poco diverso (cambio valuta, mancia).
+/// Restituisce, per indice di [contabilizzati], l'indice in [inAttesa].
+Map<int, int> abbinaInAttesa(
+  List<MovimentoInAttesaDaAbbinare> inAttesa,
+  List<MovimentoInAttesaDaAbbinare> contabilizzati, {
+  int giorni = 5,
+}) {
+  final abbinati = <int, int>{};
+  final usati = <int>{};
+  for (var c = 0; c < contabilizzati.length; c++) {
+    for (var a = 0; a < inAttesa.length; a++) {
+      if (usati.contains(a)) continue;
+      if (hashContabilizzato(inAttesa[a].hash) == contabilizzati[c].hash) {
+        abbinati[c] = a;
+        usati.add(a);
+        break;
+      }
+    }
+  }
+  final restaC = [
+    for (var c = 0; c < contabilizzati.length; c++)
+      if (!abbinati.containsKey(c)) c
+  ];
+  final restaA = [
+    for (var a = 0; a < inAttesa.length; a++)
+      if (!usati.contains(a)) a
+  ];
+  final perImporto = abbinaMovimenti(
+    [for (final a in restaA) (data: inAttesa[a].data, importoCent: inAttesa[a].importoCent)],
+    [for (final c in restaC) (data: contabilizzati[c].data, importoCent: contabilizzati[c].importoCent)],
+    giorni: giorni,
+  );
+  for (final e in perImporto.entries) {
+    abbinati[restaC[e.key]] = restaA[e.value];
+    usati.add(restaA[e.value]);
+  }
+  int giorno(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+  String testo(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+  for (final c in restaC) {
+    if (abbinati.containsKey(c)) continue;
+    final n = contabilizzati[c];
+    int? scelto;
+    var distanza = giorni + 1;
+    for (final a in restaA) {
+      if (usati.contains(a)) continue;
+      final v = inAttesa[a];
+      if (v.importoCent.sign != n.importoCent.sign || testo(v.descrizione) != testo(n.descrizione)) continue;
+      final grande = v.importoCent.abs() > n.importoCent.abs() ? v.importoCent.abs() : n.importoCent.abs();
+      if ((v.importoCent - n.importoCent).abs() * 5 > grande) continue; // piu' del 20% di differenza
+      final d = (giorno(v.data) - giorno(n.data)).abs();
+      if (d < distanza) {
+        distanza = d;
+        scelto = a;
+      }
+    }
+    if (scelto != null) {
+      abbinati[c] = scelto;
+      usati.add(scelto);
+    }
+  }
+  return abbinati;
 }
 
 /// Da che giorno chiedere i movimenti alla banca.

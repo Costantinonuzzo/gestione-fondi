@@ -253,13 +253,6 @@ const schema = Schema([
   // solo su questo dispositivo: impostazioni e promemoria già mostrati
   Table.localOnly('impostazioni', [Column.text('valore')]),
   Table.localOnly('promemoria_mostrati', [Column.text('mostrato_il')]),
-  // movimenti che la banca mostra ma non ha ancora contabilizzato (si rileggono ogni volta)
-  Table.localOnly('in_attesa', [
-    Column.text('account_id'),
-    Column.text('data'),
-    Column.integer('importo_cent'),
-    Column.text('descrizione'),
-  ]),
   // ultimo saldo letto dalla banca per ogni conto collegato (id = conto), per il confronto con l'app
   Table.localOnly('saldi_banca', [
     Column.integer('saldo_cent'),

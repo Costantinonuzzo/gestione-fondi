@@ -19,15 +19,28 @@ conti Revolut: non serve più scaricare l'estratto conto. Passa per
   movimenti contabilizzati passano dalle stesse regole dell'estratto CSV:
   categorie automatiche, scadenze riconosciute, nessun doppione. Su un conto
   ancora vuoto il saldo di partenza viene allineato a quello della banca.
-- **Saldo della banca**: si usa il saldo *contabile*. Se la banca da' solo il
-  disponibile o l'atteso (ITAV, CLAV, FWAV, XPCD: Revolut da' ITAV), ha gia'
-  tolto i movimenti in attesa, che vengono rimessi (`saldoContabileBanca` in
-  fondi_core), altrimenti alla contabilizzazione verrebbero tolti due volte. A
-  ogni lettura la tabella locale `saldi_banca` ricorda saldo, tipo, voci in
-  attesa e saldo contabile; la pagina Banca li mostra sotto il conto. Senza voci
-  in attesa, una differenza con l'app diventa da sola una correzione
-  "Allineamento al saldo della banca" di oggi; con voci in attesa resta
-  segnalata (punto di attenzione nel Cruscotto, "Allinea il saldo" in Banca).
+- **Movimenti in attesa, come Revolut**: le voci PDNG diventano movimenti veri
+  (`leggiMovimentiInAttesa` in fondi_core), con `stato = 'registrato'` e
+  l'impronta `import_hash` che comincia con `attesa:`: contano subito nei saldi
+  e nei totali, su tutti i dispositivi (nessuna modifica al database). A ogni
+  lettura (`_RiconciliaAttese` in archivio.dart): le voci nuove si salvano, quelle
+  contabilizzate diventano definitive sullo stesso movimento (categorie,
+  etichette e scontrini restano; abbinamento per riferimento della banca, poi
+  importo uguale entro 5 giorni, poi stessa descrizione con importo entro il
+  20%), quelle sparite senza contabilizzazione vengono tolte e i soldi
+  rientrano. La lettura parte almeno dalla voce in attesa piu' vecchia.
+  Scollegando la banca le voci in attesa restano come movimenti normali.
+- **Saldo della banca**: l'app deve avere il saldo *disponibile*, voci in attesa
+  comprese (`saldoDisponibileBanca`): quello della banca se e' gia' un
+  disponibile (ITAV, CLAV, FWAV, XPCD, INTM: Revolut da' ITAV), altrimenti il
+  contabile piu' le voci in attesa. Il saldo di partenza di un conto vuoto si
+  calcola sui soli contabilizzati (`saldoContabileBanca`), poi si aggiungono le
+  voci in attesa. A ogni lettura la tabella locale `saldi_banca` ricorda saldo,
+  tipo, voci in attesa e saldo atteso; la pagina Banca li mostra sotto il conto
+  e una differenza con l'app diventa da sola una correzione "Allineamento al
+  saldo della banca" di oggi. Se non si puo' scrivere (saldo di partenza dopo
+  oggi) resta segnalata (punto di attenzione nel Cruscotto, "Allinea il saldo"
+  in Banca).
 - Il consenso PSD2 dura al massimo 180 giorni (o meno, se la banca lo limita):
   14 giorni prima l'app propone "Rinnova consenso".
 
@@ -175,9 +188,11 @@ Lato server:
   movimenti dell'altra persona e manda gli avvisi. Si spegne in **Profilo →
   Avvisi → Controlla anche ad app chiusa**. Senza l'utente presente la banca
   concede 4 letture al giorno, per questo non si legge più spesso.
-- **Movimenti in attesa**: quelli che la banca mostra ma non ha ancora
-  contabilizzato compaiono in cima a **Movimenti**, in grigio, e non contano
-  nei totali finché non diventano movimenti veri.
+- **Movimenti in attesa**: come su Revolut, quelli che la banca mostra ma non
+  ha ancora contabilizzato sono già scalati dal saldo e compaiono tra i
+  movimenti con la clessidra e la scritta "In attesa". Quando la banca li
+  contabilizza diventano definitivi (categoria ed etichette restano); se il
+  pagamento non va a buon fine spariscono e i soldi rientrano.
 - **Avvisi** (Profilo → Avvisi): riepilogo dei movimenti nuovi, spese sopra
   una soglia, spese sul conto cointestato inserite dall'altra persona o arrivate
   dalla banca, possibili addebiti doppi, budget all'80% e superati.

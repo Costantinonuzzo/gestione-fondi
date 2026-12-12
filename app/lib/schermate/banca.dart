@@ -217,7 +217,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
       try {
         await _banca!.ponte.scollega(c.id);
         await archivio.saldiBanca.dimentica(c.accountId);
-        await archivio.salvaInAttesa(c.accountId, const []);
+        await archivio.confermaInAttesa(c.accountId);
         await _banca!.ricarica();
       } on ErroreBanca catch (e) {
         messaggi.showSnackBar(SnackBar(content: Text(e.messaggio)));
@@ -391,6 +391,13 @@ String descriviSalvataggio(EsitoSalvataggio e) => [
     1 => '1 movimento nuovo',
     final n => '$n movimenti nuovi',
   },
+  if (e.inAttesa > 0) e.inAttesa == 1 ? '1 in attesa (già scalato)' : '${e.inAttesa} in attesa (già scalati)',
+  if (e.confermati > 0)
+    e.confermati == 1 ? '1 in attesa contabilizzato' : '${e.confermati} in attesa contabilizzati',
+  if (e.rientrati > 0)
+    e.rientrati == 1
+        ? '1 in attesa non andato a buon fine: soldi rientrati'
+        : '${e.rientrati} in attesa non andati a buon fine: soldi rientrati',
   if (e.categorizzati > 0) '${e.categorizzati} già categorizzati',
   if (e.collegatiScadenze > 0) '${e.collegatiScadenze} pagamenti di scadenze riconosciuti',
   if (e.saldiImpostati > 0) 'saldo allineato alla banca',
@@ -606,8 +613,8 @@ class _SchedaConto extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 [
-                  'Saldo della banca: ${euro(sb.saldoCent)}',
-                  if (sb.inAttesaCent != 0) 'in attesa ${euro(sb.inAttesaCent)}',
+                  'Saldo della banca: ${euro(sb.attesoCent)}',
+                  if (sb.inAttesaCent != 0) 'in attesa ${euro(sb.inAttesaCent)} già contati',
                   if (sb.corrisponde) 'uguale nell\'app',
                 ].join(' · '),
                 style: testo.bodyMedium,
@@ -615,7 +622,7 @@ class _SchedaConto extends StatelessWidget {
               if (!sb.corrisponde)
                 Text(
                   'Nell\'app ${euro(sb.appCent)}: ${sb.differenzaCent > 0 ? 'mancano' : 'ci sono in più'} '
-                  '${euro(sb.differenzaCent.abs())} rispetto ai movimenti contabilizzati dalla banca. '
+                  '${euro(sb.differenzaCent.abs())} rispetto alla banca. '
                   'Controlla i movimenti del conto, oppure allinea il saldo con una correzione di oggi.',
                   style: testo.bodyMedium?.copyWith(color: schema.error),
                 ),

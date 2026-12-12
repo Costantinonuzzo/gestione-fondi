@@ -76,22 +76,6 @@ class Conto {
   final bool spazioCondiviso;
 }
 
-/// Movimento non ancora contabilizzato dalla banca (solo su questo dispositivo).
-class VoceInAttesa {
-  const VoceInAttesa({
-    required this.accountId,
-    required this.conto,
-    required this.data,
-    required this.importoCent,
-    required this.descrizione,
-  });
-  final String accountId;
-  final String conto;
-  final DateTime data;
-  final int importoCent;
-  final String descrizione;
-}
-
 /// Descrizione dei movimenti che aggiornano il valore di un bene o di un debito.
 const descrizioneAggiornamentoValore = 'Aggiornamento del valore';
 
@@ -137,6 +121,7 @@ class VoceMovimento {
     this.numeroScontrini = 0,
     this.manuale = false,
     this.girocontoId,
+    this.inAttesa = false,
   });
   final String id;
   final DateTime data;
@@ -167,6 +152,10 @@ class VoceMovimento {
 
   /// Stesso valore sulle due gambe di un trasferimento tra conti.
   final String? girocontoId;
+
+  /// La banca non l'ha ancora contabilizzato: conta gia' nel saldo, come su
+  /// Revolut, e sparisce se il pagamento non va a buon fine.
+  final bool inAttesa;
 
   bool get giroconto => tipo == 'giroconto';
   bool get daCategorizzare => !giroconto && (categoryId == null || categorieDaSmistare.contains(categoryId));
@@ -295,7 +284,20 @@ class EsitoSalvataggio {
     required this.saldiImpostati,
     this.categorizzati = 0,
     this.collegatiScadenze = 0,
+    this.inAttesa = 0,
+    this.confermati = 0,
+    this.rientrati = 0,
   });
+
+  /// Movimenti nuovi ancora in attesa alla banca (contano gia' nel saldo).
+  final int inAttesa;
+
+  /// Movimenti in attesa che la banca ha contabilizzato.
+  final int confermati;
+
+  /// Movimenti in attesa spariti dalla banca senza essere contabilizzati
+  /// (pagamento non andato a buon fine): tolti, i soldi rientrano.
+  final int rientrati;
 
   /// Movimenti riconosciuti come pagamenti di una scadenza.
   final int collegatiScadenze;
@@ -529,47 +531,6 @@ class Archivio {
       );
 
   /// Movimenti della sezione scelta, dal piu' recente.
-  /// Movimenti che la banca non ha ancora contabilizzato, dal piu' recente.
-  Stream<List<VoceInAttesa>> inAttesa() => perSezione(
-    (tipo) => db
-        .watch(
-          '''
-          SELECT w.id, w.account_id, w.data, w.importo_cent, w.descrizione, a.nome AS conto
-          FROM in_attesa w
-          JOIN accounts a ON a.id = w.account_id AND a.deleted_at IS NULL
-          WHERE (? IS NULL OR a.space_id IN (SELECT id FROM spaces WHERE tipo = ?))
-          ORDER BY w.data DESC, w.id
-          ''',
-          parameters: [tipo, tipo],
-          triggerOnTables: const {'in_attesa', 'accounts'},
-        )
-        .map(
-          (r) => [
-            for (final x in r)
-              VoceInAttesa(
-                accountId: x['account_id'] as String,
-                conto: x['conto'] as String? ?? '',
-                data: DateTime.parse(x['data'] as String),
-                importoCent: x['importo_cent'] as int,
-                descrizione: x['descrizione'] as String? ?? '',
-              ),
-          ],
-        ),
-  );
-
-  /// Sostituisce i movimenti in attesa di un conto con quelli appena letti dalla banca.
-  Future<void> salvaInAttesa(String accountId, List<MovimentoInAttesa> elenco) => db.writeTransaction((
-    tx,
-  ) async {
-    await tx.execute('DELETE FROM in_attesa WHERE account_id = ?', [accountId]);
-    for (final m in elenco) {
-      await tx.execute(
-        'INSERT INTO in_attesa (id, account_id, data, importo_cent, descrizione) VALUES (uuid(), ?, ?, ?, ?)',
-        [accountId, _giorno(m.data), m.importoCent, m.descrizione],
-      );
-    }
-  });
-
   Stream<List<VoceMovimento>> movimenti({int limite = 500}) =>
       perSezione((tipo) => _movimenti(limite: limite, tipoSpazio: tipo));
 
@@ -588,6 +549,7 @@ class Archivio {
         SELECT t.id, t.data, COALESCE(t.descrizione, '') AS descrizione, t.importo_cent, t.tipo,
                t.space_id, t.account_id, t.note, t.giroconto_id,
                (t.import_hash IS NULL AND t.import_batch_id IS NULL) AS manuale,
+               (t.import_hash LIKE '$prefissoInAttesa%') AS in_attesa,
                a.nome AS conto,
                COALESCE((SELECT group_concat(c.nome, ', ') FROM transaction_splits s
                            JOIN categories c ON c.id = s.category_id
@@ -634,6 +596,7 @@ class Archivio {
               numeroScontrini: x['scontrini'] as int,
               manuale: x['manuale'] == 1,
               girocontoId: x['giroconto_id'] as String?,
+              inAttesa: x['in_attesa'] == 1,
             ),
         ],
       );
@@ -843,21 +806,44 @@ class Archivio {
   /// Salva nel conto collegato i movimenti letti dalla banca (PSD2), con le
   /// stesse regole, scadenze e controlli dei doppioni dell'estratto conto.
   /// Se il conto e' ancora vuoto, il saldo di partenza fa coincidere il saldo
-  /// nell'app con [saldoBancaCent].
+  /// nell'app con [saldoBancaCent] (il saldo dei soli movimenti contabilizzati).
+  ///
+  /// [inAttesa]: i movimenti che la banca non ha ancora contabilizzato
+  /// ([leggiMovimentiInAttesa]). Come su Revolut contano subito nel saldo;
+  /// quando la banca li contabilizza diventano definitivi (con categorie ed
+  /// etichette gia' date), se spariscono vengono tolti e i soldi rientrano.
   Future<EsitoSalvataggio> importaDaBanca({
     required EsitoImportRevolut esito,
     required String accountId,
     required String nomeBanca,
     int? saldoBancaCent,
+    EsitoImportRevolut? inAttesa,
     DateTime? oggi,
   }) => _importa(
     esito: esito,
     contoPerProdotto: {ProdottoRevolut.corrente: accountId},
     nomeFile: 'Collegamento $nomeBanca',
     formato: 'psd2',
+    attese: inAttesa == null ? null : (accountId: accountId, esito: inAttesa),
     saldoIniziale: (_) => saldoBancaCent == null
         ? saldoPartenza(esito, ProdottoRevolut.corrente)
         : saldoPartenzaBanca(esito, saldoBancaCent, oggi: oggi ?? DateTime.now()),
+  );
+
+  /// Il conto non si legge piu' dalla banca (scollegato): le voci in attesa
+  /// restano come movimenti normali, perche' quasi sempre vengono contabilizzate
+  /// e nessuno le toglierebbe piu'. Se il conto si ricollega, la banca le
+  /// riconosce dal riferimento e non crea doppioni.
+  Future<void> confermaInAttesa(String accountId) => db.execute(
+    '''
+    UPDATE transactions SET import_hash = substr(import_hash, ${prefissoInAttesa.length + 1})
+    WHERE account_id = ? AND deleted_at IS NULL AND import_hash LIKE '$prefissoInAttesa%'
+      AND NOT EXISTS (
+        SELECT 1 FROM transactions x
+        WHERE x.account_id = transactions.account_id AND x.deleted_at IS NULL
+          AND x.import_hash = substr(transactions.import_hash, ${prefissoInAttesa.length + 1}))
+    ''',
+    [accountId],
   );
 
   /// Movimenti arrivati da un estratto conto (non dalla banca), per conto:
@@ -892,6 +878,7 @@ class Archivio {
     required DateTime dal,
     required bool tutto,
     int? saldoBancaCent,
+    EsitoImportRevolut? inAttesa,
     DateTime? oggi,
   }) async {
     final giorno = oggi ?? DateTime.now();
@@ -976,6 +963,7 @@ class Archivio {
       formato: 'psd2',
       togli: togli,
       ritocca: ritocca,
+      attese: inAttesa == null ? null : (accountId: accountId, esito: inAttesa),
       saldoIniziale: (_) => saldoBancaCent == null
           ? saldoPartenza(esito, ProdottoRevolut.corrente)
           : saldoPartenzaBanca(esito, saldoBancaCent, oggi: giorno),
@@ -1024,10 +1012,12 @@ class Archivio {
         } else {
           data = primo != null && primo.compareTo(attuale) < 0 ? primo : attuale;
         }
+        // [saldoBancaCent] e' il saldo dei soli contabilizzati: le voci in attesa si aggiungono
         final somma =
             (await leggi(
                   "SELECT COALESCE(SUM(importo_cent), 0) AS s FROM transactions "
-                  "WHERE account_id = ? AND deleted_at IS NULL AND stato = 'registrato' AND data >= ?",
+                  "WHERE account_id = ? AND deleted_at IS NULL AND stato = 'registrato' AND data >= ? "
+                  "AND COALESCE(import_hash, '') NOT LIKE '$prefissoInAttesa%'",
                   [accountId, data],
                 )).single['s']
                 as int;
@@ -1052,6 +1042,7 @@ class Archivio {
 
   /// [togli]: movimenti da cancellare nella stessa transazione (non contano come doppioni);
   /// [ritocca]: modifica il piano prima di scriverlo; [dopo]: altre scritture, nella stessa transazione.
+  /// [attese]: i movimenti in attesa appena letti dalla banca per quel conto (vedi [importaDaBanca]).
   Future<EsitoSalvataggio> _importa({
     required EsitoImportRevolut esito,
     required Map<ProdottoRevolut, String> contoPerProdotto,
@@ -1061,8 +1052,12 @@ class Archivio {
     Set<String> togli = const {},
     PianoImport Function(PianoImport piano)? ritocca,
     Future<void> Function(_Esegui esegui, _Leggi leggi, bool saldoImpostato)? dopo,
+    ({String accountId, EsitoImportRevolut esito})? attese,
   }) async {
     final utente = _utente;
+    final riconcilia = attese == null
+        ? null
+        : await _RiconciliaAttese.leggi(db, attese.accountId, attese.esito, esito);
     final ids = contoPerProdotto.values.toSet().toList();
     final List<Map<String, Object?>> righe = ids.isEmpty
         ? const []
@@ -1092,7 +1087,7 @@ class Archivio {
           e.key: DestinazioneConto(accountId: e.value, spaceId: r['space_id'] as String),
     };
     final piano = pianificaImport(
-      esito: esito,
+      esito: riconcilia == null ? esito : riconcilia.conAttese(esito),
       destinazioni: destinazioni,
       hashEsistenti: await hashEsistenti(info.keys, esclusi: togli),
       utenteId: utente,
@@ -1108,7 +1103,8 @@ class Archivio {
       regoleSottoconti: await sottoconti.regole(),
     );
     final collegati = await scadenze.collegaImport(piano);
-    final daScrivere = ritocca == null ? piano : ritocca(piano);
+    final confermato = riconcilia == null ? piano : riconcilia.ritocca(piano);
+    final daScrivere = ritocca == null ? confermato : ritocca(confermato);
 
     final saldi = <String, SaldoPartenza>{};
     for (final e in destinazioni.entries) {
@@ -1128,12 +1124,19 @@ class Archivio {
         );
       }
       await _scriviPiano(tx.execute, daScrivere);
+      if (riconcilia != null) await riconcilia.scrivi(tx.execute, tx.getAll, _cancellaMovimenti);
       if (dopo != null) await dopo(tx.execute, tx.getAll, saldi.isNotEmpty);
     });
     return EsitoSalvataggio(
       // le gambe sul conto Contanti dei prelievi non sono movimenti dell'estratto
-      importati: piano.movimenti.where((m) => m.valori['import_hash'] != null).length,
-      giaPresenti: piano.giaPresenti,
+      importati: daScrivere.movimenti.where((m) {
+        final h = m.valori['import_hash'];
+        return h != null && !eInAttesa(h);
+      }).length,
+      inAttesa: daScrivere.movimenti.where((m) => eInAttesa(m.valori['import_hash'])).length,
+      confermati: riconcilia?.confermati ?? 0,
+      rientrati: riconcilia?.rientrati ?? 0,
+      giaPresenti: piano.giaPresenti - (riconcilia?.giaSalvate ?? 0),
       senzaConto: piano.senzaConto,
       saldiImpostati: saldi.length,
       categorizzati: piano.categorizzatiDaRegole,
@@ -1766,6 +1769,190 @@ class Archivio {
 
 /// `execute` di una transazione di scrittura.
 typedef _Esegui = Future<Object?> Function(String sql, [List<Object?> parametri]);
+
+/// Allinea i movimenti in attesa di un conto collegato a quello che dice la
+/// banca, come fa Revolut: le voci nuove si salvano e contano subito nel saldo,
+/// quelle contabilizzate diventano definitive (stesso movimento, con categorie,
+/// etichette e scontrini gia' dati), quelle sparite senza essere contabilizzate
+/// (pagamento non andato a buon fine) vengono tolte e i soldi rientrano.
+class _RiconciliaAttese {
+  _RiconciliaAttese._(this._esistenti, this._attese, this._correnti);
+
+  /// Movimenti in attesa gia' salvati nel conto.
+  final List<Map<String, Object?>> _esistenti;
+
+  /// Movimenti in attesa appena letti dalla banca.
+  final List<MovimentoProposto> _attese;
+
+  /// Impronte delle voci che la banca mostra ancora in attesa.
+  final Set<String> _correnti;
+
+  /// Movimento in attesa -> valori del movimento contabilizzato che lo conferma.
+  final _conferme = <String, Map<String, Object?>>{};
+  int confermati = 0;
+  int rientrati = 0;
+
+  static Future<_RiconciliaAttese> leggi(
+    PowerSyncDatabase db,
+    String accountId,
+    EsitoImportRevolut attese,
+    EsitoImportRevolut contabilizzati,
+  ) async {
+    final esistenti = await db.getAll(
+      "SELECT id, data, importo_cent, import_hash, COALESCE(descrizione, '') AS descrizione, giroconto_id "
+      "FROM transactions WHERE account_id = ? AND deleted_at IS NULL AND import_hash LIKE '$prefissoInAttesa%'",
+      [accountId],
+    );
+    // alcune banche mostrano per un po' la stessa voce sia in attesa sia contabilizzata: vale la seconda
+    final contabili = {for (final m in contabilizzati.movimenti) m.importHash};
+    final ancora = [
+      for (final m in attese.movimenti)
+        if (!contabili.contains(hashContabilizzato(m.importHash))) m,
+    ];
+    return _RiconciliaAttese._(
+      [for (final r in esistenti) Map<String, Object?>.of(r)],
+      ancora,
+      {for (final m in ancora) m.importHash},
+    );
+  }
+
+  /// Le voci in attesa gia' salvate e ancora in attesa: il piano le salta come doppioni.
+  int get giaSalvate {
+    final salvate = {for (final r in _esistenti) r['import_hash']};
+    return _attese.where((m) => salvate.contains(m.importHash)).length;
+  }
+
+  /// I movimenti da pianificare: i contabilizzati e quelli in attesa.
+  EsitoImportRevolut conAttese(EsitoImportRevolut esito) =>
+      EsitoImportRevolut([...esito.movimenti, ..._attese], esito.scartate, esito.righeLette);
+
+  List<Map<String, Object?>> get _spariti => [
+    for (final r in _esistenti)
+      if (!_correnti.contains(r['import_hash'])) r,
+  ];
+
+  /// Toglie dal piano i movimenti contabilizzati che confermano una voce in attesa.
+  PianoImport ritocca(PianoImport piano) {
+    final spariti = _spariti;
+    if (spariti.isEmpty) return piano;
+    final contabilizzati = [
+      for (var i = 0; i < piano.movimenti.length; i++)
+        if (piano.movimenti[i].valori['import_hash'] case final String h when !eInAttesa(h)) i,
+    ];
+    MovimentoInAttesaDaAbbinare voce(Map<String, Object?> v) => (
+      hash: v['import_hash'] as String,
+      data: DateTime.parse(v['data'] as String),
+      importoCent: v['importo_cent'] as int,
+      descrizione: (v['descrizione'] as String?) ?? '',
+    );
+    final abbinati = abbinaInAttesa(
+      [for (final r in spariti) voce(r)],
+      [for (final i in contabilizzati) voce(piano.movimenti[i].valori)],
+    );
+    if (abbinati.isEmpty) return piano;
+    final togli = <String>{};
+    final gambe = <String>{};
+    for (final e in abbinati.entries) {
+      final valori = piano.movimenti[contabilizzati[e.key]].valori;
+      _conferme[spariti[e.value]['id'] as String] = valori;
+      togli.add(valori['id'] as String);
+      if (valori['giroconto_id'] case final String g) gambe.add(g);
+    }
+    final righe = [
+      for (final m in piano.movimenti)
+        if (!togli.contains(m.valori['id']) &&
+            !(m.valori['import_hash'] == null && gambe.contains(m.valori['giroconto_id'])))
+          m,
+    ];
+    final perBatch = <Object?, int>{};
+    for (final m in righe) {
+      final b = m.valori['import_batch_id'];
+      if (b != null) perBatch[b] = (perBatch[b] ?? 0) + 1;
+    }
+    return PianoImport(
+      [
+        for (final b in piano.batch)
+          if (perBatch[b['id']] case final n?) {...b, 'importati': n},
+      ],
+      righe,
+      piano.giaPresenti,
+      piano.senzaConto,
+      categorizzatiDaRegole: piano.categorizzatiDaRegole,
+    );
+  }
+
+  /// Scrive conferme, cambi d'importo delle voci ancora in attesa e voci rientrate.
+  Future<void> scrivi(
+    _Esegui esegui,
+    _Leggi leggi,
+    Future<void> Function(_Esegui esegui, Set<String> ids) cancella,
+  ) async {
+    Future<void> aggiorna(
+      Map<String, Object?> r, {
+      required String data,
+      required int cent,
+      String? hash,
+    }) async {
+      final id = r['id'] as String;
+      await esegui(
+        'UPDATE transactions SET data = ?, importo_cent = ?, importo_eur_cent = ?, import_hash = ? WHERE id = ?',
+        [data, cent, cent, hash ?? r['import_hash'], id],
+      );
+      if (cent != r['importo_cent']) {
+        // una sola riga di categoria segue l'importo; se il movimento e' diviso resta com'e'
+        await esegui(
+          'UPDATE transaction_splits SET importo_cent = ? WHERE transaction_id = ? AND deleted_at IS NULL '
+          'AND (SELECT COUNT(*) FROM transaction_splits x WHERE x.transaction_id = ? AND x.deleted_at IS NULL) = 1',
+          [cent, id, id],
+        );
+      }
+      if (r['giroconto_id'] case final String g) {
+        await esegui(
+          'UPDATE transactions SET data = ?, importo_cent = ?, importo_eur_cent = ? '
+          'WHERE giroconto_id = ? AND id <> ? AND import_hash IS NULL AND deleted_at IS NULL',
+          [data, -cent, -cent, g, id],
+        );
+      }
+    }
+
+    final perHash = {for (final r in _esistenti) r['import_hash'] as String: r};
+    for (final m in _attese) {
+      final r = perHash[m.importHash];
+      if (r == null) continue;
+      final data = _giorno(m.data);
+      if (r['importo_cent'] != m.importoCent || r['data'] != data) {
+        await aggiorna(r, data: data, cent: m.importoCent);
+      }
+    }
+    final via = <String>{};
+    final gambe = <String>{};
+    for (final r in _spariti) {
+      final conferma = _conferme[r['id']];
+      if (conferma != null) {
+        await aggiorna(
+          r,
+          data: conferma['data'] as String,
+          cent: conferma['importo_cent'] as int,
+          hash: conferma['import_hash'] as String,
+        );
+        confermati++;
+      } else {
+        via.add(r['id'] as String);
+        if (r['giroconto_id'] case final String g) gambe.add(g);
+      }
+    }
+    if (via.isEmpty) return;
+    rientrati = via.length;
+    for (final g in gambe) {
+      final altre = await leggi(
+        'SELECT id FROM transactions WHERE giroconto_id = ? AND import_hash IS NULL AND deleted_at IS NULL',
+        [g],
+      );
+      via.addAll([for (final a in altre) a['id'] as String]);
+    }
+    await cancella(esegui, via);
+  }
+}
 
 /// `getAll` di una transazione.
 typedef _Leggi = Future<List<Map<String, Object?>>> Function(String sql, [List<Object?> parametri]);

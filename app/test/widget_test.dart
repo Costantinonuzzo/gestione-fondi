@@ -30,6 +30,7 @@ import 'package:gestione_fondi/schermate/banca.dart';
 import 'package:gestione_fondi/schermate/benvenuto.dart';
 import 'package:gestione_fondi/schermate/calendario.dart';
 import 'package:gestione_fondi/schermate/come_iniziare.dart';
+import 'package:gestione_fondi/schermate/movimenti.dart' show testoInAttesa;
 import 'package:gestione_fondi/schermate/coppia.dart';
 import 'package:gestione_fondi/schermate/giacenze.dart';
 import 'package:gestione_fondi/schermate/salute.dart';
@@ -911,6 +912,47 @@ void main() {
     },
   );
 
+  testWidgets('movimenti: una voce in attesa dalla banca è già scalata e lo dice', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const utente = '11111111-1111-1111-1111-111111111111';
+    const personale = '99999999-0000-0000-0000-000000000001';
+    final archivio = Archivio(db, utenteId: () => utente);
+    await tester.runAsync(() async {
+      await db.execute(
+        "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
+        [personale, utente],
+      );
+      final revolut = await archivio.creaConto(
+        spaceId: personale,
+        nome: 'Revolut personale',
+        tipo: 'corrente',
+        dataSaldoIniziale: DateTime(2026),
+      );
+      final letti = [
+        transazione(ref: 'b1', importo: '3.00', data: '2026-12-08', stato: 'PDNG', controparte: 'Bar Sport'),
+      ];
+      await archivio.importaDaBanca(
+        esito: leggiMovimentiBanca(letti),
+        inAttesa: leggiMovimentiInAttesa(letti),
+        accountId: revolut,
+        nomeBanca: 'Revolut',
+      );
+    });
+
+    await tester.pumpWidget(app());
+    await attendi(tester);
+    await tester.tap(find.text('Movimenti').first);
+    await aspetta(tester, find.text('Bar Sport'));
+    expect(find.textContaining('In attesa · '), findsOneWidget);
+    expect(find.byIcon(Icons.hourglass_top), findsOneWidget);
+    expect(find.text('-3,00 €'), findsOneWidget);
+    await tester.tap(find.text('Bar Sport'));
+    await aspetta(tester, find.text(testoInAttesa));
+    await chiudi(tester);
+  });
+
   testWidgets(
     'movimenti: spesa a mano dal pulsante + e modifica di più movimenti insieme',
     timeout: const Timeout(Duration(seconds: 90)),
@@ -926,24 +968,14 @@ void main() {
           "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES (?, 'Personale', 'personale', ?)",
           [personale, utente],
         );
-        final revolut = await archivio.creaConto(
-          spaceId: personale,
-          nome: 'Revolut personale',
-          tipo: 'corrente',
-        );
+        await archivio.creaConto(spaceId: personale, nome: 'Revolut personale', tipo: 'corrente');
         await archivio.creaConto(spaceId: personale, nome: 'Contanti', tipo: 'contanti');
-        await archivio.salvaInAttesa(revolut, [
-          MovimentoInAttesa(data: DateTime(2026, 12, 8), importoCent: -300, descrizione: 'Bar Sport'),
-        ]);
       });
 
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
       await aspetta(tester, find.text('Nuovo movimento'));
-      // il movimento non ancora contabilizzato dalla banca si vede in cima
-      await aspetta(tester, find.text('Bar Sport'));
-      expect(find.textContaining('In attesa ·'), findsOneWidget);
       await tester.tap(find.text('Nuovo movimento'));
       await aspetta(tester, find.text('Importo'));
       // per una spesa propone i contanti
@@ -2189,7 +2221,8 @@ void main() {
     expect(find.textContaining('Saldo della banca: 500,00 € · uguale nell\'app'), findsOneWidget);
     expect(find.text('Allinea il saldo'), findsNothing);
 
-    // la banca dice un saldo diverso, con una voce in attesa: la pagina lo mostra e "Allinea il saldo" corregge
+    // la banca dà il disponibile, con un pagamento in attesa già scalato come su Revolut:
+    // nell'app scende subito e il resto della differenza si allinea da solo
     ponte.saldi = [
       {
         'balance_type': 'ITAV',
@@ -2202,12 +2235,27 @@ void main() {
     ];
     await tester.tap(find.text('Aggiorna ora'));
     await aspetta(tester, find.textContaining('Saldo della banca: 450,00'));
-    // contabile atteso 450 + 30 = 480, nell'app 500
-    expect(find.textContaining('in attesa -30,00 €'), findsOneWidget);
-    expect(find.textContaining('ci sono in più 20,00 €'), findsOneWidget);
+    expect(find.textContaining('in attesa -30,00 € già contati · uguale nell\'app'), findsOneWidget);
+    expect(find.textContaining('1 in attesa (già scalato)'), findsWidgets);
+    // 500 - 30 in attesa = 470, la banca dice 450: correzione di -20
+    expect(find.textContaining('saldo allineato alla banca (-20,00 €)'), findsWidgets);
+    expect((await leggi(tester, () => archivio.conti().first)).single.saldoCent, 45000);
+    expect(find.text('Allinea il saldo'), findsNothing);
+    // una spesa scritta a mano dopo la lettura: la differenza si vede e "Allinea il saldo" la corregge
+    await tester.runAsync(
+      () => archivio.creaMovimento(
+        accountId: conto,
+        entrata: false,
+        importoCent: 1000,
+        data: DateTime(2026, 12, 6),
+        descrizione: 'Spesa a mano',
+      ),
+    );
+    await aspetta(tester, find.text('Allinea il saldo'));
+    expect(find.textContaining('mancano 10,00 €'), findsOneWidget);
     await tester.tap(find.text('Allinea il saldo'));
-    await aspetta(tester, find.textContaining('correzione di -20,00 €'));
-    expect((await leggi(tester, () => archivio.conti().first)).single.saldoCent, 48000);
+    await aspetta(tester, find.textContaining('correzione di +10,00 €'));
+    expect((await leggi(tester, () => archivio.conti().first)).single.saldoCent, 45000);
     await aspettaCheSparisca(tester, find.text('Allinea il saldo'));
     expect(find.text('Allinea il saldo'), findsNothing);
 

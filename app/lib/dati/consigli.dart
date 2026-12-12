@@ -130,7 +130,7 @@ class ArchivioConsigli {
             titolo: 'Il saldo di ${s.conto} non corrisponde alla banca',
             testo:
                 'La banca dice ${formattaEuro(s.attesoCent)}'
-                '${s.inAttesaCent != 0 ? ' senza le voci in attesa (${formattaEuro(s.inAttesaCent)})' : ''}, '
+                '${s.inAttesaCent != 0 ? ' con le voci in attesa (${formattaEuro(s.inAttesaCent)})' : ''}, '
                 'l\'app ${formattaEuro(s.appCent)}: '
                 '${s.differenzaCent > 0 ? 'mancano' : 'ci sono in più'} ${formattaEuro(s.differenzaCent.abs())}. '
                 'Controlla i movimenti del conto, oppure allinea il saldo dalla pagina Banca.',

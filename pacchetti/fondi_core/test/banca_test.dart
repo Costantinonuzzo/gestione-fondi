@@ -161,6 +161,10 @@ void main() {
     expect(saldoBancaLetto(contabile)!.comprendeInAttesa, isFalse);
     expect(saldoContabileBanca(contabile, attesa), 20000);
     expect(saldoContabileBanca([], attesa), isNull);
+    // l'app conta anche le voci in attesa, come Revolut: deve avere il disponibile
+    expect(saldoDisponibileBanca(disponibile, attesa), 20000);
+    expect(saldoDisponibileBanca(contabile, attesa), 6900, reason: 'contabile meno le uscite in attesa');
+    expect(saldoDisponibileBanca([], attesa), isNull);
     final oggi = DateTime(2026, 12, 8, 15);
     expect(dataInizioLettura(oggi: oggi), DateTime(2026, 9, 10));
     expect(dataInizioLettura(oggi: oggi, ultimoMovimento: DateTime(2026, 12, 5)), DateTime(2026, 12, 6));
@@ -266,5 +270,55 @@ void main() {
     expect(attesa[0].data, DateTime(2026, 12, 7));
     expect(attesa[1].descrizione, 'Bar Sport');
     expect(attesa[1].importoCent, -450);
+  });
+
+  test('movimenti in attesa da salvare: impronta con il prefisso, data del pagamento', () {
+    final t = tx(ref: 'C2', status: 'PDNG', creditor: 'Amazon', amount: '131.00', data: '2026-12-13')
+      ..['transaction_date'] = '2026-12-11'
+      ..['balance_after_transaction'] = {'amount': '69.00', 'currency': 'EUR'};
+    final esito = leggiMovimentiInAttesa([
+      tx(ref: 'C1', creditor: 'Esselunga'),
+      t,
+      tx(status: 'PDNG', creditor: 'Bar Sport', amount: '4.50', data: '2026-12-12'),
+      tx(ref: 'C3', status: 'PDNG', amount: '0.00'),
+    ]);
+    expect(esito.righeLette, 3, reason: 'conta solo le voci in attesa');
+    expect(esito.movimenti, hasLength(2));
+    final amazon = esito.movimenti.first;
+    expect(amazon.importHash, 'attesa:eb:C2');
+    expect(eInAttesa(amazon.importHash), isTrue);
+    expect(hashContabilizzato(amazon.importHash), 'eb:C2');
+    expect(amazon.importoCent, -13100);
+    expect(amazon.data, DateTime(2026, 12, 11), reason: 'il giorno del pagamento, non quello contabile');
+    expect(amazon.riga.saldoCent, isNull, reason: 'il saldo dopo una voce in attesa non e\' affidabile');
+    expect(amazon.riga.stato, 'PENDING');
+    expect(esito.movimenti[1].importHash, startsWith('attesa:eb:'));
+    // la lettura dei contabilizzati le scarta ancora
+    expect(leggiMovimentiBanca([t]).movimenti, isEmpty);
+    expect(eInAttesa('eb:C2'), isFalse);
+    expect(eInAttesa(null), isFalse);
+    expect(hashContabilizzato('eb:C2'), 'eb:C2');
+  });
+
+  test('voci in attesa diventate definitive: riferimento, importo, descrizione', () {
+    MovimentoInAttesaDaAbbinare m(String hash, String data, int cent, String descrizione) =>
+        (hash: hash, data: DateTime.parse(data), importoCent: cent, descrizione: descrizione);
+    final attese = [
+      m('attesa:eb:R1', '2026-12-10', -13100, 'Amazon'), // stesso riferimento
+      m('attesa:eb:x1', '2026-12-10', -450, 'Bar Sport'), // stesso importo, riferimento diverso
+      m('attesa:eb:x2', '2026-12-09', -2000, 'Hotel Roma'), // importo cambiato col cambio
+      m('attesa:eb:x3', '2026-12-01', -999, 'Cinema'), // nessuno: pagamento non andato a buon fine
+    ];
+    final contabilizzati = [
+      m('eb:N0', '2026-12-12', -2100, 'Hotel Roma'),
+      m('eb:R1', '2026-12-12', -13050, 'Amazon'),
+      m('eb:N1', '2026-12-11', -450, 'Bar'),
+      m('eb:N2', '2026-12-12', -5000, 'Supermercato'),
+      m('eb:N3', '2026-12-12', -999, 'Cinema'),
+    ];
+    expect(abbinaInAttesa(attese, contabilizzati), {0: 2, 1: 0, 2: 1});
+    expect(abbinaInAttesa(const [], contabilizzati), isEmpty);
+    // un importo troppo diverso non e' lo stesso pagamento
+    expect(abbinaInAttesa([m('attesa:eb:y', '2026-12-10', -1000, 'Hotel Roma')], contabilizzati), isEmpty);
   });
 }

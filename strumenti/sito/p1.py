@@ -118,7 +118,7 @@ FUNZIONI = '''
   <li><strong>Foto dello scontrino</strong>: il testo si legge sul dispositivo, l'importo si compila da solo e la foto resta allegata al movimento.</li>
   <li><strong>Categorie automatiche</strong> da 250 sottocategorie e dai fornitori italiani più comuni; quelle "da smistare" le confermi una volta e l'app impara.</li>
   <li><strong>Spese in valuta</strong>: scrivi l'importo in dollari, sterline o un'altra valuta e l'app lo converte in euro al cambio BCE del giorno, tenendo l'originale nelle note.</li>
-  <li><strong>Trasferimenti</strong> tra conti, prelievi verso i Contanti, correzioni del saldo, movimenti in attesa dalla banca in grigio finché non sono contabilizzati.</li>
+  <li><strong>Trasferimenti</strong> tra conti, prelievi verso i Contanti, correzioni del saldo, movimenti in attesa dalla banca già scalati dal saldo come su Revolut, che rientrano se il pagamento non va a buon fine.</li>
   <li><strong>Ricerca e filtri</strong> per periodo, conto, categoria, importo; etichette; esportazione in CSV, Excel e PDF per 1, 3, 6 o 12 mesi.</li>
   <li><strong>Spese detraibili</strong>: farmacia, visite, scuola e le altre voci utili per il 730, pronte da esportare.</li>
 </ul>

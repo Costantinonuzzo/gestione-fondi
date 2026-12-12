@@ -355,7 +355,6 @@ class _MovimentiState extends State<Movimenti> {
                     children: [
                       sezione,
                       if (tutti.isNotEmpty) filtri,
-                      if (_filtro.vuoto) const InAttesa(),
                       Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
@@ -371,7 +370,6 @@ class _MovimentiState extends State<Movimenti> {
                   );
                 }
                 final righe = <Widget>[sezione, filtri];
-                if (_filtro.vuoto) righe.add(const InAttesa());
                 if (!_filtro.vuoto) {
                   final totali = TotaliRicerca(elenco);
                   righe.add(
@@ -423,71 +421,10 @@ class _MovimentiState extends State<Movimenti> {
   }
 }
 
-/// Movimenti che la banca mostra ma non ha ancora contabilizzato: si vedono
-/// in cima, in grigio, e diventano movimenti veri quando la banca li registra.
-class InAttesa extends StatefulWidget {
-  const InAttesa({super.key});
-
-  @override
-  State<InAttesa> createState() => _InAttesaState();
-}
-
-class _InAttesaState extends State<InAttesa> {
-  Stream<List<VoceInAttesa>>? _stream;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _stream ??= Servizi.of(context).archivio.inAttesa();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<VoceInAttesa>>(
-      stream: _stream,
-      builder: (context, s) {
-        final elenco = s.data ?? const <VoceInAttesa>[];
-        if (elenco.isEmpty) return const SizedBox.shrink();
-        final schema = Theme.of(context).colorScheme;
-        final totale = elenco.fold<int>(0, (t, m) => t + m.importoCent);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Tooltip(
-                message:
-                    'La banca li ha già visti ma non li ha ancora registrati: possono cambiare. '
-                    'Non contano nei totali finché non diventano movimenti.',
-                child: Text('In attesa · ${euro(totale)}', style: Theme.of(context).textTheme.labelLarge),
-              ),
-            ),
-            for (final m in elenco)
-              ListTile(
-                dense: true,
-                leading: Icon(Icons.hourglass_top, color: schema.onSurfaceVariant),
-                title: Text(
-                  m.descrizione,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: schema.onSurfaceVariant),
-                ),
-                subtitle: Text('${dataBreve(m.data)} · ${m.conto} · non ancora contabilizzato'),
-                trailing: Text(
-                  euro(m.importoCent),
-                  style: TextStyle(
-                    color: schema.onSurfaceVariant,
-                    fontStyle: FontStyle.italic,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
+/// Spiegazione dei movimenti in attesa, uguale in elenco e nella scheda.
+const testoInAttesa =
+    'In attesa: la banca non l\'ha ancora contabilizzato, ma è già scalato dal saldo come su Revolut. '
+    'Se il pagamento non va a buon fine sparisce e i soldi rientrano.';
 
 class RigaVoce extends StatelessWidget {
   const RigaVoce(this.m, {super.key, this.albero, this.onTap, this.onLongPress, this.selezionato});
@@ -511,6 +448,7 @@ class RigaVoce extends StatelessWidget {
             m.descrizione == ArchivioInteressiDeposito.descrizioneAllineamento);
     final colore = giroconto ? schema.onSurfaceVariant : (m.importoCent < 0 ? schema.error : schema.primary);
     final dettagli = [
+      if (m.inAttesa) 'In attesa',
       if (correzione)
         'Correzione del saldo'
       else if (giroconto)
@@ -554,6 +492,19 @@ class RigaVoce extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (m.inAttesa)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Tooltip(
+                message: testoInAttesa,
+                child: Icon(
+                  Icons.hourglass_top,
+                  size: 16,
+                  color: schema.onSurfaceVariant,
+                  semanticLabel: 'In attesa',
+                ),
+              ),
+            ),
           if (m.numeroScontrini > 0)
             Padding(
               padding: const EdgeInsets.only(right: 6),
@@ -562,7 +513,11 @@ class RigaVoce extends StatelessWidget {
                 child: Icon(Icons.receipt_outlined, size: 16, color: schema.onSurfaceVariant),
               ),
             ),
-          Text(euro(m.importoCent), style: Theme.of(context).textTheme.titleSmall?.copyWith(color: colore)),
+          Text(
+            euro(m.importoCent),
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: colore, fontStyle: m.inAttesa ? FontStyle.italic : null),
+          ),
         ],
       ),
     );
