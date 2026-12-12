@@ -8,6 +8,8 @@
 <link rel="canonical" href="https://costantinonuzzo.github.io/gestione-fondi/termini.html">
 <link rel="icon" href="img/icona.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icona.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#3d63c9">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Termini di servizio · Gestione Fondi">
@@ -17,50 +19,66 @@
 <meta property="og:locale" content="it_IT">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="stile.css">
+<script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.tema=t}catch(e){}</script>
 </head>
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
+<div class="progresso" aria-hidden="true"></div>
 <header class="sito">
   <div class="contenitore">
     <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
-    <nav class="principale" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <nav class="principale" id="navigazione" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="calcoli.html">Calcoli</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <div class="azioni">
+      <button class="icona-b cerca-b" type="button" data-apri-ricerca aria-label="Cerca nel sito"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="parola">Cerca</span><kbd>/</kbd></button>
+      <button class="icona-b" type="button" id="tema" aria-label="Tema: come il sistema. Cambia tema"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><svg class="sole" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <button class="icona-b" type="button" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
 </header>
 <main id="contenuto">
-  <div class="contenitore stretto">
+  <div class="contenitore">
+<div class="con-indice">
+<div class="testa">
 
 <h1>Termini di servizio</h1>
 <p class="data">Ultimo aggiornamento: 10 dicembre 2026</p>
 
 <p>Usando Gestione Fondi accetti queste condizioni. Sono scritte in modo semplice perché vogliamo che siano chiare, non perché siano meno vincolanti.</p>
 
-<h2>1. Cos'è l'app</h2>
+</div>
+<aside class="laterale">
+<nav class="indice" aria-label="In questa pagina"><strong>In questa pagina</strong>
+<ol><li><a href="#1-cos-e-l-app">1. Cos&#x27;è l&#x27;app</a></li><li><a href="#2-nessuna-consulenza-finanziaria">2. Nessuna consulenza finanziaria</a></li><li><a href="#3-il-tuo-account">3. Il tuo account</a></li><li><a href="#4-collegamento-con-la-banca">4. Collegamento con la banca</a></li><li><a href="#5-spazio-di-coppia">5. Spazio di coppia</a></li><li><a href="#6-uso-corretto">6. Uso corretto</a></li><li><a href="#7-disponibilita-e-responsabilita">7. Disponibilità e responsabilità</a></li><li><a href="#8-proprieta">8. Proprietà</a></li><li><a href="#9-modifiche-e-legge-applicabile">9. Modifiche e legge applicabile</a></li></ol></nav>
+</aside>
+<div class="testo">
+<h2 id="1-cos-e-l-app">1. Cos'è l'app</h2>
 <p>Gestione Fondi è uno strumento per registrare e analizzare le proprie finanze personali e di coppia: conti, movimenti, scadenze, budget, risparmi, prestiti e investimenti. È gratuita e viene offerta così com'è.</p>
 
-<h2>2. Nessuna consulenza finanziaria</h2>
+<h2 id="2-nessuna-consulenza-finanziaria">2. Nessuna consulenza finanziaria</h2>
 <p>Previsioni, consigli, punteggi, confronti fra piani bancari, calcoli su mutui, tasse e investimenti sono informazioni di carattere generale, calcolate dai dati che inserisci con regole pubbliche e semplificate. <strong>Non sono consulenza finanziaria, fiscale o legale</strong> e possono contenere errori o non tenere conto della tua situazione. Prima di decidere su soldi, tasse o investimenti verifica con la tua banca, un consulente o il tuo commercialista.</p>
 
-<h2>3. Il tuo account</h2>
+<h2 id="3-il-tuo-account">3. Il tuo account</h2>
 <p>Sei responsabile della password e di chi ha accesso ai tuoi dispositivi. Puoi uscire, cambiare password o cancellare l'account in ogni momento da Profilo. Con la cancellazione i dati vengono eliminati come descritto nell'<a href="privacy.html">informativa sulla privacy</a>.</p>
 
-<h2>4. Collegamento con la banca</h2>
+<h2 id="4-collegamento-con-la-banca">4. Collegamento con la banca</h2>
 <p>Il collegamento con la banca è facoltativo, in sola lettura e si basa sul tuo consenso tramite un intermediario autorizzato (PSD2). L'app non può mai disporre pagamenti o spostare soldi. Il consenso scade da solo dopo al massimo 180 giorni e puoi revocarlo prima.</p>
 
-<h2>5. Spazio di coppia</h2>
+<h2 id="5-spazio-di-coppia">5. Spazio di coppia</h2>
 <p>Invitando un'altra persona nello spazio di coppia le dai accesso ai dati di quello spazio. Invita solo persone di cui ti fidi. Se cancelli il tuo account, lo spazio passa all'altra persona.</p>
 
-<h2>6. Uso corretto</h2>
+<h2 id="6-uso-corretto">6. Uso corretto</h2>
 <p>Non usare l'app per attività illecite, non tentare di accedere ai dati di altri e non sovraccaricare i server. In caso di abuso l'account può essere sospeso.</p>
 
-<h2>7. Disponibilità e responsabilità</h2>
+<h2 id="7-disponibilita-e-responsabilita">7. Disponibilità e responsabilità</h2>
 <p>L'app è un progetto personale, offerto gratuitamente: può avere interruzioni, errori o cambiamenti, e il servizio potrebbe un giorno chiudere con un preavviso ragionevole che ti permetta di esportare i dati. Nei limiti consentiti dalla legge, lo sviluppatore non risponde di perdite economiche dovute a errori nei calcoli, a decisioni prese sulla base dell'app o all'indisponibilità del servizio. Ti consigliamo di fare backup regolari (Profilo › Backup).</p>
 
-<h2>8. Proprietà</h2>
+<h2 id="8-proprieta">8. Proprietà</h2>
 <p>I tuoi dati restano tuoi. Il codice dell'app è pubblicato su GitHub e resta di proprietà dello sviluppatore, salvo diversa licenza indicata nel repository.</p>
 
-<h2>9. Modifiche e legge applicabile</h2>
+<h2 id="9-modifiche-e-legge-applicabile">9. Modifiche e legge applicabile</h2>
 <p>Questi termini possono cambiare: la versione aggiornata viene pubblicata qui con la data. Si applica la legge italiana; per i consumatori restano valide le tutele del paese di residenza.</p>
-
+</div>
+</div>
   </div>
 </main>
 <footer class="sito">
@@ -73,5 +91,13 @@
     <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
   </div>
 </footer>
+<button class="sopra" type="button" aria-label="Torna in alto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+<dialog id="ricerca" class="ricerca" aria-label="Cerca nel sito">
+  <div class="ricerca-testa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Cerca nel sito…" aria-label="Cerca nel sito" autocomplete="off"><kbd>Esc</kbd><button class="chiudi" type="button" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <ol class="risultati" aria-live="polite"></ol>
+  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, domande e pagine.</span></div>
+</dialog>
+
+<script src="sito.js" defer></script>
 </body>
 </html>

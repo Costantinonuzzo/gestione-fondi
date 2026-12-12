@@ -8,6 +8,8 @@
 <link rel="canonical" href="https://costantinonuzzo.github.io/gestione-fondi/collegamento-banca.html">
 <link rel="icon" href="img/icona.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icona.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#3d63c9">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Collegamento con la banca · Gestione Fondi">
@@ -17,22 +19,37 @@
 <meta property="og:locale" content="it_IT">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="stile.css">
+<script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.tema=t}catch(e){}</script>
 </head>
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
+<div class="progresso" aria-hidden="true"></div>
 <header class="sito">
   <div class="contenitore">
     <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
-    <nav class="principale" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <nav class="principale" id="navigazione" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="calcoli.html">Calcoli</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <div class="azioni">
+      <button class="icona-b cerca-b" type="button" data-apri-ricerca aria-label="Cerca nel sito"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="parola">Cerca</span><kbd>/</kbd></button>
+      <button class="icona-b" type="button" id="tema" aria-label="Tema: come il sistema. Cambia tema"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><svg class="sole" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <button class="icona-b" type="button" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
 </header>
 <main id="contenuto">
-  <div class="contenitore stretto">
+  <div class="contenitore">
+<div class="con-indice">
+<div class="testa">
 
 <h1>Collegamento con la banca</h1>
 <p class="data">Facoltativo, in sola lettura, basato sul tuo consenso. In questa fase è disponibile su richiesta.</p>
 
-<h2>Cosa fa</h2>
+</div>
+<aside class="laterale">
+<nav class="indice" aria-label="In questa pagina"><strong>In questa pagina</strong>
+<ol><li><a href="#cosa-fa">Cosa fa</a></li><li><a href="#il-consenso">Il consenso</a></li><li><a href="#perche-su-richiesta-e-le-due-strade">Perché &quot;su richiesta&quot;, e le due strade</a></li><li><a href="#chiave-propria">Usa la tua applicazione Enable Banking</a></li><li><a href="#come-si-collega-quando-e-abilitato">Come si collega (quando è abilitato)</a></li><li><a href="#problemi-comuni">Problemi comuni</a></li><li><a href="#per-chi-installa-l-app-per-conto-proprio">Per chi installa l&#x27;app per conto proprio</a></li></ol></nav>
+</aside>
+<div class="testo">
+<h2 id="cosa-fa">Cosa fa</h2>
 <p>Con il collegamento l'app legge da sola saldo e movimenti del conto, senza scaricare l'estratto conto. Passa per <strong>Enable Banking</strong>, un intermediario autorizzato secondo la direttiva europea sui pagamenti (PSD2): sei tu a dare il consenso alla tua banca, nella pagina della banca, e l'app riceve solo il permesso di leggere.</p>
 <ul class="pulita">
   <li>I movimenti contabilizzati arrivano a ogni apertura dell'app (al massimo ogni 4 ore, o subito con "Aggiorna ora") e passano dalle stesse regole dell'estratto conto: categorie automatiche, scadenze riconosciute, nessun doppione.</li>
@@ -41,14 +58,14 @@
   <li>L'app <strong>non può</strong> fare pagamenti, bonifici o spostare soldi: il consenso è solo di lettura.</li>
 </ul>
 
-<h2>Il consenso</h2>
+<h2 id="il-consenso">Il consenso</h2>
 <ul>
   <li>Dura al massimo <strong>180 giorni</strong> (alcune banche meno). Quattordici giorni prima l'app propone "Rinnova consenso".</li>
   <li>Lo revochi quando vuoi da Movimenti › Banca › <strong>Scollega</strong>, o dalla tua banca. Scollegando, i movimenti già importati restano.</li>
   <li>In coppia, il conto cointestato collegato da una persona è collegato per entrambe: non va rifatto.</li>
 </ul>
 
-<h2>Perché "su richiesta", e le due strade</h2>
+<h2 id="perche-su-richiesta-e-le-due-strade">Perché "su richiesta", e le due strade</h2>
 <p>L'app usa Enable Banking nella modalità gratuita per uso personale, che permette di leggere soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo la pagina Banca nell'app avvisa che il collegamento diretto è su richiesta, e offre due strade:</p>
 <ul>
   <li><strong>Usa la tua applicazione Enable Banking</strong> (consigliata, gratuita): crei la tua applicazione su Enable Banking, colleghi i tuoi conti e incolli nell'app il suo ID e la sua chiave. Da quel momento leggi i tuoi conti da solo, senza passare da nessuno. I passi sono nella sezione qui sotto e dentro l'app.</li>
@@ -68,7 +85,7 @@
 <div class="nota"><p><strong>Dove va la chiave.</strong> Viaggia cifrata verso il server dell'app, che la prova con Enable Banking e la salva cifrata; non compare più in chiaro e nessun altro utente può leggerla. Puoi rimuoverla quando vuoi da "Gestisci": i conti collegati con quella applicazione si scollegano, i movimenti già importati restano.</p></div>
 <div class="nota ok"><p><strong>Nel frattempo</strong> l'importazione dell'estratto conto fa lo stesso lavoro con qualunque banca: Revolut è riconosciuto subito, per le altre indichi una volta quali colonne sono data, descrizione e importo. Revolut: conto › Estratto conto › Excel o CSV, poi Movimenti › Importa estratto conto.</p></div>
 
-<h2>Come si collega (quando è abilitato)</h2>
+<h2 id="come-si-collega-quando-e-abilitato">Come si collega (quando è abilitato)</h2>
 <ol class="passi">
   <li>Movimenti › <strong>Banca</strong> (oppure Profilo › Collegamento con la banca) e <strong>Collega</strong> sul conto dell'app.</li>
   <li>Scegli il paese e la banca (ci sono tutti i paesi europei; per Revolut con IBAN LT scegli "Lituania") e dai il consenso nella pagina che si apre.</li>
@@ -76,17 +93,18 @@
 </ol>
 <p>Se sul conto c'erano già movimenti importati dall'estratto, la prima lettura parte dal giorno dopo l'ultimo, così non si creano doppioni.</p>
 
-<h2>Problemi comuni</h2>
-<details><summary>"Il server non è ancora pronto" o "Nessuna connessione con il server"</summary><p>La funzione che parla con la banca non risponde: riprova fra qualche minuto. Se continua, manda una segnalazione dal Profilo.</p></details>
-<details><summary>Errore della banca durante il consenso, o nessun conto autorizzato</summary><p>Nella modalità attuale il conto deve essere abilitato prima: con la tua applicazione Enable Banking (vedi sopra) oppure da chi gestisce l'app (sotto il conto compare <strong>Chiedi l'abilitazione</strong>). Se usi la tua applicazione, controlla di aver fatto "Activate by linking accounts" proprio con quel conto. Intanto usa l'estratto conto.</p></details>
-<details><summary>"Enable Banking non riconosce questa coppia ID e chiave"</summary><p>L'ID è il nome del file .pem senza ".pem", e la chiave è tutto il contenuto di quel file, comprese le righe BEGIN e END. Se hai creato più applicazioni, ID e chiave devono essere della stessa.</p></details>
-<details><summary>Il saldo nell'app è diverso da quello della banca</summary><p>Alcune banche (Revolut, per esempio) comunicano il saldo <em>disponibile</em>, da cui hanno già tolto i pagamenti con carta ancora in attesa, mentre l'app registra solo i movimenti contabilizzati e mostra le voci in attesa a parte, in grigio. L'app ne tiene conto: il saldo si allinea ai soli movimenti contabilizzati, così quando un pagamento in attesa viene registrato il saldo non scende due volte. A ogni lettura la pagina Banca mostra "Saldo della banca" accanto a quello dell'app: se non corrispondono e non ci sono voci in attesa, l'app scrive da sola una correzione "Allineamento al saldo della banca" (la vedi tra i movimenti); se ci sono voci in attesa, te lo segnala nel Cruscotto e lo allinei tu con <strong>Allinea il saldo</strong>, dopo aver controllato i movimenti.</p></details>
-<details><summary>"Consenso scaduto"</summary><p>Sono passati i giorni concessi dalla banca: premi <strong>Ricollega</strong> e dai di nuovo il consenso.</p></details>
-<details><summary>Movimenti doppi dopo il collegamento</summary><p>Non dovrebbe succedere: l'app confronta data, importo e descrizione. Se vedi un doppione, segnalalo con i due movimenti coinvolti.</p></details>
+<h2 id="problemi-comuni">Problemi comuni</h2>
+<details id="il-server-non-e-ancora-pronto-o-nessuna-connessione-con-il-s"><summary>"Il server non è ancora pronto" o "Nessuna connessione con il server"</summary><p>La funzione che parla con la banca non risponde: riprova fra qualche minuto. Se continua, manda una segnalazione dal Profilo.</p></details>
+<details id="errore-della-banca-durante-il-consenso-o-nessun-conto-autori"><summary>Errore della banca durante il consenso, o nessun conto autorizzato</summary><p>Nella modalità attuale il conto deve essere abilitato prima: con la tua applicazione Enable Banking (vedi sopra) oppure da chi gestisce l'app (sotto il conto compare <strong>Chiedi l'abilitazione</strong>). Se usi la tua applicazione, controlla di aver fatto "Activate by linking accounts" proprio con quel conto. Intanto usa l'estratto conto.</p></details>
+<details id="enable-banking-non-riconosce-questa-coppia-id-e-chiave"><summary>"Enable Banking non riconosce questa coppia ID e chiave"</summary><p>L'ID è il nome del file .pem senza ".pem", e la chiave è tutto il contenuto di quel file, comprese le righe BEGIN e END. Se hai creato più applicazioni, ID e chiave devono essere della stessa.</p></details>
+<details id="il-saldo-nell-app-e-diverso-da-quello-della-banca"><summary>Il saldo nell'app è diverso da quello della banca</summary><p>Alcune banche (Revolut, per esempio) comunicano il saldo <em>disponibile</em>, da cui hanno già tolto i pagamenti con carta ancora in attesa, mentre l'app registra solo i movimenti contabilizzati e mostra le voci in attesa a parte, in grigio. L'app ne tiene conto: il saldo si allinea ai soli movimenti contabilizzati, così quando un pagamento in attesa viene registrato il saldo non scende due volte. A ogni lettura la pagina Banca mostra "Saldo della banca" accanto a quello dell'app: se non corrispondono e non ci sono voci in attesa, l'app scrive da sola una correzione "Allineamento al saldo della banca" (la vedi tra i movimenti); se ci sono voci in attesa, te lo segnala nel Cruscotto e lo allinei tu con <strong>Allinea il saldo</strong>, dopo aver controllato i movimenti.</p></details>
+<details id="consenso-scaduto"><summary>"Consenso scaduto"</summary><p>Sono passati i giorni concessi dalla banca: premi <strong>Ricollega</strong> e dai di nuovo il consenso.</p></details>
+<details id="movimenti-doppi-dopo-il-collegamento"><summary>Movimenti doppi dopo il collegamento</summary><p>Non dovrebbe succedere: l'app confronta data, importo e descrizione. Se vedi un doppione, segnalalo con i due movimenti coinvolti.</p></details>
 
-<h2>Per chi installa l'app per conto proprio</h2>
+<h2 id="per-chi-installa-l-app-per-conto-proprio">Per chi installa l'app per conto proprio</h2>
 <p>Il codice è pubblico. Chi vuole far girare la propria copia dell'app con il proprio progetto Supabase e la propria applicazione Enable Banking trova i passi (chiavi, secret, pubblicazione della funzione) nella guida tecnica <a href="https://github.com/Costantinonuzzo/gestione-fondi/blob/main/docs/collegamento-banca.md">collegamento-banca.md</a> su GitHub.</p>
-
+</div>
+</div>
   </div>
 </main>
 <footer class="sito">
@@ -99,5 +117,13 @@
     <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
   </div>
 </footer>
+<button class="sopra" type="button" aria-label="Torna in alto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+<dialog id="ricerca" class="ricerca" aria-label="Cerca nel sito">
+  <div class="ricerca-testa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Cerca nel sito…" aria-label="Cerca nel sito" autocomplete="off"><kbd>Esc</kbd><button class="chiudi" type="button" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <ol class="risultati" aria-live="polite"></ol>
+  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, domande e pagine.</span></div>
+</dialog>
+
+<script src="sito.js" defer></script>
 </body>
 </html>

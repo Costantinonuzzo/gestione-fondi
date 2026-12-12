@@ -192,7 +192,11 @@ BANCA = '''
 DOMANDE = '''
 <h1>Domande frequenti</h1>
 <p class="data">Le risposte brevi. Per il resto c'è la <a href="come-iniziare.html">guida</a> e la pagina <a href="assistenza.html">Assistenza</a>.</p>
+<form class="filtro" role="search"><input type="search" data-filtro="elenco-domande" placeholder="Cerca una domanda: password, banca, coppia…" aria-label="Cerca tra le domande"><span class="conteggio" aria-live="polite"></span></form>
+<div class="comandi"><button class="bottone contorno piccolo" type="button" data-apri-tutte>Apri tutte</button><button class="bottone contorno piccolo" type="button" data-chiudi-tutte>Chiudi tutte</button></div>
+<p class="vuoto vuoto-filtro nascosto">Nessuna domanda con queste parole. Prova la <a href="come-iniziare.html">guida</a> o scrivici da <a href="assistenza.html">Assistenza</a>.</p>
 
+<div id="elenco-domande">
 <h2>L'app</h2>
 <details><summary>Quanto costa?</summary><p>Niente. È un progetto personale, gratuito, senza pubblicità, senza abbonamenti e senza tracciamento.</p></details>
 <details><summary>Su quali dispositivi funziona?</summary><p>Android (7.0 o più recente) e Windows (10 o 11, 64 bit), con lo stesso account su tutti. iPhone e Mac non ancora. <a href="scarica.html">Scarica e installa</a>.</p></details>
@@ -226,4 +230,5 @@ DOMANDE = '''
 <details><summary>Quanto sono affidabili previsioni, consigli e calcoli?</summary><p>Sono calcolati dai tuoi dati con regole pubbliche e semplificate (per esempio le aliquote IRPEF 2026 o la formula della rata alla francese). Aiutano a orientarsi e vengono controllati con test automatici, ma possono sbagliare o non tenere conto della tua situazione: <strong>non sono consulenza finanziaria o fiscale</strong>.</p></details>
 <details><summary>Perché "Quanto posso spendere" è più basso del saldo?</summary><p>Perché toglie le scadenze fino al prossimo stipendio, la quota del piano di risparmio e tiene fuori deposito, salvadanai e soldi promessi agli obiettivi. È quello che puoi spendere senza compromettere il resto.</p></details>
 <details><summary>Da dove vengono i tassi dei depositi e i cambi?</summary><p>I canoni e i tassi dei piani Revolut sono quelli pubblicati da Revolut alla data indicata nell'app e li puoi cambiare a mano; i cambi arrivano ogni giorno dalla Banca Centrale Europea; l'inflazione da ISTAT e BCE, con la data accanto.</p></details>
+</div>
 '''

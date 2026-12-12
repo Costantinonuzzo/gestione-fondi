@@ -8,6 +8,8 @@
 <link rel="canonical" href="https://costantinonuzzo.github.io/gestione-fondi/scarica.html">
 <link rel="icon" href="img/icona.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icona.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#3d63c9">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Scarica e installa · Gestione Fondi">
@@ -17,27 +19,45 @@
 <meta property="og:locale" content="it_IT">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="stile.css">
+<script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.tema=t}catch(e){}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Gestione Fondi", "operatingSystem": "Android 7.0+, Windows 10/11", "applicationCategory": "FinanceApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "description": "Scarica Gestione Fondi per Android (APK) e Windows (installer o versione portatile), con le istruzioni per installare e aggiornare.", "url": "https://costantinonuzzo.github.io/gestione-fondi/", "inLanguage": "it", "downloadUrl": "https://github.com/Costantinonuzzo/gestione-fondi/releases/latest"}</script>
 </head>
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
+<div class="progresso" aria-hidden="true"></div>
 <header class="sito">
   <div class="contenitore">
     <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
-    <nav class="principale" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html" aria-current="page">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <nav class="principale" id="navigazione" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html" aria-current="page">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="calcoli.html">Calcoli</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <div class="azioni">
+      <button class="icona-b cerca-b" type="button" data-apri-ricerca aria-label="Cerca nel sito"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="parola">Cerca</span><kbd>/</kbd></button>
+      <button class="icona-b" type="button" id="tema" aria-label="Tema: come il sistema. Cambia tema"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><svg class="sole" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <button class="icona-b" type="button" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
 </header>
 <main id="contenuto">
-  <div class="contenitore stretto">
+  <div class="contenitore">
+<div class="con-indice">
+<div class="testa">
 
 <h1>Scarica e installa</h1>
 <p class="data">L'app è gratuita. Si scarica da GitHub, dove viene pubblicata ogni versione.</p>
+<p class="nota ok" id="dispositivo" hidden></p>
+<p class="piccolo-testo" id="release-info" hidden></p>
 
 <div class="griglia">
-  <div class="carta"><span class="icona">🤖</span><h3>Android</h3><p>Android 7.0 o più recente.</p><div class="bottoni"><a class="bottone" href="https://github.com/Costantinonuzzo/gestione-fondi/releases/latest/download/GestioneFondi-Android.apk">Scarica l'APK</a></div></div>
-  <div class="carta"><span class="icona">🪟</span><h3>Windows</h3><p>Windows 10 o 11 a 64 bit.</p><div class="bottoni"><a class="bottone" href="https://github.com/Costantinonuzzo/gestione-fondi/releases/latest/download/GestioneFondi-Setup.exe">Scarica l'installer</a> <a class="bottone contorno" href="https://github.com/Costantinonuzzo/gestione-fondi/releases/latest/download/GestioneFondi-Windows.zip">Versione portatile (zip)</a></div></div>
+  <div class="carta" data-so="android"><span class="icona">🤖</span><h3>Android</h3><p>Android 7.0 o più recente.</p><div class="bottoni"><a class="bottone" href="https://github.com/Costantinonuzzo/gestione-fondi/releases/latest/download/GestioneFondi-Android.apk">Scarica l'APK</a></div></div>
+  <div class="carta" data-so="windows"><span class="icona">🪟</span><h3>Windows</h3><p>Windows 10 o 11 a 64 bit.</p><div class="bottoni"><a class="bottone" href="https://github.com/Costantinonuzzo/gestione-fondi/releases/latest/download/GestioneFondi-Setup.exe">Scarica l'installer</a> <a class="bottone contorno" href="https://github.com/Costantinonuzzo/gestione-fondi/releases/latest/download/GestioneFondi-Windows.zip">Versione portatile (zip)</a></div></div>
 </div>
 <p>Tutte le versioni, con le note: <a href="https://github.com/Costantinonuzzo/gestione-fondi/releases">pagina delle release</a>.</p>
 
+</div>
+<aside class="laterale">
+<nav class="indice" aria-label="In questa pagina"><strong>In questa pagina</strong>
+<ol><li><a href="#android">Installare su Android</a></li><li><a href="#windows">Installare su Windows</a></li><li><a href="#aggiornamenti">Aggiornamenti</a></li><li><a href="#requisiti">Requisiti e note</a></li></ol></nav>
+</aside>
+<div class="testo">
 <h2 id="android">Installare su Android</h2>
 <ol class="passi">
   <li>Scarica il file <code>GestioneFondi-Android.apk</code> dal telefono.</li>
@@ -59,6 +79,7 @@
 <p>Quando esce una versione nuova, nel <strong>Profilo</strong> compare un avviso con il link per scaricarla. Basta installarla sopra quella che hai: le impostazioni e i dati restano. Le novità di ogni versione sono nella pagina <a href="novita.html">Novità</a>.</p>
 
 <h2 id="requisiti">Requisiti e note</h2>
+<div class="tabella">
 <table>
   <tr><th>Android</th><td>Versione 7.0 o successiva. Serve la connessione per registrarsi e sincronizzare; per il resto l'app funziona anche offline.</td></tr>
   <tr><th>Windows</th><td>Windows 10 o 11 a 64 bit. L'installer non richiede permessi di amministratore.</td></tr>
@@ -66,8 +87,10 @@
   <tr><th>Account</th><td>Email e password. Un account funziona su tutti i tuoi dispositivi. In questa fase di prova le registrazioni possono essere momentaneamente chiuse: se vedi il messaggio, riprova più avanti o chiedi un invito.</td></tr>
   <tr><th>Dove stanno i dati</th><td>Sul dispositivo e su un server nell'Unione Europea. <a href="privacy.html">Informativa sulla privacy</a>.</td></tr>
 </table>
+</div>
 <p>Il codice dell'app è pubblico: ogni versione viene compilata e pubblicata automaticamente da <a href="https://github.com/Costantinonuzzo/gestione-fondi/actions">GitHub Actions</a>, così puoi verificare che il file che scarichi corrisponda al codice.</p>
-
+</div>
+</div>
   </div>
 </main>
 <footer class="sito">
@@ -80,5 +103,13 @@
     <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
   </div>
 </footer>
+<button class="sopra" type="button" aria-label="Torna in alto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+<dialog id="ricerca" class="ricerca" aria-label="Cerca nel sito">
+  <div class="ricerca-testa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Cerca nel sito…" aria-label="Cerca nel sito" autocomplete="off"><kbd>Esc</kbd><button class="chiudi" type="button" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <ol class="risultati" aria-live="polite"></ol>
+  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, domande e pagine.</span></div>
+</dialog>
+
+<script src="sito.js" defer></script>
 </body>
 </html>

@@ -2,6 +2,7 @@
 NOVITA = '''
 <h1>Novità</h1>
 <p class="data">Cosa è cambiato, versione dopo versione. Il numero della versione è in Profilo › App; l'elenco completo dei file è nella <a href="https://github.com/Costantinonuzzo/gestione-fondi/releases">pagina delle release</a>.</p>
+<div class="nota" id="ultime-release" hidden><p><strong>Ultime versioni pubblicate</strong> (da GitHub, in tempo reale)</p><ul></ul></div>
 
 <h2>12 dicembre 2026 <span class="etichetta">versioni 98–101</span></h2>
 <ul>

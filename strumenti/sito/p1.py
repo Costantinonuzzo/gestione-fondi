@@ -16,8 +16,24 @@ INDEX = f'''
     </div>
     <p class="piccolo">Gratuita, senza pubblicità e senza tracciamento. È una versione di prova: le registrazioni possono essere momentaneamente chiuse. <a href="scarica.html" style="color:#fff">Istruzioni per installare</a>.</p>
   </div>
-  <img src="img/schermate/cruscotto.png" alt="Il Cruscotto dell'app sul telefono: saldo disponibile, quanto posso spendere, scadenze in arrivo" width="360" height="780">
+  <div class="vetrina">
+    <div class="telefono"><img id="eroe-img" src="img/schermate/cruscotto.png" alt="Il Cruscotto dell'app sul telefono: saldo disponibile, quanto posso spendere, scadenze in arrivo" width="360" height="780"></div>
+    <div class="schede" data-eroe role="tablist" aria-label="Schermate dell'app">
+      <button type="button" role="tab" aria-selected="true" data-img="img/schermate/cruscotto.png" data-alt="Il Cruscotto dell'app sul telefono: saldo disponibile, quanto posso spendere, scadenze in arrivo">Cruscotto</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/movimenti.png" data-alt="Elenco dei movimenti con categorie e filtri">Movimenti</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/scadenze.png" data-alt="Scadenze raggruppate per settore">Scadenze</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/analisi.png" data-alt="Analisi del mese con le spese per categoria">Analisi</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/salute.png" data-alt="Salute finanziaria con i sette indicatori">Salute</button>
+    </div>
+  </div>
 </section>
+
+<div class="numeri" aria-label="In numeri">
+  <div class="numero"><b>250</b><span>sottocategorie assegnate da sole</span></div>
+  <div class="numero"><b>25</b><span>settori di scadenze riconosciute, 128 voci</span></div>
+  <div class="numero"><b>12</b><span>strumenti di calcolo finanziario</span></div>
+  <div class="numero"><b>0 €</b><span>gratuita, senza pubblicità né tracciamento</span></div>
+</div>
 
 <h2 id="cosa-fa">Cosa fa</h2>
 <div class="griglia">
@@ -55,6 +71,10 @@ INDEX = f'''
   <div class="nota ok"><p><strong>I dati sono tuoi.</strong> Stanno sul tuo dispositivo e su un server nell'Unione Europea, visibili solo a te e alla persona con cui condividi lo spazio di coppia. Li esporti quando vuoi e li cancelli in un tocco. <a href="privacy.html">Informativa sulla privacy</a>.</p></div>
 </div>
 
+<div class="griglia">
+  <div class="carta azione"><span class="icona">🧮</span><h3>Prova i calcoli dell'app, qui sul sito</h3><p>Regola 50/30/20, fondo di emergenza su misura, proiezione dei risparmi al netto dell'inflazione, rata del mutuo: stesse formule dell'app, senza installare niente.</p><div class="bottoni"><a class="bottone chiaro" href="calcoli.html">Apri i calcolatori</a></div></div>
+</div>
+
 <h2 id="domande">Domande frequenti</h2>
 <details><summary>Devo collegare la banca?</summary><p>No. Puoi importare l'estratto conto, scrivere i movimenti a mano o fotografare gli scontrini. Il collegamento diretto è facoltativo e, in questa fase, disponibile su richiesta. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
 <details><summary>Quanto costa?</summary><p>Niente. È un progetto personale, gratuito, senza pubblicità e senza abbonamenti.</p></details>
@@ -69,6 +89,8 @@ INDEX = f'''
 FUNZIONI = '''
 <h1>Tutte le funzioni</h1>
 <p class="data">Area per area, come le trovi nell'app. Le cinque aree sono Cruscotto, Movimenti, Pianifica, Analisi e Profilo.</p>
+<form class="filtro" role="search"><input type="search" data-filtro="elenco-funzioni" placeholder="Filtra le funzioni: mutuo, scontrino, coppia…" aria-label="Filtra le funzioni"><span class="conteggio" aria-live="polite"></span></form>
+<p class="vuoto vuoto-filtro nascosto">Nessuna funzione con queste parole. Prova con un termine più generico, o <a href="domande.html">cerca tra le domande</a>.</p>
 
 <div class="indice"><strong>In questa pagina</strong>
 <ol>
@@ -78,6 +100,7 @@ FUNZIONI = '''
   <li><a href="#sicurezza">Sicurezza e dati</a></li><li><a href="#ovunque">Telefono, PC e accessibilità</a></li>
 </ol></div>
 
+<div id="elenco-funzioni">
 <h2 id="cruscotto">Cruscotto</h2>
 <ul class="pulita">
   <li><strong>Saldo disponibile</strong>: i soldi davvero spendibili, senza il deposito, i salvadanai e i soldi già promessi agli obiettivi.</li>
@@ -190,15 +213,18 @@ FUNZIONI = '''
   <li>Tema chiaro e scuro.</li>
   <li><strong>Aggiornamenti</strong>: quando esce una versione nuova il Profilo lo dice e la scarichi da lì.</li>
 </ul>
+</div>
 '''
 
 SCARICA = f'''
 <h1>Scarica e installa</h1>
 <p class="data">L'app è gratuita. Si scarica da GitHub, dove viene pubblicata ogni versione.</p>
+<p class="nota ok" id="dispositivo" hidden></p>
+<p class="piccolo-testo" id="release-info" hidden></p>
 
 <div class="griglia">
-  <div class="carta"><span class="icona">🤖</span><h3>Android</h3><p>Android 7.0 o più recente.</p><div class="bottoni"><a class="bottone" href="{APK}">Scarica l'APK</a></div></div>
-  <div class="carta"><span class="icona">🪟</span><h3>Windows</h3><p>Windows 10 o 11 a 64 bit.</p><div class="bottoni"><a class="bottone" href="{EXE}">Scarica l'installer</a> <a class="bottone contorno" href="{ZIP}">Versione portatile (zip)</a></div></div>
+  <div class="carta" data-so="android"><span class="icona">🤖</span><h3>Android</h3><p>Android 7.0 o più recente.</p><div class="bottoni"><a class="bottone" href="{APK}">Scarica l'APK</a></div></div>
+  <div class="carta" data-so="windows"><span class="icona">🪟</span><h3>Windows</h3><p>Windows 10 o 11 a 64 bit.</p><div class="bottoni"><a class="bottone" href="{EXE}">Scarica l'installer</a> <a class="bottone contorno" href="{ZIP}">Versione portatile (zip)</a></div></div>
 </div>
 <p>Tutte le versioni, con le note: <a href="{REL}">pagina delle release</a>.</p>
 

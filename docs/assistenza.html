@@ -8,6 +8,8 @@
 <link rel="canonical" href="https://costantinonuzzo.github.io/gestione-fondi/assistenza.html">
 <link rel="icon" href="img/icona.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icona.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#3d63c9">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Assistenza · Gestione Fondi">
@@ -17,22 +19,37 @@
 <meta property="og:locale" content="it_IT">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="stile.css">
+<script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.tema=t}catch(e){}</script>
 </head>
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
+<div class="progresso" aria-hidden="true"></div>
 <header class="sito">
   <div class="contenitore">
     <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
-    <nav class="principale" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html" aria-current="page">Assistenza</a></nav>
+    <nav class="principale" id="navigazione" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="calcoli.html">Calcoli</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html" aria-current="page">Assistenza</a></nav>
+    <div class="azioni">
+      <button class="icona-b cerca-b" type="button" data-apri-ricerca aria-label="Cerca nel sito"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="parola">Cerca</span><kbd>/</kbd></button>
+      <button class="icona-b" type="button" id="tema" aria-label="Tema: come il sistema. Cambia tema"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><svg class="sole" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <button class="icona-b" type="button" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
 </header>
 <main id="contenuto">
-  <div class="contenitore stretto">
+  <div class="contenitore">
+<div class="con-indice">
+<div class="testa">
 
 <h1>Assistenza</h1>
 <p class="data">Gestione Fondi è un progetto personale: l'assistenza la fa chi sviluppa l'app, nel tempo che ha. Le segnalazioni vengono lette tutte.</p>
 
-<h2>Qualcosa non funziona</h2>
+</div>
+<aside class="laterale">
+<nav class="indice" aria-label="In questa pagina"><strong>In questa pagina</strong>
+<ol><li><a href="#qualcosa-non-funziona">Qualcosa non funziona</a></li><li><a href="#prima-di-segnalare">Prima di segnalare</a></li><li><a href="#cosa-viene-inviato-con-una-segnalazione">Cosa viene inviato con una segnalazione</a></li><li><a href="#richieste-e-idee">Richieste e idee</a></li><li><a href="#account-e-dati">Account e dati</a></li><li><a href="#se-non-riesci-ad-aprire-l-app">Se non riesci ad aprire l&#x27;app</a></li></ol></nav>
+</aside>
+<div class="testo">
+<h2 id="qualcosa-non-funziona">Qualcosa non funziona</h2>
 <ol class="passi">
   <li>Nell'app apri <strong>Profilo › App › Segnala un problema</strong>.</li>
   <li>Racconta <strong>cosa è successo</strong> e, se vuoi, <strong>cosa ti aspettavi</strong>. Più dettagli ci sono (quale schermata, quale movimento o conto, cosa hai toccato), prima si trova la causa.</li>
@@ -41,34 +58,37 @@
 </ol>
 <div class="nota"><p>Preferisci scrivere altrove? <strong>"Copia il testo"</strong> prepara lo stesso contenuto da incollare in un'email o in una chat.</p></div>
 
-<h2>Prima di segnalare</h2>
+<h2 id="prima-di-segnalare">Prima di segnalare</h2>
 <ul>
   <li>Controlla di avere l'<strong>ultima versione</strong>: Profilo › App mostra il numero e avvisa se c'è una versione nuova. Molti problemi sono già corretti nelle <a href="novita.html">versioni recenti</a>.</li>
   <li>Dai un'occhiata alle <a href="domande.html">domande frequenti</a> e alla <a href="come-iniziare.html">guida</a>.</li>
   <li>Problemi di sincronizzazione? Profilo › Avanzate mostra lo stato e le modifiche in attesa; "Senza connessione" nella guida spiega cosa aspettarsi.</li>
 </ul>
 
-<h2>Cosa viene inviato con una segnalazione</h2>
+<h2 id="cosa-viene-inviato-con-una-segnalazione">Cosa viene inviato con una segnalazione</h2>
+<div class="tabella">
 <table>
   <tr><th>Sempre</th><td>Il tuo testo, la versione dell'app, il sistema (Android o Windows e la versione), l'email del tuo account, la data.</td></tr>
   <tr><th>Solo se lo attivi</th><td>Il registro degli errori: messaggi tecnici dell'app degli ultimi giorni, senza i tuoi movimenti o i tuoi saldi.</td></tr>
   <tr><th>Mai</th><td>Movimenti, saldi, conti, foto degli scontrini, password.</td></tr>
 </table>
+</div>
 <p>Le segnalazioni stanno sul server dell'app, nell'Unione Europea, e servono solo a capire e correggere il problema. <a href="privacy.html">Informativa sulla privacy</a>.</p>
 
-<h2>Richieste e idee</h2>
+<h2 id="richieste-e-idee">Richieste e idee</h2>
 <p>Anche una proposta o una domanda può passare da "Segnala un problema": non è solo per gli errori. Se vuoi collegare la tua banca, scrivi quale: <a href="collegamento-banca.html">il collegamento diretto è su richiesta</a>.</p>
 
-<h2>Account e dati</h2>
+<h2 id="account-e-dati">Account e dati</h2>
 <ul>
   <li><strong>Password dimenticata</strong>: dalla pagina di accesso, "Password dimenticata" manda un codice via email.</li>
   <li><strong>Cancellare l'account</strong>: Profilo › Elimina account, oppure le <a href="cancellazione-account.html">istruzioni senza l'app</a>.</li>
   <li><strong>Esportare i dati</strong>: Cruscotto › Esporta e Profilo › Backup.</li>
 </ul>
 
-<h2>Se non riesci ad aprire l'app</h2>
+<h2 id="se-non-riesci-ad-aprire-l-app">Se non riesci ad aprire l'app</h2>
 <p>Scrivi all'indirizzo di assistenza indicato nella scheda dell'app sullo store, dall'email con cui ti sei registrato, descrivendo il dispositivo e cosa succede. Il codice dell'app è pubblico su <a href="https://github.com/Costantinonuzzo/gestione-fondi">GitHub</a>.</p>
-
+</div>
+</div>
   </div>
 </main>
 <footer class="sito">
@@ -81,5 +101,13 @@
     <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
   </div>
 </footer>
+<button class="sopra" type="button" aria-label="Torna in alto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+<dialog id="ricerca" class="ricerca" aria-label="Cerca nel sito">
+  <div class="ricerca-testa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Cerca nel sito…" aria-label="Cerca nel sito" autocomplete="off"><kbd>Esc</kbd><button class="chiudi" type="button" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <ol class="risultati" aria-live="polite"></ol>
+  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, domande e pagine.</span></div>
+</dialog>
+
+<script src="sito.js" defer></script>
 </body>
 </html>

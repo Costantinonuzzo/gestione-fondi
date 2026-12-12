@@ -8,6 +8,8 @@
 <link rel="canonical" href="https://costantinonuzzo.github.io/gestione-fondi/">
 <link rel="icon" href="img/icona.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icona.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#3d63c9">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Gestione Fondi">
@@ -17,13 +19,21 @@
 <meta property="og:locale" content="it_IT">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="stile.css">
+<script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.tema=t}catch(e){}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Gestione Fondi", "operatingSystem": "Android 7.0+, Windows 10/11", "applicationCategory": "FinanceApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "description": "Conti, spese, scadenze, risparmi e investimenti in un'app sola, da soli o in coppia. Gratuita, su Android e Windows, funziona anche offline.", "url": "https://costantinonuzzo.github.io/gestione-fondi/", "inLanguage": "it", "downloadUrl": "https://github.com/Costantinonuzzo/gestione-fondi/releases/latest"}</script>
 </head>
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
+<div class="progresso" aria-hidden="true"></div>
 <header class="sito">
   <div class="contenitore">
     <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
-    <nav class="principale" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <nav class="principale" id="navigazione" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="calcoli.html">Calcoli</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <div class="azioni">
+      <button class="icona-b cerca-b" type="button" data-apri-ricerca aria-label="Cerca nel sito"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="parola">Cerca</span><kbd>/</kbd></button>
+      <button class="icona-b" type="button" id="tema" aria-label="Tema: come il sistema. Cambia tema"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><svg class="sole" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <button class="icona-b" type="button" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
 </header>
 <main id="contenuto">
@@ -40,8 +50,24 @@
     </div>
     <p class="piccolo">Gratuita, senza pubblicità e senza tracciamento. È una versione di prova: le registrazioni possono essere momentaneamente chiuse. <a href="scarica.html" style="color:#fff">Istruzioni per installare</a>.</p>
   </div>
-  <img src="img/schermate/cruscotto.png" alt="Il Cruscotto dell'app sul telefono: saldo disponibile, quanto posso spendere, scadenze in arrivo" width="360" height="780">
+  <div class="vetrina">
+    <div class="telefono"><img id="eroe-img" src="img/schermate/cruscotto.png" alt="Il Cruscotto dell'app sul telefono: saldo disponibile, quanto posso spendere, scadenze in arrivo" width="360" height="780"></div>
+    <div class="schede" data-eroe role="tablist" aria-label="Schermate dell'app">
+      <button type="button" role="tab" aria-selected="true" data-img="img/schermate/cruscotto.png" data-alt="Il Cruscotto dell'app sul telefono: saldo disponibile, quanto posso spendere, scadenze in arrivo">Cruscotto</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/movimenti.png" data-alt="Elenco dei movimenti con categorie e filtri">Movimenti</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/scadenze.png" data-alt="Scadenze raggruppate per settore">Scadenze</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/analisi.png" data-alt="Analisi del mese con le spese per categoria">Analisi</button>
+      <button type="button" role="tab" aria-selected="false" data-img="img/schermate/salute.png" data-alt="Salute finanziaria con i sette indicatori">Salute</button>
+    </div>
+  </div>
 </section>
+
+<div class="numeri" aria-label="In numeri">
+  <div class="numero"><b>250</b><span>sottocategorie assegnate da sole</span></div>
+  <div class="numero"><b>25</b><span>settori di scadenze riconosciute, 128 voci</span></div>
+  <div class="numero"><b>12</b><span>strumenti di calcolo finanziario</span></div>
+  <div class="numero"><b>0 €</b><span>gratuita, senza pubblicità né tracciamento</span></div>
+</div>
 
 <h2 id="cosa-fa">Cosa fa</h2>
 <div class="griglia">
@@ -79,11 +105,15 @@
   <div class="nota ok"><p><strong>I dati sono tuoi.</strong> Stanno sul tuo dispositivo e su un server nell'Unione Europea, visibili solo a te e alla persona con cui condividi lo spazio di coppia. Li esporti quando vuoi e li cancelli in un tocco. <a href="privacy.html">Informativa sulla privacy</a>.</p></div>
 </div>
 
+<div class="griglia">
+  <div class="carta azione"><span class="icona">🧮</span><h3>Prova i calcoli dell'app, qui sul sito</h3><p>Regola 50/30/20, fondo di emergenza su misura, proiezione dei risparmi al netto dell'inflazione, rata del mutuo: stesse formule dell'app, senza installare niente.</p><div class="bottoni"><a class="bottone chiaro" href="calcoli.html">Apri i calcolatori</a></div></div>
+</div>
+
 <h2 id="domande">Domande frequenti</h2>
-<details><summary>Devo collegare la banca?</summary><p>No. Puoi importare l'estratto conto, scrivere i movimenti a mano o fotografare gli scontrini. Il collegamento diretto è facoltativo e, in questa fase, disponibile su richiesta. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
-<details><summary>Quanto costa?</summary><p>Niente. È un progetto personale, gratuito, senza pubblicità e senza abbonamenti.</p></details>
-<details><summary>Posso usarla sia sul telefono sia sul PC?</summary><p>Sì, con lo stesso account: i dati si sincronizzano da soli. Oggi è disponibile per Android e Windows.</p></details>
-<details><summary>Cosa vede l'altra persona della coppia?</summary><p>Solo lo spazio di coppia: conto in comune, spese condivise e regole di divisione. I tuoi conti personali non arrivano mai sul suo dispositivo.</p></details>
+<details id="devo-collegare-la-banca"><summary>Devo collegare la banca?</summary><p>No. Puoi importare l'estratto conto, scrivere i movimenti a mano o fotografare gli scontrini. Il collegamento diretto è facoltativo e, in questa fase, disponibile su richiesta. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
+<details id="quanto-costa"><summary>Quanto costa?</summary><p>Niente. È un progetto personale, gratuito, senza pubblicità e senza abbonamenti.</p></details>
+<details id="posso-usarla-sia-sul-telefono-sia-sul-pc"><summary>Posso usarla sia sul telefono sia sul PC?</summary><p>Sì, con lo stesso account: i dati si sincronizzano da soli. Oggi è disponibile per Android e Windows.</p></details>
+<details id="cosa-vede-l-altra-persona-della-coppia"><summary>Cosa vede l'altra persona della coppia?</summary><p>Solo lo spazio di coppia: conto in comune, spese condivise e regole di divisione. I tuoi conti personali non arrivano mai sul suo dispositivo.</p></details>
 <p><a href="domande.html">Tutte le domande →</a></p>
 
 <h2 id="assistenza">Assistenza</h2>
@@ -101,5 +131,13 @@
     <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
   </div>
 </footer>
+<button class="sopra" type="button" aria-label="Torna in alto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+<dialog id="ricerca" class="ricerca" aria-label="Cerca nel sito">
+  <div class="ricerca-testa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Cerca nel sito…" aria-label="Cerca nel sito" autocomplete="off"><kbd>Esc</kbd><button class="chiudi" type="button" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <ol class="risultati" aria-live="polite"></ol>
+  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, domande e pagine.</span></div>
+</dialog>
+<dialog id="luce" class="luce" aria-label="Immagine ingrandita"><figure><img src="" alt=""><figcaption></figcaption></figure><button class="chiudi" type="button" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></dialog>
+<script src="sito.js" defer></script>
 </body>
 </html>

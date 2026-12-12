@@ -1,0 +1,17 @@
+{
+ "name": "Gestione Fondi",
+ "short_name": "Gestione Fondi",
+ "start_url": "./",
+ "display": "browser",
+ "background_color": "#ffffff",
+ "theme_color": "#3d63c9",
+ "lang": "it",
+ "description": "Conti, spese, scadenze, risparmi e investimenti in un'app sola, da soli o in coppia. Gratuita, su Android e Windows, funziona anche offline.",
+ "icons": [
+  {
+   "src": "img/icona.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  }
+ ]
+}

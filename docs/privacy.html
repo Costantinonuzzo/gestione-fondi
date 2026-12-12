@@ -8,6 +8,8 @@
 <link rel="canonical" href="https://costantinonuzzo.github.io/gestione-fondi/privacy.html">
 <link rel="icon" href="img/icona.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icona.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#3d63c9">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Informativa sulla privacy · Gestione Fondi">
@@ -17,27 +19,43 @@
 <meta property="og:locale" content="it_IT">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="stile.css">
+<script>try{var t=localStorage.getItem('tema');if(t==='chiaro'||t==='scuro')document.documentElement.dataset.tema=t}catch(e){}</script>
 </head>
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
+<div class="progresso" aria-hidden="true"></div>
 <header class="sito">
   <div class="contenitore">
     <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
-    <nav class="principale" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <nav class="principale" id="navigazione" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="calcoli.html">Calcoli</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+    <div class="azioni">
+      <button class="icona-b cerca-b" type="button" data-apri-ricerca aria-label="Cerca nel sito"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="parola">Cerca</span><kbd>/</kbd></button>
+      <button class="icona-b" type="button" id="tema" aria-label="Tema: come il sistema. Cambia tema"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><svg class="sole" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="luna" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <button class="icona-b" type="button" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
   </div>
 </header>
 <main id="contenuto">
-  <div class="contenitore stretto">
+  <div class="contenitore">
+<div class="con-indice">
+<div class="testa">
 
 <h1>Informativa sulla privacy</h1>
 <p class="data">Ultimo aggiornamento: 11 dicembre 2026</p>
 
 <p>Gestione Fondi è un'app per tenere in ordine le proprie finanze, da soli o in coppia. Questa pagina spiega quali dati tratta, perché, dove stanno e quali sono i tuoi diritti, come previsto dal Regolamento (UE) 2016/679 (GDPR).</p>
 
-<h2>Titolare del trattamento</h2>
+</div>
+<aside class="laterale">
+<nav class="indice" aria-label="In questa pagina"><strong>In questa pagina</strong>
+<ol><li><a href="#titolare-del-trattamento">Titolare del trattamento</a></li><li><a href="#quali-dati-e-perche">Quali dati e perché</a></li><li><a href="#dove-stanno-i-dati">Dove stanno i dati</a></li><li><a href="#spazio-di-coppia">Spazio di coppia</a></li><li><a href="#per-quanto-tempo">Per quanto tempo</a></li><li><a href="#i-tuoi-diritti">I tuoi diritti</a></li><li><a href="#questo-sito">Questo sito</a></li><li><a href="#minori">Minori</a></li><li><a href="#modifiche">Modifiche</a></li></ol></nav>
+</aside>
+<div class="testo">
+<h2 id="titolare-del-trattamento">Titolare del trattamento</h2>
 <p>Il titolare è lo sviluppatore dell'app, indicato con nome e indirizzo email nella scheda dell'app sullo store. Per qualunque richiesta su questi dati puoi scrivere a quell'indirizzo.</p>
 
-<h2>Quali dati e perché</h2>
+<h2 id="quali-dati-e-perche">Quali dati e perché</h2>
+<div class="tabella">
 <table>
   <tr><th>Dati</th><th>A cosa servono</th><th>Base giuridica</th></tr>
   <tr><td>Email e password dell'account (la password è conservata solo cifrata)</td><td>Accedere all'app e ritrovare i propri dati su tutti i dispositivi</td><td>Esecuzione del contratto (art. 6.1.b)</td></tr>
@@ -47,9 +65,10 @@
   <tr><td>Indirizzo email di chi inviti nello spazio di coppia</td><td>Far arrivare l'invito alla persona giusta</td><td>Esecuzione del contratto</td></tr>
   <tr><td>Segnalazioni di problemi che scegli di inviare da "Segnala un problema": il testo, la versione dell'app, il sistema usato, l'email del tuo account e, solo se lo attivi, il registro degli errori (messaggi tecnici, senza i tuoi movimenti)</td><td>Capire e correggere il problema e risponderti</td><td>Consenso (art. 6.1.a): decidi tu se e cosa inviare</td></tr>
 </table>
+</div>
 <p>L'app <strong>non</strong> raccoglie dati di navigazione, non contiene pubblicità, non usa strumenti di analisi o di tracciamento e non vende né cede i dati a nessuno.</p>
 
-<h2>Dove stanno i dati</h2>
+<h2 id="dove-stanno-i-dati">Dove stanno i dati</h2>
 <ul>
   <li><strong>Sul tuo dispositivo</strong>: una copia completa dei dati, così l'app funziona anche senza rete. È protetta dal blocco del dispositivo e, se lo attivi, dal PIN o dall'impronta dell'app. Gli scontrini e i backup che esporti restano dove li salvi tu.</li>
   <li><strong>Supabase</strong> (database, accesso, file degli scontrini, segnalazioni): server nell'Unione Europea. Ogni persona vede solo i propri spazi e quelli di coppia di cui fa parte, grazie a regole applicate dal database stesso.</li>
@@ -61,13 +80,13 @@
   <p><strong>Altri collegamenti.</strong> L'app scarica i cambi delle valute dalla Banca Centrale Europea e controlla se c'è una versione nuova: in entrambi i casi non invia alcun dato personale.</p>
 </div>
 
-<h2>Spazio di coppia</h2>
+<h2 id="spazio-di-coppia">Spazio di coppia</h2>
 <p>Se crei uno spazio di coppia e inviti un'altra persona, i dati di quello spazio (conti, movimenti, regole di divisione) sono visibili e modificabili da entrambi. Le entrate personali indicate per dividere le spese in proporzione sono visibili all'altra persona solo nella misura necessaria al calcolo delle quote, come mostrato nell'app.</p>
 
-<h2>Per quanto tempo</h2>
+<h2 id="per-quanto-tempo">Per quanto tempo</h2>
 <p>I dati restano finché hai l'account. Quando lo cancelli (vedi sotto) vengono eliminati subito dai server; le eventuali copie di sicurezza del database vengono sovrascritte entro 7 giorni. I dati dello spazio di coppia che passa all'altra persona restano a lei, senza più alcun collegamento con il tuo account. Le segnalazioni di problemi vengono cancellate quando il problema è risolto, e comunque con la cancellazione dell'account perdono il collegamento con te.</p>
 
-<h2>I tuoi diritti</h2>
+<h2 id="i-tuoi-diritti">I tuoi diritti</h2>
 <ul>
   <li><strong>Vedere ed esportare</strong> i tuoi dati: dall'app, in Profilo › Backup ed Esporta (file CSV, Excel, PDF e backup completo).</li>
   <li><strong>Correggerli</strong>: tutto si modifica direttamente nell'app.</li>
@@ -76,15 +95,16 @@
   <li><strong>Reclamo</strong>: puoi rivolgerti al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it">garanteprivacy.it</a>).</li>
 </ul>
 
-<h2>Questo sito</h2>
+<h2 id="questo-sito">Questo sito</h2>
 <p>Il sito è ospitato su GitHub Pages e non usa cookie, statistiche o strumenti di tracciamento. GitHub può registrare gli accessi (come l'indirizzo IP) per far funzionare il servizio, secondo la <a href="https://docs.github.com/it/site-policy/privacy-policies/github-general-privacy-statement">sua informativa</a>.</p>
 
-<h2>Minori</h2>
+<h2 id="minori">Minori</h2>
 <p>L'app non è destinata a persone sotto i 16 anni e non raccoglie consapevolmente dati di minori.</p>
 
-<h2>Modifiche</h2>
+<h2 id="modifiche">Modifiche</h2>
 <p>Se questa informativa cambia, la nuova versione viene pubblicata qui con la data aggiornata e, per cambiamenti importanti, segnalata nell'app.</p>
-
+</div>
+</div>
   </div>
 </main>
 <footer class="sito">
@@ -97,5 +117,13 @@
     <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
   </div>
 </footer>
+<button class="sopra" type="button" aria-label="Torna in alto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+<dialog id="ricerca" class="ricerca" aria-label="Cerca nel sito">
+  <div class="ricerca-testa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Cerca nel sito…" aria-label="Cerca nel sito" autocomplete="off"><kbd>Esc</kbd><button class="chiudi" type="button" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <ol class="risultati" aria-live="polite"></ol>
+  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, domande e pagine.</span></div>
+</dialog>
+
+<script src="sito.js" defer></script>
 </body>
 </html>
