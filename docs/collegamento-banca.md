@@ -41,6 +41,12 @@ conti Revolut: non serve più scaricare l'estratto conto. Passa per
   saldo della banca" di oggi. Se non si puo' scrivere (saldo di partenza dopo
   oggi) resta segnalata (punto di attenzione nel Cruscotto, "Allinea il saldo"
   in Banca).
+- **Scollega** chiede se togliere anche i movimenti arrivati dal collegamento
+  (`togliMovimentiBanca`: righe dei lotti `psd2`, loro gambe senza impronta e
+  correzioni "Allineamento al saldo della banca"; restano quelli a mano e degli
+  estratti). Serve quando il collegamento ha letto il conto di un'altra persona:
+  una connessione fatta senza chiave propria usa l'applicazione di chi gestisce
+  l'app, che vede solo i conti del suo Control Panel.
 - Il consenso PSD2 dura al massimo 180 giorni (o meno, se la banca lo limita):
   14 giorni prima l'app propone "Rinnova consenso".
 

@@ -2261,13 +2261,22 @@ void main() {
     await aspettaCheSparisca(tester, find.text('Allinea il saldo'));
     expect(find.text('Allinea il saldo'), findsNothing);
 
-    // scollega
+    // scollega togliendo anche i movimenti arrivati dalla banca (conto sbagliato): resta quello a mano
     await tester.tap(find.text('Scollega'));
     await attendi(tester);
+    expect(find.textContaining('I movimenti già salvati restano'), findsOneWidget);
+    await tester.tap(find.text(etichettaTogliMovimentiBanca));
+    await tester.pump();
+    expect(find.textContaining('vengono tolti dal conto'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Scollega'));
-    await attendi(tester);
-    expect(find.text('Non collegato'), findsOneWidget);
+    await aspetta(tester, find.textContaining('movimenti arrivati dalla banca'));
+    await aspetta(tester, find.text('Non collegato'));
     expect(ponte.elenco, isEmpty);
+    final rimasti = await leggi(
+      tester,
+      () => db.getAll('SELECT descrizione FROM transactions WHERE deleted_at IS NULL'),
+    );
+    expect([for (final r in rimasti) r['descrizione']], ['Spesa a mano']);
     await chiudi(tester);
   });
 

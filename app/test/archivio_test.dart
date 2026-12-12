@@ -2137,6 +2137,62 @@ void main() {
     expect(await saldi(), {conto: -5000, contanti: 5000});
   });
 
+  test('banca: togliere i movimenti arrivati da un collegamento che ha letto il conto sbagliato', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Revolut',
+      tipo: 'corrente',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final contanti = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Contanti',
+      tipo: 'contanti',
+      dataSaldoIniziale: DateTime(2026),
+    );
+    final letti = [
+      transazione(ref: 'x1', importo: '20.00', data: '2026-12-03', controparte: 'Negozio'),
+      {
+        'entry_reference': 'x2',
+        'transaction_amount': {'currency': 'EUR', 'amount': '50.00'},
+        'credit_debit_indicator': 'DBIT',
+        'status': 'BOOK',
+        'booking_date': '2026-12-04',
+        'remittance_information': ['Prelievo contanti ATM Roma'],
+      },
+      transazione(ref: 'x3', importo: '5.00', data: '2026-12-05', stato: 'PDNG', controparte: 'Bar'),
+    ];
+    await archivio.importaDaBanca(
+      esito: leggiMovimentiBanca(letti),
+      inAttesa: leggiMovimentiInAttesa(letti),
+      accountId: conto,
+      nomeBanca: 'Revolut',
+    );
+    await archivio.aggiornaValore(
+      conto,
+      valoreCent: 1000,
+      data: DateTime(2026, 12, 6),
+      descrizione: descrizioneAllineamentoBanca,
+    );
+    await archivio.creaMovimento(
+      accountId: conto,
+      entrata: false,
+      importoCent: 300,
+      data: DateTime(2026, 12, 6),
+      descrizione: 'Spesa a mano',
+    );
+    expect(await archivio.movimenti().first, hasLength(6));
+
+    // tolti: due contabilizzati, quello in attesa e la correzione (la gamba sui Contanti va con il prelievo)
+    expect(await archivio.togliMovimentiBanca(conto), 4);
+    final rimasti = await archivio.movimenti().first;
+    expect(rimasti.map((m) => m.descrizione), ['Spesa a mano']);
+    final saldi = {for (final c in await archivio.conti().first) c.id: c.saldoCent};
+    expect((saldi[conto], saldi[contanti]), (-300, 0));
+    expect(await archivio.togliMovimentiBanca(conto), 0);
+  });
+
   test('avvisi: spese grandi, cointestato, addebiti doppi, budget, una volta sola', () async {
     const altra = '22222222-2222-2222-2222-222222222222';
     final personale = await spazioPersonale();

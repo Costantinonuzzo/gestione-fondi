@@ -830,6 +830,37 @@ class Archivio {
         : saldoPartenzaBanca(esito, saldoBancaCent, oggi: oggi ?? DateTime.now()),
   );
 
+  /// Toglie dal conto i movimenti arrivati dal collegamento con la banca, con le
+  /// loro gambe sui Contanti o sui salvadanai e le correzioni "Allineamento al
+  /// saldo della banca": serve quando il collegamento ha letto il conto
+  /// sbagliato (per esempio quello di un'altra persona). I movimenti scritti a
+  /// mano o arrivati da un estratto conto restano. Restituisce quanti ne ha tolti.
+  Future<int> togliMovimentiBanca(String accountId) => db.writeTransaction((tx) async {
+    final righe = await tx.getAll(
+      '''
+      SELECT t.id, t.giroconto_id FROM transactions t
+      WHERE t.account_id = ? AND t.deleted_at IS NULL AND (
+        t.import_batch_id IN (SELECT b.id FROM import_batches b WHERE b.formato = 'psd2')
+        OR (t.tipo = 'giroconto' AND t.giroconto_id IS NULL AND t.descrizione = ?))
+      ''',
+      [accountId, descrizioneAllineamentoBanca],
+    );
+    final ids = {for (final r in righe) r['id'] as String};
+    final tolti = ids.length;
+    for (final r in righe) {
+      final g = r['giroconto_id'];
+      if (g == null) continue;
+      final gambe = await tx.getAll(
+        'SELECT id FROM transactions WHERE giroconto_id = ? AND deleted_at IS NULL '
+        'AND import_hash IS NULL AND import_batch_id IS NULL',
+        [g],
+      );
+      ids.addAll([for (final x in gambe) x['id'] as String]);
+    }
+    if (ids.isNotEmpty) await _cancellaMovimenti(tx.execute, ids);
+    return tolti;
+  });
+
   /// Il conto non si legge piu' dalla banca (scollegato): le voci in attesa
   /// restano come movimenti normali, perche' quasi sempre vengono contabilizzate
   /// e nessuno le toglierebbe piu'. Se il conto si ricollega, la banca le

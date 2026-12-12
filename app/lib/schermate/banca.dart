@@ -28,6 +28,7 @@ const avvisoBancaSuRichiesta =
     'Movimenti: funziona con qualsiasi banca.';
 
 const etichettaAllineaSaldo = 'Allinea il saldo';
+const etichettaTogliMovimentiBanca = 'Togli anche i movimenti arrivati dalla banca';
 const etichettaChiediAbilitazione = 'Chiedi l\'abilitazione del tuo conto';
 
 /// Collegamento automatico dei conti con la banca (PSD2, tramite Enable Banking).
@@ -197,27 +198,27 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
   );
 
   Future<void> _scollega(CollegamentoBanca c) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Scollegare ${c.banca}?'),
-        content: const Text(
-          'I movimenti già salvati restano. Quelli nuovi non arriveranno più da soli finché non ricolleghi la banca.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Scollega')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+    // null: annullato; altrimenti se togliere anche i movimenti arrivati dalla banca
+    final togli = await showDialog<bool>(context: context, builder: (context) => _ConfermaScollega(c));
+    if (togli == null || !mounted) return;
     final messaggi = ScaffoldMessenger.of(context);
     final archivio = Servizi.of(context).archivio;
     await _occupato(c.id, () async {
       try {
         await _banca!.ponte.scollega(c.id);
         await archivio.saldiBanca.dimentica(c.accountId);
-        await archivio.confermaInAttesa(c.accountId);
+        if (togli) {
+          final n = await archivio.togliMovimentiBanca(c.accountId);
+          messaggi.showSnackBar(
+            SnackBar(
+              content: Text(
+                n == 1 ? 'Tolto 1 movimento arrivato dalla banca' : 'Tolti $n movimenti arrivati dalla banca',
+              ),
+            ),
+          );
+        } else {
+          await archivio.confermaInAttesa(c.accountId);
+        }
         await _banca!.ricarica();
       } on ErroreBanca catch (e) {
         messaggi.showSnackBar(SnackBar(content: Text(e.messaggio)));
@@ -643,6 +644,50 @@ class _SchedaConto extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Conferma dello scollegamento: restituisce true se vanno tolti anche i
+/// movimenti arrivati dalla banca, false se restano, null se si annulla.
+class _ConfermaScollega extends StatefulWidget {
+  const _ConfermaScollega(this.c);
+  final CollegamentoBanca c;
+
+  @override
+  State<_ConfermaScollega> createState() => _ConfermaScollegaState();
+}
+
+class _ConfermaScollegaState extends State<_ConfermaScollega> {
+  var _togli = false;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Scollegare ${widget.c.banca}?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _togli
+              ? 'I movimenti arrivati da questo collegamento vengono tolti dal conto; restano quelli scritti '
+                    'a mano o importati da un estratto. Ricollegando la banca arrivano quelli giusti.'
+              : 'I movimenti già salvati restano. Quelli nuovi non arriveranno più da soli finché non ricolleghi '
+                    'la banca.',
+        ),
+        const SizedBox(height: 8),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _togli,
+          onChanged: (v) => setState(() => _togli = v ?? false),
+          title: const Text(etichettaTogliMovimentiBanca),
+          subtitle: const Text('Per esempio se la banca ha letto il conto sbagliato'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+      FilledButton(onPressed: () => Navigator.pop(context, _togli), child: const Text('Scollega')),
+    ],
+  );
 }
 
 /// Chiede cosa togliere dell'estratto conto: restituisce true per tutto,
