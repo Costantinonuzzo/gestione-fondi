@@ -103,6 +103,29 @@ In alto in Cruscotto e Movimenti la scelta **Tutto · Personale · Coppia**
 mostra tutti i conti, solo i propri personali o solo quelli condivisi. Resta
 salvata sul dispositivo.
 
+## Aprire il collegamento a tutti gli utenti
+
+La modalità gratuita di Enable Banking ("restricted production") legge solo i
+conti collegati nel Control Panel, con la persona presente per dare il consenso
+alla propria banca. Perché chiunque possa collegare la propria banca dall'app
+serve la produzione completa: un contratto con Enable Banking (verifica
+dell'azienda e prezzo per conto collegato al mese, su preventivo scrivendo a
+<info@enablebanking.com>). L'app è già pronta per quel momento:
+
+1. Firmato il contratto, in Supabase → **Edge Functions → Secrets** aggiungi
+   `BANCA_MODALITA` = `aperta`. Non serve ripubblicare né la funzione né l'app.
+2. La funzione risponde `{"modalita":"aperta"}` su `GET banca/stato` e la pagina
+   Banca smette di dire "su richiesta" e di proporre "Chiedi l'abilitazione".
+3. Aggiorna il sito (`strumenti/sito/p2.py`, sezione "Perché su richiesta").
+
+Senza il secret, o con qualsiasi altro valore, la modalità è **ristretta**: la
+pagina Banca avvisa, e chi vuole collegare il proprio conto lo chiede con un
+tocco (**Chiedi l'abilitazione del tuo conto**, oppure **Chiedi l'abilitazione**
+sotto un conto il cui collegamento non è riuscito). La richiesta arriva nella
+tabella `segnalazioni` con banca e paese, mai l'IBAN. Per abilitare davvero il
+conto va fatto **Link accounts** nel Control Panel insieme alla persona, che si
+autentica con la propria banca.
+
 ## Aggiornamenti automatici e avvisi
 
 - **App aperta**: i movimenti si rileggono all'apertura, quando l'app torna in

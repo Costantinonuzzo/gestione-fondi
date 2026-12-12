@@ -12,6 +12,7 @@ class PonteFinto implements PonteBanca {
   var saldi = <Map<String, dynamic>>[];
   ErroreBanca? errore;
   ErroreBanca? erroreElenco;
+  var modalitaAttuale = ModalitaBanca.ristretta;
   var _n = 0;
 
   @override
@@ -19,6 +20,9 @@ class PonteFinto implements PonteBanca {
     BancaDisponibile('Banca Esempio', 'IT'),
     BancaDisponibile('Revolut', 'IT'),
   ];
+
+  @override
+  Future<ModalitaBanca> modalita() async => modalitaAttuale;
 
   @override
   Future<List<CollegamentoBanca>> collegamenti() async {

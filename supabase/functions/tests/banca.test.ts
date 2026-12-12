@@ -221,6 +221,21 @@ test('serve l\'accesso, e la configurazione mancante lo dice', async () => {
   assert.match((await r2.json()).errore, /ENABLE_BANKING_PRIVATE_KEY/);
 });
 
+test('stato: la modalità viene dal secret BANCA_MODALITA', async () => {
+  const f = new Finto();
+  const ristretta = creaGestore(ambiente(), f.fetch, adesso);
+  assert.equal((await ristretta(richiesta('GET', 'stato', undefined, 'tok-falso'))).status, 401);
+  assert.deepEqual(await (await ristretta(richiesta('GET', 'stato'))).json(), {
+    modalita: 'ristretta',
+    configurato: true,
+  });
+  const aperta = creaGestore(ambiente({ BANCA_MODALITA: ' Aperta ' }), f.fetch, adesso);
+  assert.deepEqual(await (await aperta(richiesta('GET', 'stato'))).json(), { modalita: 'aperta', configurato: true });
+  const senza = creaGestore(ambiente({ ENABLE_BANKING_APP_ID: '' }), f.fetch, adesso);
+  assert.equal((await (await senza(richiesta('GET', 'stato'))).json()).configurato, false);
+  assert.deepEqual(f.chiamate, [], 'lo stato non interroga Enable Banking');
+});
+
 test('collegamento completo: banche, collega, ritorno, movimenti, scollega', async () => {
   const f = new Finto();
   const gestisci = creaGestore(ambiente(), f.fetch, adesso);

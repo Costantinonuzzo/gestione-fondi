@@ -399,8 +399,8 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> {
         colore: colori.menta,
         titolo: 'Collega la banca',
         sottotitolo:
-            'Movimenti automatici in sola lettura. Nella versione attuale è disponibile su richiesta allo '
-            'sviluppatore: nel frattempo usa l\'estratto conto.',
+            'Movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, la pagina '
+            'Banca ti dice come chiederlo: nel frattempo usa l\'estratto conto.',
         onTap: () => apriBanca(context),
       ),
       const SizedBox(height: 8),

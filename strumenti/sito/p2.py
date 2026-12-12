@@ -43,7 +43,7 @@ COME_INIZIARE = '''
 <ul>
   <li><strong>Estratto conto:</strong> dalla tua banca esporta i movimenti (Revolut: conto › Estratto conto › Excel o CSV), poi Movimenti › "Importa estratto conto". Con un'altra banca indichi una volta quali colonne sono data, descrizione e importo; l'app se lo ricorda. Quelli già presenti non si duplicano.</li>
   <li><strong>A mano:</strong> il bottone "Nuovo" per una spesa, un'entrata o un trasferimento tra conti; anche con la foto dello scontrino, che compila l'importo da sola.</li>
-  <li><strong>Banca collegata:</strong> movimenti automatici in sola lettura. Oggi è disponibile su richiesta: <a href="collegamento-banca.html">come funziona</a>.</li>
+  <li><strong>Banca collegata:</strong> movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, da Movimenti › Banca lo chiedi con un tocco: <a href="collegamento-banca.html">come funziona</a>.</li>
   <li>Le categorie si assegnano da sole dalle descrizioni; quelle "da smistare" le confermi tu una volta e l'app impara.</li>
   <li>Un prelievo al bancomat è un trasferimento verso i Contanti, non una spesa. Una spesa in valuta si scrive nella sua valuta: l'app la converte al cambio BCE del giorno.</li>
   <li>Toccando un movimento lo modifichi, lo dividi tra più categorie, gli alleghi uno scontrino, lo segni come acquisto a rate o come spesa condivisa.</li>
@@ -150,20 +150,20 @@ BANCA = '''
 </ul>
 
 <h2>Perché "su richiesta"</h2>
-<p>L'app usa Enable Banking nella modalità gratuita per uso personale, che permette di leggere soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo la pagina della banca nell'app avvisa che il collegamento diretto è disponibile su richiesta e solo per alcuni conti. Se vuoi collegare il tuo conto, scrivilo da <strong>Profilo › App › Segnala un problema</strong>, indicando la banca: ti diciamo se e come si può fare. Quando l'app sarà sugli store, il collegamento sarà aperto a tutti.</p>
+<p>L'app usa Enable Banking nella modalità gratuita per uso personale, che permette di leggere soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo la pagina Banca nell'app avvisa che il collegamento diretto è su richiesta. Per chiedere l'abilitazione del tuo conto premi <strong>Chiedi l'abilitazione del tuo conto</strong> nella stessa pagina (o, dopo un tentativo non riuscito, <strong>Chiedi l'abilitazione</strong> sotto il conto): la richiesta arriva a chi sviluppa l'app con il nome della banca e il paese, mai l'IBAN, e ti diciamo se e come si può fare. Quando il collegamento sarà aperto a tutti, l'avviso sparirà da solo, senza aggiornare l'app.</p>
 <div class="nota ok"><p><strong>Nel frattempo</strong> l'importazione dell'estratto conto fa lo stesso lavoro con qualunque banca: Revolut è riconosciuto subito, per le altre indichi una volta quali colonne sono data, descrizione e importo. Revolut: conto › Estratto conto › Excel o CSV, poi Movimenti › Importa estratto conto.</p></div>
 
 <h2>Come si collega (quando è abilitato)</h2>
 <ol class="passi">
   <li>Movimenti › <strong>Banca</strong> (oppure Profilo › Collegamento con la banca) e <strong>Collega</strong> sul conto dell'app.</li>
-  <li>Scegli la banca e il paese (per Revolut con IBAN LT prova "Lituania") e dai il consenso nella pagina che si apre.</li>
+  <li>Scegli il paese e la banca (ci sono tutti i paesi europei; per Revolut con IBAN LT scegli "Lituania") e dai il consenso nella pagina che si apre.</li>
   <li>Torna all'app: arrivano i movimenti degli ultimi 90 giorni. Se la banca autorizza più conti insieme, scegli quale leggere in "Conto della banca da leggere".</li>
 </ol>
 <p>Se sul conto c'erano già movimenti importati dall'estratto, la prima lettura parte dal giorno dopo l'ultimo, così non si creano doppioni.</p>
 
 <h2>Problemi comuni</h2>
 <details><summary>"Il server non è ancora pronto" o "Nessuna connessione con il server"</summary><p>La funzione che parla con la banca non risponde: riprova fra qualche minuto. Se continua, manda una segnalazione dal Profilo.</p></details>
-<details><summary>Errore della banca durante il consenso</summary><p>Nella modalità attuale il conto deve essere abilitato prima da chi gestisce l'app: vedi "Perché su richiesta". Intanto usa l'estratto conto.</p></details>
+<details><summary>Errore della banca durante il consenso</summary><p>Nella modalità attuale il conto deve essere abilitato prima da chi gestisce l'app: sotto il conto compare <strong>Chiedi l'abilitazione</strong>, premilo. Intanto usa l'estratto conto.</p></details>
 <details><summary>"Consenso scaduto"</summary><p>Sono passati i giorni concessi dalla banca: premi <strong>Ricollega</strong> e dai di nuovo il consenso.</p></details>
 <details><summary>Movimenti doppi dopo il collegamento</summary><p>Non dovrebbe succedere: l'app confronta data, importo e descrizione. Se vedi un doppione, segnalalo con i due movimenti coinvolti.</p></details>
 

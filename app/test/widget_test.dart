@@ -2120,6 +2120,46 @@ void main() {
     expect(find.text('Il server non è ancora pronto'), findsNothing);
     expect(find.text('Non collegato'), findsOneWidget);
 
+    // modalità ristretta (uso gratuito): l'avviso, e la richiesta di abilitazione già scritta
+    expect(find.textContaining('su richiesta'), findsOneWidget);
+    await tester.tap(find.text('Chiedi l\'abilitazione del tuo conto'));
+    await attendi(tester);
+    expect(find.text('Segnala un problema'), findsOneWidget);
+    expect(find.textContaining('Vorrei collegare la mia banca'), findsOneWidget);
+    expect(find.textContaining('(scrivi il nome della banca)'), findsOneWidget); // dal bottone in alto
+    Navigator.of(tester.element(find.text('Segnala un problema'))).pop();
+    await tester.pumpAndSettle();
+    await attendi(tester);
+    // un collegamento fallito propone la richiesta con banca e conto già scritti
+    ponte.elenco.add(
+      CollegamentoBanca(
+        id: 'c0',
+        spaceId: 's',
+        accountId: conto,
+        banca: 'Banca Esempio',
+        stato: 'errore',
+        errore: 'account not linked',
+      ),
+    );
+    await tester.tap(find.byTooltip('Ricarica'));
+    await attendi(tester);
+    expect(find.textContaining('va prima abilitato'), findsOneWidget);
+    await tester.tap(find.text('Chiedi l\'abilitazione'));
+    await attendi(tester);
+    expect(find.textContaining('Banca: Banca Esempio'), findsOneWidget);
+    expect(find.textContaining('Conto nell\'app: Revolut personale (personale)'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Segnala un problema'))).pop();
+    await tester.pumpAndSettle();
+    await attendi(tester);
+    ponte.elenco.clear();
+    // con il contratto di produzione il server dice "aperta": niente avviso né richiesta
+    ponte.modalitaAttuale = ModalitaBanca.aperta;
+    await tester.tap(find.byTooltip('Ricarica'));
+    await attendi(tester);
+    expect(find.textContaining('su richiesta'), findsNothing);
+    expect(find.text('Chiedi l\'abilitazione del tuo conto'), findsNothing);
+    expect(find.text('Non collegato'), findsOneWidget);
+
     await tester.tap(find.text('Collega'));
     await attendi(tester);
     expect(find.text('Scegli la banca'), findsOneWidget);

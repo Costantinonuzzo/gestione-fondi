@@ -7,8 +7,13 @@ import '../dati/registro.dart';
 import '../dati/segnalazioni.dart';
 import '../dati/servizi.dart';
 
-Future<void> apriSegnalazione(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PaginaSegnalazione()));
+/// Apre il modulo; [testo] e [atteso] arrivano gia' scritti (es. la richiesta di abilitare la banca).
+Future<void> apriSegnalazione(BuildContext context, {String? testo, String? atteso}) => Navigator.of(context)
+    .push(
+      MaterialPageRoute<void>(
+        builder: (_) => PaginaSegnalazione(testo: testo, atteso: atteso),
+      ),
+    );
 
 /// Riga del Profilo che apre il modulo e dice se c'e' qualcosa in attesa di rete.
 class RigaSegnalazione extends StatelessWidget {
@@ -45,8 +50,12 @@ class RigaSegnalazione extends StatelessWidget {
 
 /// Il modulo: cosa e' successo, cosa ci si aspettava, registro allegato o no.
 class PaginaSegnalazione extends StatefulWidget {
-  const PaginaSegnalazione({super.key, this.versione = versioneApp});
+  const PaginaSegnalazione({super.key, this.versione = versioneApp, this.testo, this.atteso});
   final int versione;
+
+  /// Campi gia' compilati all'apertura (l'utente li puo' cambiare).
+  final String? testo;
+  final String? atteso;
 
   @override
   State<PaginaSegnalazione> createState() => _PaginaSegnalazioneState();
@@ -54,8 +63,8 @@ class PaginaSegnalazione extends StatefulWidget {
 
 class _PaginaSegnalazioneState extends State<PaginaSegnalazione> {
   final _modulo = GlobalKey<FormState>();
-  final _testo = TextEditingController();
-  final _atteso = TextEditingController();
+  late final _testo = TextEditingController(text: widget.testo);
+  late final _atteso = TextEditingController(text: widget.atteso);
   bool _conRegistro = true;
   bool _invio = false;
 

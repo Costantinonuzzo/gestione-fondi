@@ -8,6 +8,7 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/banca.dart';
 import '../dati/servizi.dart';
+import 'segnalazione.dart' show apriSegnalazione;
 
 /// Apre un indirizzo nel browser; restituisce false se non ci riesce.
 typedef ApriIndirizzo = Future<bool> Function(Uri indirizzo);
@@ -17,10 +18,14 @@ Future<bool> _apriNelBrowser(Uri u) => launchUrl(u, mode: LaunchMode.externalApp
 Future<void> apriBanca(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CollegamentoBancaPagina()));
 
-/// Il collegamento diretto vale solo per i conti abilitati nel pannello di Enable Banking.
+/// Nella modalita' ristretta il collegamento vale solo per i conti abilitati nel pannello di
+/// Enable Banking: l'avviso sparisce da solo quando il server dice che la modalita' e' aperta.
 const avvisoBancaSuRichiesta =
-    'Il collegamento diretto alla banca è disponibile su richiesta e solo per alcuni conti. '
-    'Se non riesce, importa l\'estratto conto da Movimenti: funziona con qualsiasi banca.';
+    'Il collegamento diretto alla banca è su richiesta: per ora si leggono solo i conti abilitati '
+    'da chi gestisce l\'app. Chiedi l\'abilitazione da qui oppure importa l\'estratto conto da '
+    'Movimenti: funziona con qualsiasi banca.';
+
+const etichettaChiediAbilitazione = 'Chiedi l\'abilitazione del tuo conto';
 
 /// Collegamento automatico dei conti con la banca (PSD2, tramite Enable Banking).
 class CollegamentoBancaPagina extends StatefulWidget {
@@ -69,6 +74,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     final banca = _banca;
     if (banca == null) return;
     final prima = {for (final c in banca.collegamenti.value ?? const <CollegamentoBanca>[]) c.id: c.stato};
+    final modalita = banca.caricaModalita(); // in parallelo: non blocca l'elenco
     try {
       final elenco = await banca.ricarica();
       _errore = null;
@@ -80,6 +86,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     } on ErroreBanca catch (e) {
       _errore = e;
     }
+    await modalita;
     if (mounted) setState(() => _caricato = true);
   }
 
@@ -145,6 +152,19 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     });
   }
 
+  /// Apre "Segnala un problema" con la richiesta gia' scritta: banca e paese, mai l'IBAN.
+  Future<void> _chiediAbilitazione({Conto? conto, CollegamentoBanca? c}) => apriSegnalazione(
+    context,
+    testo: [
+      'Vorrei collegare la mia banca all\'app.',
+      'Banca: ${c?.banca ?? '(scrivi il nome della banca)'}',
+      'Paese della banca: ${c?.paese ?? '(scrivi il paese)'}',
+      if (conto != null)
+        'Conto nell\'app: ${conto.nome} (${conto.spazioCondiviso ? 'condiviso' : 'personale'})',
+    ].join('\n'),
+    atteso: 'Poter collegare il conto da Movimenti > Banca.',
+  );
+
   Future<void> _scollega(CollegamentoBanca c) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -195,8 +215,11 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
                   stream: _daEstratto,
                   builder: (context, estratto) => StreamBuilder<List<Conto>>(
                     stream: _conti,
-                    builder: (context, s) =>
-                        _elenco(context, s.data, collegamenti, esiti, estratto.data ?? const {}),
+                    builder: (context, s) => ValueListenableBuilder<ModalitaBanca?>(
+                      valueListenable: banca.modalita,
+                      builder: (context, modalita, _) =>
+                          _elenco(context, s.data, collegamenti, esiti, estratto.data ?? const {}, modalita),
+                    ),
                   ),
                 ),
               ),
@@ -210,24 +233,38 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     List<CollegamentoBanca>? collegamenti,
     Map<String, AggiornamentoBanca> esiti,
     Map<String, ({int tutti, int recenti})> daEstratto,
+    ModalitaBanca? modalita,
   ) {
     final testo = Theme.of(context).textTheme;
     final errore = _errore;
+    final suRichiesta = modalita != ModalitaBanca.aperta;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // nell'uso gratuito di Enable Banking si leggono solo i conti abilitati da chi gestisce l'app
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.info_outline, size: 20, color: testo.bodySmall?.color),
-              const SizedBox(width: 8),
-              Expanded(child: Text(avvisoBancaSuRichiesta, style: testo.bodySmall)),
-            ],
+        // nell'uso gratuito di Enable Banking si leggono solo i conti abilitati da chi gestisce l'app;
+        // con il contratto di produzione il server risponde "aperta" e l'avviso sparisce
+        if (suRichiesta)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline, size: 20, color: testo.bodySmall?.color),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(avvisoBancaSuRichiesta, style: testo.bodySmall)),
+                  ],
+                ),
+                TextButton.icon(
+                  onPressed: () => _chiediAbilitazione(),
+                  icon: const Icon(Icons.outgoing_mail),
+                  label: const Text(etichettaChiediAbilitazione),
+                ),
+              ],
+            ),
           ),
-        ),
         Text(
           'Con il collegamento i movimenti arrivano da soli a ogni apertura dell\'app, senza scaricare '
           'l\'estratto conto. È in sola lettura: l\'app non può fare pagamenti. Il consenso dura fino a '
@@ -272,6 +309,8 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
               onScollega: _scollega,
               estratto: daEstratto[conto.id],
               onSostituisci: (c) => _sostituisci(c, daEstratto[conto.id]!),
+              suRichiesta: suRichiesta,
+              onChiediAbilitazione: (c) => _chiediAbilitazione(conto: conto, c: c),
             ),
       ],
     );
@@ -321,6 +360,8 @@ class _SchedaConto extends StatelessWidget {
     required this.onScollega,
     this.estratto,
     this.onSostituisci,
+    this.suRichiesta = false,
+    this.onChiediAbilitazione,
   });
 
   final Conto conto;
@@ -335,6 +376,10 @@ class _SchedaConto extends StatelessWidget {
   /// Movimenti del conto arrivati dall'estratto conto (tutti e quelli che la banca puo' sostituire).
   final ({int tutti, int recenti})? estratto;
   final ValueChanged<CollegamentoBanca>? onSostituisci;
+
+  /// Modalita' ristretta: un collegamento fallito di solito vuol dire conto non ancora abilitato.
+  final bool suRichiesta;
+  final ValueChanged<CollegamentoBanca?>? onChiediAbilitazione;
 
   @override
   Widget build(BuildContext context) {
@@ -366,6 +411,10 @@ class _SchedaConto extends StatelessWidget {
         'Collegamento non riuscito${c!.errore != null ? ': ${c.errore}' : ''}',
       ),
     };
+    final daAbilitare = suRichiesta && c?.stato == 'errore' && onChiediAbilitazione != null;
+    final descrizione = daAbilitare
+        ? '$stato\nPer ora il conto va prima abilitato da chi gestisce l\'app: chiedilo da qui.'
+        : stato;
 
     final azioni = <Widget>[
       if (c == null || c.stato == 'scaduto' || c.stato == 'errore')
@@ -373,6 +422,12 @@ class _SchedaConto extends StatelessWidget {
           onPressed: abilitato && !occupato ? onCollega : null,
           icon: const Icon(Icons.add_link),
           label: Text(c == null ? 'Collega' : 'Ricollega'),
+        ),
+      if (daAbilitare)
+        OutlinedButton.icon(
+          onPressed: occupato ? null : () => onChiediAbilitazione!(c),
+          icon: const Icon(Icons.outgoing_mail),
+          label: const Text('Chiedi l\'abilitazione'),
         ),
       if (c != null && c.attivo)
         FilledButton.icon(
@@ -417,7 +472,7 @@ class _SchedaConto extends StatelessWidget {
                         '${conto.nome} · ${conto.spazioCondiviso ? 'condiviso' : 'personale'}',
                         style: testo.titleMedium,
                       ),
-                      Text(stato, style: testo.bodyMedium),
+                      Text(descrizione, style: testo.bodyMedium),
                     ],
                   ),
                 ),
@@ -551,13 +606,39 @@ class _SceltaSostituzioneState extends State<_SceltaSostituzione> {
   }
 }
 
-/// Paesi delle banche: l'Italia, e la Lituania per i conti Revolut con IBAN LT.
+/// Paesi coperti da Enable Banking: l'Italia prima, poi la Lituania (Revolut con IBAN LT), poi gli altri.
 const _paesi = {
   'IT': 'Italia',
-  'LT': 'Lituania (IBAN LT)',
-  'IE': 'Irlanda',
-  'DE': 'Germania',
+  'LT': 'Lituania (Revolut con IBAN LT)',
+  'AT': 'Austria',
+  'BE': 'Belgio',
+  'BG': 'Bulgaria',
+  'CY': 'Cipro',
+  'HR': 'Croazia',
+  'DK': 'Danimarca',
+  'EE': 'Estonia',
+  'FI': 'Finlandia',
   'FR': 'Francia',
+  'DE': 'Germania',
+  'GR': 'Grecia',
+  'IE': 'Irlanda',
+  'IS': 'Islanda',
+  'LV': 'Lettonia',
+  'LI': 'Liechtenstein',
+  'LU': 'Lussemburgo',
+  'MT': 'Malta',
+  'NO': 'Norvegia',
+  'NL': 'Paesi Bassi',
+  'PL': 'Polonia',
+  'PT': 'Portogallo',
+  'GB': 'Regno Unito',
+  'CZ': 'Repubblica Ceca',
+  'RO': 'Romania',
+  'SK': 'Slovacchia',
+  'SI': 'Slovenia',
+  'ES': 'Spagna',
+  'SE': 'Svezia',
+  'HU': 'Ungheria',
 };
 
 /// Elenco delle banche, con ricerca. Revolut in cima.

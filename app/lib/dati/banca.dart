@@ -113,8 +113,14 @@ class ErroreBanca implements Exception {
 }
 
 /// Le chiamate alla funzione "banca" su Supabase.
+/// Chi puo' collegare la banca: tutti ("aperta", con il contratto di produzione di Enable
+/// Banking) o solo i conti abilitati nel pannello di chi gestisce l'app ("ristretta", l'uso
+/// personale gratuito). La decide il server, cosi' cambia senza una nuova versione dell'app.
+enum ModalitaBanca { aperta, ristretta }
+
 abstract interface class PonteBanca {
   Future<List<BancaDisponibile>> banche(String paese);
+  Future<ModalitaBanca> modalita();
   Future<List<CollegamentoBanca>> collegamenti();
 
   /// Restituisce l'indirizzo della banca dove dare il consenso.
@@ -165,6 +171,18 @@ class PonteBancaSupabase implements PonteBanca {
       for (final b in (d['banche'] as List? ?? const []))
         BancaDisponibile('${b['nome']}', '${b['paese']}', logo: b['logo'] as String?),
     ];
+  }
+
+  @override
+  Future<ModalitaBanca> modalita() async {
+    try {
+      final d = await _chiama('stato') as Map;
+      return d['modalita'] == 'aperta' ? ModalitaBanca.aperta : ModalitaBanca.ristretta;
+    } on ErroreBanca catch (e) {
+      // funzione non pubblicata, o versione vecchia senza "stato": vale la modalita' ristretta
+      if (e.stato == 503 || e.stato == 404) return ModalitaBanca.ristretta;
+      rethrow;
+    }
   }
 
   @override
@@ -240,6 +258,18 @@ class SincronizzatoreBanca {
 
   /// Esiti dell'ultimo aggiornamento, per collegamento.
   final esiti = ValueNotifier<Map<String, AggiornamentoBanca>>(const {});
+
+  /// Modalita' detta dal server (null finche' non si e' letta).
+  final modalita = ValueNotifier<ModalitaBanca?>(null);
+
+  /// Rilegge la modalita'; se il server non risponde resta quella nota: e' solo un'informazione.
+  Future<ModalitaBanca?> caricaModalita() async {
+    try {
+      return modalita.value = await ponte.modalita();
+    } on ErroreBanca catch (_) {
+      return modalita.value;
+    }
+  }
 
   Future<List<CollegamentoBanca>> ricarica() async {
     final elenco = await ponte.collegamenti();

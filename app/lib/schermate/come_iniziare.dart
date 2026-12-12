@@ -51,8 +51,8 @@ const guidaComeIniziare = <VoceGuida>[
           'CSV), poi Movimenti > "Importa estratto conto". Quelli già presenti non si duplicano.',
       'A mano: il bottone "Nuovo" per una spesa, un\'entrata o un trasferimento tra conti; anche con '
           'la foto dello scontrino.',
-      'Banca collegata: movimenti automatici in sola lettura. Oggi è disponibile su richiesta '
-          'allo sviluppatore.',
+      'Banca collegata: movimenti automatici in sola lettura. Se per il tuo conto non è ancora '
+          'abilitato, da Movimenti > Banca lo chiedi con un tocco.',
       'Le categorie si assegnano da sole dalle descrizioni; quelle "da smistare" le confermi tu una '
           'volta e l\'app impara.',
       'Un prelievo al bancomat è un trasferimento verso i Contanti, non una spesa.',

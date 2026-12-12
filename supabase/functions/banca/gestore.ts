@@ -7,6 +7,7 @@
 //   GET  ritorno?code&state           ritorno dalla banca (senza login)
 //   GET  banche?paese=IT              banche disponibili          (utente)
 //   GET  collegamenti                 collegamenti dei miei spazi (utente)
+//   GET  stato                        modalità: aperta o ristretta (utente)
 //   POST collega {account_id, banca, paese}       -> {url}        (utente)
 //   POST movimenti {collegamento_id, dal, conto_banca?}           (utente)
 //   POST scollega {collegamento_id}                              (utente)
@@ -62,6 +63,10 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
   const appId = env.get('ENABLE_BANKING_APP_ID') ?? '';
   const pem = env.get('ENABLE_BANKING_PRIVATE_KEY') ?? '';
   const ritorno = env.get('BANCA_REDIRECT_URL') ?? `${supabaseUrl}/functions/v1/banca/ritorno`;
+  // "aperta": chiunque collega la propria banca dall'app (serve il contratto di produzione con
+  // Enable Banking); altrimenti "ristretta": l'uso personale gratuito, che legge solo i conti
+  // abilitati nel Control Panel. Si cambia dal secret BANCA_MODALITA, senza ripubblicare nulla.
+  const modalita = (env.get('BANCA_MODALITA') ?? '').trim().toLowerCase() === 'aperta' ? 'aperta' : 'ristretta';
   let chiave: Promise<CryptoKey> | undefined;
 
   const intestazioniDb = (): Record<string, string> =>
@@ -167,6 +172,11 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
   }
 
   // ------------------------------------------------------------------ percorsi
+
+  async function stato(req: Request) {
+    await utente(req);
+    return json({ modalita, configurato: Boolean(appId && pem) });
+  }
 
   async function banche(req: Request, url: URL) {
     await utente(req);
@@ -361,6 +371,7 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
         if (via === 'ritorno') return await ritornoDallaBanca(url);
         if (via === 'banche') return await banche(req, url);
         if (via === 'collegamenti') return await elencoCollegamenti(req);
+        if (via === 'stato') return await stato(req);
       } else if (req.method === 'POST') {
         if (via === 'collega') return await collega(req);
         if (via === 'movimenti') return await movimenti(req);
