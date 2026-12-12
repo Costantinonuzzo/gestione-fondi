@@ -27,7 +27,8 @@ import 'package:gestione_fondi/guscio.dart';
 import 'package:gestione_fondi/main.dart';
 import 'package:gestione_fondi/schermate/backup.dart';
 import 'package:gestione_fondi/schermate/banca.dart';
-import 'package:gestione_fondi/schermate/banca_chiave.dart' show indirizzoRitornoPredefinito;
+import 'package:gestione_fondi/schermate/banca_chiave.dart'
+    show indirizzoPrivacy, indirizzoRitornoPredefinito, indirizzoTermini;
 import 'package:gestione_fondi/schermate/benvenuto.dart';
 import 'package:gestione_fondi/schermate/calendario.dart';
 import 'package:gestione_fondi/schermate/come_iniziare.dart';
@@ -2316,6 +2317,12 @@ void main() {
       expect(find.text('La tua applicazione Enable Banking'), findsOneWidget);
       expect(find.text(indirizzoRitornoPredefinito), findsOneWidget);
       expect(indirizzoRitornoPredefinito, endsWith('.supabase.co/functions/v1/banca/ritorno'));
+      // anche le pagine di privacy e termini che Enable Banking chiede, da copiare
+      expect(find.text(indirizzoPrivacy), findsOneWidget);
+      expect(find.text(indirizzoTermini), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('Copia: Privacy policy URL'));
+      await tester.tap(find.byTooltip('Copia: Privacy policy URL'));
+      await aspetta(tester, find.text('Indirizzo copiato'));
       // quando il server lo dice, vale il suo
       ponte.ritorno = PonteFinto.ritornoFinto;
       await tester.runAsync(sincBanca.caricaStato);

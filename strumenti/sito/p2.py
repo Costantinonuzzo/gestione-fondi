@@ -161,7 +161,7 @@ BANCA = '''
 <p>Enable Banking è gratuito per leggere i propri conti con una propria applicazione ("restricted production"). Dall'app: Movimenti › Banca › <strong>Usa la tua applicazione Enable Banking</strong>, che ti accompagna in questi passi.</p>
 <ol class="passi">
   <li>Vai su <a href="https://enablebanking.com/cp/applications">enablebanking.com</a> e registrati con la tua email: arriva un link di accesso, senza password.</li>
-  <li>In <em>Applications</em> crea una nuova applicazione: ambiente <strong>Production</strong>, un nome a piacere e, come <em>Redirect URL</em>, l'indirizzo che l'app ti mostra (c'è il bottone "Copia l'indirizzo").</li>
+  <li>In <em>Applications</em> crea una nuova applicazione: ambiente <strong>Production</strong>, un nome a piacere e i tre indirizzi che l'app ti mostra, ognuno con il suo bottone per copiarlo: <em>Redirect URL</em> (l'indirizzo di ritorno), <em>Privacy policy URL</em> (<a href="privacy.html">privacy.html</a>) e <em>Terms of service URL</em> (<a href="termini.html">termini.html</a>) di questo sito.</li>
   <li>Fai generare la chiave al browser e scarica il file <code>.pem</code>: il suo nome è l'ID dell'applicazione. Conservalo, Enable Banking non lo mostra più.</li>
   <li>Nell'applicazione premi <em>Activate by linking accounts</em> e collega i tuoi conti autenticandoti con la tua banca: nell'uso gratuito si leggono solo questi.</li>
   <li>Nell'app incolla l'ID e il contenuto del file <code>.pem</code> (o scegli il file) e salva. Poi, in Banca, <strong>Collega</strong> sul tuo conto e scegli la tua banca.</li>

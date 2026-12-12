@@ -155,7 +155,9 @@ your own accounts"): ogni utente crea la **propria** applicazione Enable Banking
 collega i propri conti e dà all'app il suo ID e la sua chiave. I passi per
 l'utente sono nella pagina Banca › "Usa la tua applicazione Enable Banking" e sul
 sito ([collegamento-banca.html](https://costantinonuzzo.github.io/gestione-fondi/collegamento-banca.html#chiave-propria)).
-Come Redirect URL l'utente registra lo stesso `…/functions/v1/banca/ritorno`
+Come Privacy policy e Terms of service URL registra le pagine del sito
+(`…github.io/gestione-fondi/privacy.html` e `termini.html`, che l'app mostra
+con il bottone per copiarle). Come Redirect URL l'utente registra lo stesso `…/functions/v1/banca/ritorno`
 dell'app (la funzione lo mostra in `GET banca/stato`).
 
 Lato server:

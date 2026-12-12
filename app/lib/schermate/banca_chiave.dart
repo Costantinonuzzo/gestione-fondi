@@ -17,6 +17,10 @@ const indirizzoEnableBanking = 'https://enablebanking.com/cp/applications';
 /// (lo dice solo la versione della funzione con la rotta "stato").
 const indirizzoRitornoPredefinito = '${Configurazione.supabaseUrl}/functions/v1/banca/ritorno';
 
+/// Pagine del sito che Enable Banking chiede quando si crea un'applicazione.
+const indirizzoPrivacy = 'https://costantinonuzzo.github.io/gestione-fondi/privacy.html';
+const indirizzoTermini = 'https://costantinonuzzo.github.io/gestione-fondi/termini.html';
+
 Future<bool> _apriNelBrowser(Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
 
 /// Il contenuto del file .pem scelto dall'utente (null se annulla).
@@ -124,8 +128,8 @@ class _PaginaChiavePropriaState extends State<PaginaChiavePropria> {
     }
   }
 
-  Future<void> _copiaRitorno(String ritorno) async {
-    await Clipboard.setData(ClipboardData(text: ritorno));
+  Future<void> _copia(String indirizzo) async {
+    await Clipboard.setData(ClipboardData(text: indirizzo));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Indirizzo copiato')));
   }
@@ -191,16 +195,41 @@ class _PaginaChiavePropriaState extends State<PaginaChiavePropria> {
                 ),
                 _Passo(
                   2,
-                  'In "Applications" crea una nuova applicazione: ambiente Production, un nome a piacere e, come '
-                  'Redirect URL, questo indirizzo:',
-                  dettaglio: SelectableText(
-                    ritorno,
-                    style: testo.bodySmall?.copyWith(fontFamily: 'monospace'),
-                  ),
-                  azione: OutlinedButton.icon(
-                    onPressed: () => _copiaRitorno(ritorno),
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Copia l\'indirizzo'),
+                  'In "Applications" crea una nuova applicazione: ambiente Production, un nome a piacere e '
+                  'questi tre indirizzi:',
+                  dettaglio: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (etichetta, indirizzo) in [
+                        ('Redirect URL', ritorno),
+                        ('Privacy policy URL', indirizzoPrivacy),
+                        ('Terms of service URL', indirizzoTermini),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(etichetta, style: testo.labelMedium),
+                                    SelectableText(
+                                      indirizzo,
+                                      style: testo.bodySmall?.copyWith(fontFamily: 'monospace'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => _copia(indirizzo),
+                                icon: const Icon(Icons.copy),
+                                tooltip: 'Copia: $etichetta',
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const _Passo(
