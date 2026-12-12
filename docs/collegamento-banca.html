@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collegamento con la banca · Gestione Fondi</title>
+<meta name="description" content="Come funziona il collegamento con la banca in Gestione Fondi (PSD2, sola lettura), il consenso, perché è su richiesta e l&#x27;alternativa dell&#x27;estratto conto.">
+<link rel="canonical" href="https://costantinonuzzo.github.io/gestione-fondi/collegamento-banca.html">
+<link rel="icon" href="img/icona.png" type="image/png">
+<link rel="apple-touch-icon" href="img/icona.png">
+<meta name="theme-color" content="#3d63c9">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Collegamento con la banca · Gestione Fondi">
+<meta property="og:description" content="Come funziona il collegamento con la banca in Gestione Fondi (PSD2, sola lettura), il consenso, perché è su richiesta e l&#x27;alternativa dell&#x27;estratto conto.">
+<meta property="og:image" content="https://costantinonuzzo.github.io/gestione-fondi/img/og.png">
+<meta property="og:url" content="https://costantinonuzzo.github.io/gestione-fondi/collegamento-banca.html">
+<meta property="og:locale" content="it_IT">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<header class="sito">
+  <div class="contenitore">
+    <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
+    <nav class="principale" aria-label="Pagine del sito"><a href="funzioni.html">Funzioni</a><a href="scarica.html">Scarica</a><a href="come-iniziare.html">Come iniziare</a><a href="domande.html">Domande</a><a href="novita.html">Novità</a><a href="assistenza.html">Assistenza</a></nav>
+  </div>
+</header>
+<main id="contenuto">
+  <div class="contenitore stretto">
+
+<h1>Collegamento con la banca</h1>
+<p class="data">Facoltativo, in sola lettura, basato sul tuo consenso. In questa fase è disponibile su richiesta.</p>
+
+<h2>Cosa fa</h2>
+<p>Con il collegamento l'app legge da sola saldo e movimenti del conto, senza scaricare l'estratto conto. Passa per <strong>Enable Banking</strong>, un intermediario autorizzato secondo la direttiva europea sui pagamenti (PSD2): sei tu a dare il consenso alla tua banca, nella pagina della banca, e l'app riceve solo il permesso di leggere.</p>
+<ul class="pulita">
+  <li>I movimenti contabilizzati arrivano a ogni apertura dell'app (al massimo ogni 4 ore, o subito con "Aggiorna ora") e passano dalle stesse regole dell'estratto conto: categorie automatiche, scadenze riconosciute, nessun doppione.</li>
+  <li>Sul telefono, con "Controlla anche ad app chiusa" attivo, la lettura avviene circa ogni 6 ore anche se l'app è chiusa, e con lei gli avvisi.</li>
+  <li>I movimenti che la banca mostra ma non ha ancora contabilizzato compaiono in cima a Movimenti, in grigio, e non contano nei totali finché non diventano veri.</li>
+  <li>L'app <strong>non può</strong> fare pagamenti, bonifici o spostare soldi: il consenso è solo di lettura.</li>
+</ul>
+
+<h2>Il consenso</h2>
+<ul>
+  <li>Dura al massimo <strong>180 giorni</strong> (alcune banche meno). Quattordici giorni prima l'app propone "Rinnova consenso".</li>
+  <li>Lo revochi quando vuoi da Movimenti › Banca › <strong>Scollega</strong>, o dalla tua banca. Scollegando, i movimenti già importati restano.</li>
+  <li>In coppia, il conto cointestato collegato da una persona è collegato per entrambe: non va rifatto.</li>
+</ul>
+
+<h2>Perché "su richiesta"</h2>
+<p>L'app usa Enable Banking nella modalità gratuita per uso personale, che permette di leggere soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo la pagina della banca nell'app avvisa che il collegamento diretto è disponibile su richiesta e solo per alcuni conti. Se vuoi collegare il tuo conto, scrivilo da <strong>Profilo › App › Segnala un problema</strong>, indicando la banca: ti diciamo se e come si può fare. Quando l'app sarà sugli store, il collegamento sarà aperto a tutti.</p>
+<div class="nota ok"><p><strong>Nel frattempo</strong> l'importazione dell'estratto conto fa lo stesso lavoro con qualunque banca: Revolut è riconosciuto subito, per le altre indichi una volta quali colonne sono data, descrizione e importo. Revolut: conto › Estratto conto › Excel o CSV, poi Movimenti › Importa estratto conto.</p></div>
+
+<h2>Come si collega (quando è abilitato)</h2>
+<ol class="passi">
+  <li>Movimenti › <strong>Banca</strong> (oppure Profilo › Collegamento con la banca) e <strong>Collega</strong> sul conto dell'app.</li>
+  <li>Scegli la banca e il paese (per Revolut con IBAN LT prova "Lituania") e dai il consenso nella pagina che si apre.</li>
+  <li>Torna all'app: arrivano i movimenti degli ultimi 90 giorni. Se la banca autorizza più conti insieme, scegli quale leggere in "Conto della banca da leggere".</li>
+</ol>
+<p>Se sul conto c'erano già movimenti importati dall'estratto, la prima lettura parte dal giorno dopo l'ultimo, così non si creano doppioni.</p>
+
+<h2>Problemi comuni</h2>
+<details><summary>"Il server non è ancora pronto" o "Nessuna connessione con il server"</summary><p>La funzione che parla con la banca non risponde: riprova fra qualche minuto. Se continua, manda una segnalazione dal Profilo.</p></details>
+<details><summary>Errore della banca durante il consenso</summary><p>Nella modalità attuale il conto deve essere abilitato prima da chi gestisce l'app: vedi "Perché su richiesta". Intanto usa l'estratto conto.</p></details>
+<details><summary>"Consenso scaduto"</summary><p>Sono passati i giorni concessi dalla banca: premi <strong>Ricollega</strong> e dai di nuovo il consenso.</p></details>
+<details><summary>Movimenti doppi dopo il collegamento</summary><p>Non dovrebbe succedere: l'app confronta data, importo e descrizione. Se vedi un doppione, segnalalo con i due movimenti coinvolti.</p></details>
+
+<h2>Per chi installa l'app per conto proprio</h2>
+<p>Il codice è pubblico. Chi vuole far girare la propria copia dell'app con il proprio progetto Supabase e la propria applicazione Enable Banking trova i passi (chiavi, secret, pubblicazione della funzione) nella guida tecnica <a href="https://github.com/Costantinonuzzo/gestione-fondi/blob/main/docs/collegamento-banca.md">collegamento-banca.md</a> su GitHub.</p>
+
+  </div>
+</main>
+<footer class="sito">
+  <div class="contenitore">
+    <a href="privacy.html">Privacy</a>
+    <a href="termini.html">Termini di servizio</a>
+    <a href="cancellazione-account.html">Cancellazione dell'account</a>
+    <a href="collegamento-banca.html">Collegamento con la banca</a>
+    <a href="https://github.com/Costantinonuzzo/gestione-fondi">Codice su GitHub</a>
+    <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
+  </div>
+</footer>
+</body>
+</html>

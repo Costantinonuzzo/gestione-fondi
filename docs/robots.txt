@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://costantinonuzzo.github.io/gestione-fondi/sitemap.xml

@@ -553,8 +553,9 @@ Future<void> _semina(PowerSyncDatabase db, DateTime oggi) async {
     dataSaldoIniziale: inizio,
     contoPadreId: padre,
   );
-  final revolut = await conto(_personale, 'Revolut', 'corrente', 185000, istituto: 'Revolut');
-  final contanti = await conto(_personale, 'Contanti', 'contanti', 6000);
+  // saldi di partenza che reggono otto mesi di spese: nelle schermate i conti restano in positivo
+  final revolut = await conto(_personale, 'Revolut', 'corrente', 485000, istituto: 'Revolut');
+  final contanti = await conto(_personale, 'Contanti', 'contanti', 30000);
   final deposito = await conto(
     _personale,
     'Deposito Revolut',

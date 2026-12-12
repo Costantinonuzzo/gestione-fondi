@@ -1,0 +1,210 @@
+# -*- coding: utf-8 -*-
+COME_INIZIARE = '''
+<h1>Come iniziare</h1>
+<p>In quattro righe: crea i conti, porta dentro i movimenti (estratto conto o a mano), lascia che l'app li metta in ordine e guarda il Cruscotto. Al primo avvio l'app ti accompagna con una guida in quattro passi; qui trovi la stessa guida per esteso, area per area.</p>
+
+<div class="indice"><strong>In questa pagina</strong>
+<ol>
+  <li><a href="#passi">I primi quattro passi</a></li><li><a href="#spazi">Spazi e sezioni</a></li><li><a href="#conti">Conti</a></li>
+  <li><a href="#movimenti">Movimenti</a></li><li><a href="#scadenze">Scadenze e abbonamenti</a></li><li><a href="#pianifica">Pianifica</a></li>
+  <li><a href="#analisi">Analisi e Cruscotto</a></li><li><a href="#coppia">In coppia</a></li><li><a href="#risparmi">Risparmi, investimenti, mutui</a></li>
+  <li><a href="#esporta">Esportare, 730, garanzie</a></li><li><a href="#sicurezza">Sicurezza e dati</a></li><li><a href="#offline">Senza connessione</a></li>
+  <li><a href="#ovunque">Sul telefono e per tutti</a></li>
+</ol></div>
+
+<h2 id="passi">I primi quattro passi</h2>
+<ol class="passi">
+  <li><strong>Come userai l'app.</strong> Da solo, oppure in coppia: una persona crea lo spazio di coppia e invita l'altra con un codice dal Profilo. Si può cambiare idea anche dopo.</li>
+  <li><strong>Il primo conto.</strong> Il conto che usi tutti i giorni, con il saldo di oggi come punto di partenza. Consigliato anche un conto Contanti per i soldi nel portafoglio.</li>
+  <li><strong>I movimenti.</strong> Importa l'estratto conto della banca, inseriscili a mano, o entrambe le cose.</li>
+  <li><strong>Dove trovi le cose.</strong> Cinque aree: Cruscotto, Movimenti, Pianifica, Analisi, Profilo.</li>
+</ol>
+<div class="nota"><p>Hai saltato la guida? La ritrovi in <strong>Profilo › App › Come iniziare</strong>, e il Cruscotto ti propone "Inizia la guida" finché non hai un conto.</p></div>
+
+<h2 id="spazi">Spazi e sezioni</h2>
+<p>Ogni dato sta in uno spazio. Lo spazio Personale lo vedi solo tu; lo spazio di coppia lo vedete in due e ci vanno i conti e le spese in comune.</p>
+<ul>
+  <li>In alto nel Cruscotto e nei Movimenti scegli cosa guardare: Tutto, Personale o la coppia.</li>
+  <li>Lo spazio di coppia lo crea una persona sola e invita l'altra dal Profilo con un codice. L'altra persona si registra, inserisce il codice nel Cruscotto ed entra.</li>
+  <li>I conti personali non arrivano mai sul dispositivo dell'altra persona.</li>
+</ul>
+
+<h2 id="conti">Conti</h2>
+<p>Un conto per ogni posto dove stanno i tuoi soldi: conto corrente, carta prepagata, contanti, conto deposito, salvadanaio, investimenti, mutui e prestiti.</p>
+<ul>
+  <li>Cruscotto › Conti › "Aggiungi conto". Il saldo di partenza è quello del giorno in cui lo crei: se poi importi un estratto conto, l'app lo allinea.</li>
+  <li>Il conto deposito e il salvadanaio si possono legare al conto da cui si riempiono: i trasferimenti si riconoscono da soli e gli interessi si calcolano come fa la banca.</li>
+  <li>Toccando un conto si apre la sua pagina: Contanti, deposito, investimenti e mutuo hanno strumenti dedicati (prelievi e prestiti, interessi, posizioni, piano di ammortamento).</li>
+  <li>Il saldo non torna? "Aggiorna valore" scrive una correzione del saldo alla data che scegli, senza toccare i movimenti.</li>
+</ul>
+
+<h2 id="movimenti">Movimenti</h2>
+<p>Spese, entrate e trasferimenti. Arrivano in tre modi, anche insieme.</p>
+<ul>
+  <li><strong>Estratto conto:</strong> dalla tua banca esporta i movimenti (Revolut: conto › Estratto conto › Excel o CSV), poi Movimenti › "Importa estratto conto". Con un'altra banca indichi una volta quali colonne sono data, descrizione e importo; l'app se lo ricorda. Quelli già presenti non si duplicano.</li>
+  <li><strong>A mano:</strong> il bottone "Nuovo" per una spesa, un'entrata o un trasferimento tra conti; anche con la foto dello scontrino, che compila l'importo da sola.</li>
+  <li><strong>Banca collegata:</strong> movimenti automatici in sola lettura. Oggi è disponibile su richiesta: <a href="collegamento-banca.html">come funziona</a>.</li>
+  <li>Le categorie si assegnano da sole dalle descrizioni; quelle "da smistare" le confermi tu una volta e l'app impara.</li>
+  <li>Un prelievo al bancomat è un trasferimento verso i Contanti, non una spesa. Una spesa in valuta si scrive nella sua valuta: l'app la converte al cambio BCE del giorno.</li>
+  <li>Toccando un movimento lo modifichi, lo dividi tra più categorie, gli alleghi uno scontrino, lo segni come acquisto a rate o come spesa condivisa.</li>
+</ul>
+
+<h2 id="scadenze">Scadenze e abbonamenti</h2>
+<p>Pianifica › Scadenze raccoglie quello che paghi regolarmente, raggruppato per settore: casa, utenze, trasporti, salute, abbonamenti, assicurazioni e così via.</p>
+<ul>
+  <li>L'app <strong>propone</strong> le scadenze dai movimenti ripetuti: le confermi con un tocco, con la frequenza e l'importo già compilati. Quelle annuali (bollo, polizze) hanno bisogno di due pagamenti per essere riconosciute.</li>
+  <li><strong>Rincari</strong>: quando un abbonamento o una bolletta sale, lo vedi tra i punti di attenzione e in Scadenze › Abbonamenti, con "Aggiorna" per allineare l'importo.</li>
+  <li><strong>Acquisti a rate</strong>: i pagamenti Klarna, Scalapay, PayPal in 3 rate e simili vengono riconosciuti; da un movimento puoi anche dire "È un acquisto a rate" e indicare quante rate sono.</li>
+  <li>Le scadenze entrano in "Quanto posso spendere", nella previsione e nel calendario dell'Analisi; i promemoria arrivano come notifiche.</li>
+</ul>
+
+<h2 id="pianifica">Pianifica</h2>
+<p>Quello che deve ancora succedere: scadenze, budget, obiettivi, soldi da mettere da parte, viaggi.</p>
+<ul>
+  <li><strong>Budget</strong> per categoria con il riporto da un mese all'altro: quello che non spendi a novembre resta per dicembre. La card "Dove vanno le entrate di un mese normale" mostra assegnato e non assegnato.</li>
+  <li><strong>Obiettivi</strong>: una cifra, una data, il conto dove accumuli; l'app dice il versamento mensile che serve e come procede.</li>
+  <li><strong>Da mettere da parte</strong>: il piano di risparmio mensile con tre intensità; il simulatore "cosa succede se" prova uno stipendio nuovo (anche dal lordo) o una spesa fissa in più.</li>
+  <li><strong>Fondo di emergenza</strong>: dalla Salute, "Quanti mesi servono a te?" fa quattro domande e tara l'obiettivo sulla tua situazione.</li>
+  <li><strong>Viaggi</strong>: un budget per il viaggio, la valuta del posto con il cambio BCE già pronto, le spese raccolte in un punto solo.</li>
+</ul>
+
+<h2 id="analisi">Analisi e Cruscotto</h2>
+<p>Il Cruscotto dice quanto puoi spendere oggi e come va il mese; l'Analisi guarda indietro e avanti.</p>
+<ul>
+  <li>"Quanto posso spendere": saldo disponibile meno le scadenze fino al prossimo stipendio e la quota del piano. Toccandolo vedi il dettaglio e la cifra al giorno.</li>
+  <li>Previsione del saldo a fine mese con la fascia di incertezza e la stagionalità del tuo anno; "Com'è andata" confronta la previsione del mese scorso con la realtà.</li>
+  <li>Salute finanziaria in 7 indicatori, con lo storico mese per mese e i consigli collegati: ogni consiglio ha un'azione (crea la scadenza, aggiorna l'importo, imposta il budget).</li>
+  <li>Analisi › Mese: categorie, confronto con la media e con l'anno scorso. Analisi › Anno: colonne, "Com'è fatto il tuo anno" con i mesi cari. Flusso dei soldi e Calendario completano il quadro.</li>
+  <li>Patrimonio netto nel tempo, "Il tuo anno" come resoconto annuale.</li>
+</ul>
+
+<h2 id="coppia">In coppia</h2>
+<p>Le spese comuni si dividono con la regola che scegliete voi: a metà o in proporzione al reddito.</p>
+<ul>
+  <li>Ogni spesa del conto comune dice chi l'ha pagata; a fine mese l'app calcola chi deve a chi e con "Pareggia" chiudete il conto.</li>
+  <li>Per le quote in proporzione al reddito ognuno indica le proprie entrate: l'altra persona vede solo la quota che ne risulta.</li>
+  <li>Il resoconto di coppia arriva il primo del mese, se lo volete, pronto da copiare in un messaggio.</li>
+  <li>"Amici e rimborsi" tiene i conti con gli altri: cene anticipate, prestiti, rimborsi attesi, anche in contanti.</li>
+</ul>
+
+<h2 id="risparmi">Risparmi, investimenti, mutui</h2>
+<ul>
+  <li><strong>Conto deposito</strong>: dalla pagina del conto imposti il piano (per Revolut i canoni e i tassi sono già noti) e l'app scrive gli interessi ogni mese come fa la banca; "Aggiorna saldo" controlla che il tasso vero corrisponda. "Quale piano mi conviene?" confronta i canoni con gli interessi sul tuo saldo.</li>
+  <li><strong>Proiezione</strong>: fra 1, 3, 5 e 10 anni, con il versamento mensile che scegli, al netto della ritenuta e dell'inflazione.</li>
+  <li><strong>Investimenti</strong>: su un conto di tipo investimenti aggiungi le posizioni (ETF, azioni, fondi, obbligazioni, titoli di Stato, cripto) con quantità e prezzo di carico; aggiorni i prezzi quando vuoi e vedi guadagno, rendimento, imposte stimate e composizione.</li>
+  <li><strong>Mutui e prestiti</strong>: su un conto di tipo prestito imposti importo, tasso, durata o rata e l'app costruisce il piano, il TAEG e la pagina "Estinzione anticipata: conviene?". Dal Simulatore puoi provare una rata prima di firmare.</li>
+</ul>
+
+<h2 id="esporta">Esportare, 730, garanzie</h2>
+<ul>
+  <li>Cruscotto › Esporta: movimenti in CSV o Excel e il resoconto in PDF per 1, 3, 6 o 12 mesi, per spazio.</li>
+  <li>Cruscotto › Spese 730: farmacia, visite, scuola, sport dei figli e le altre voci detraibili dell'anno, con gli scontrini allegati, da esportare per il commercialista.</li>
+  <li>Cruscotto › Garanzie: ogni acquisto con la scadenza della garanzia e lo scontrino; l'app avvisa prima che scada.</li>
+</ul>
+
+<h2 id="sicurezza">Sicurezza e dati</h2>
+<p>I dati stanno sul tuo dispositivo e su un server in Europa, e si sincronizzano tra i tuoi dispositivi.</p>
+<ul>
+  <li>Profilo › Blocco: PIN o impronta all'apertura.</li>
+  <li>Profilo › Backup: esporta tutto in un file e, se vuoi, un backup automatico. Il file si reimporta da un dispositivo nuovo.</li>
+  <li>Profilo › "Elimina account" cancella tutto per sempre; lo spazio di coppia passa all'altra persona. Dettagli nella pagina <a href="cancellazione-account.html">Cancellazione dell'account</a>.</li>
+  <li>Profilo › "Segnala un problema": racconti cosa è successo e arriva a chi sviluppa l'app, con il registro degli errori se vuoi; funziona anche senza rete.</li>
+</ul>
+
+<h2 id="offline">Senza connessione</h2>
+<p>L'app funziona anche senza internet: tutto si salva sul dispositivo e parte verso il server appena torna la rete.</p>
+<ul>
+  <li>Se resti offline con modifiche in attesa, una riga in basso (sul PC in alto) te lo dice e sparisce da sola.</li>
+  <li>Profilo › Avanzate mostra lo stato della sincronizzazione e quante modifiche aspettano.</li>
+  <li>Banca, inviti ed "Elimina account" hanno bisogno della rete: se manca, l'app lo dice e basta riprovare.</li>
+  <li>Se la sessione scade torni all'accesso con l'email già scritta: i dati sul dispositivo restano.</li>
+</ul>
+
+<h2 id="ovunque">Sul telefono e per tutti</h2>
+<p>La stessa app su Windows e Android: sul telefono le cinque aree stanno nella barra in basso, sul PC nella barra laterale.</p>
+<ul>
+  <li>Profilo › App › Aspetto: tema chiaro o scuro, testo più grande e contrasto alto, oppure segue le impostazioni del sistema.</li>
+  <li>Un widget per la schermata iniziale di Android mostra il saldo disponibile.</li>
+  <li>Quando c'è una versione nuova, il Profilo lo dice e la scarichi da lì. <a href="scarica.html">Scarica e installa</a>.</li>
+</ul>
+'''
+
+BANCA = '''
+<h1>Collegamento con la banca</h1>
+<p class="data">Facoltativo, in sola lettura, basato sul tuo consenso. In questa fase è disponibile su richiesta.</p>
+
+<h2>Cosa fa</h2>
+<p>Con il collegamento l'app legge da sola saldo e movimenti del conto, senza scaricare l'estratto conto. Passa per <strong>Enable Banking</strong>, un intermediario autorizzato secondo la direttiva europea sui pagamenti (PSD2): sei tu a dare il consenso alla tua banca, nella pagina della banca, e l'app riceve solo il permesso di leggere.</p>
+<ul class="pulita">
+  <li>I movimenti contabilizzati arrivano a ogni apertura dell'app (al massimo ogni 4 ore, o subito con "Aggiorna ora") e passano dalle stesse regole dell'estratto conto: categorie automatiche, scadenze riconosciute, nessun doppione.</li>
+  <li>Sul telefono, con "Controlla anche ad app chiusa" attivo, la lettura avviene circa ogni 6 ore anche se l'app è chiusa, e con lei gli avvisi.</li>
+  <li>I movimenti che la banca mostra ma non ha ancora contabilizzato compaiono in cima a Movimenti, in grigio, e non contano nei totali finché non diventano veri.</li>
+  <li>L'app <strong>non può</strong> fare pagamenti, bonifici o spostare soldi: il consenso è solo di lettura.</li>
+</ul>
+
+<h2>Il consenso</h2>
+<ul>
+  <li>Dura al massimo <strong>180 giorni</strong> (alcune banche meno). Quattordici giorni prima l'app propone "Rinnova consenso".</li>
+  <li>Lo revochi quando vuoi da Movimenti › Banca › <strong>Scollega</strong>, o dalla tua banca. Scollegando, i movimenti già importati restano.</li>
+  <li>In coppia, il conto cointestato collegato da una persona è collegato per entrambe: non va rifatto.</li>
+</ul>
+
+<h2>Perché "su richiesta"</h2>
+<p>L'app usa Enable Banking nella modalità gratuita per uso personale, che permette di leggere soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo la pagina della banca nell'app avvisa che il collegamento diretto è disponibile su richiesta e solo per alcuni conti. Se vuoi collegare il tuo conto, scrivilo da <strong>Profilo › App › Segnala un problema</strong>, indicando la banca: ti diciamo se e come si può fare. Quando l'app sarà sugli store, il collegamento sarà aperto a tutti.</p>
+<div class="nota ok"><p><strong>Nel frattempo</strong> l'importazione dell'estratto conto fa lo stesso lavoro con qualunque banca: Revolut è riconosciuto subito, per le altre indichi una volta quali colonne sono data, descrizione e importo. Revolut: conto › Estratto conto › Excel o CSV, poi Movimenti › Importa estratto conto.</p></div>
+
+<h2>Come si collega (quando è abilitato)</h2>
+<ol class="passi">
+  <li>Movimenti › <strong>Banca</strong> (oppure Profilo › Collegamento con la banca) e <strong>Collega</strong> sul conto dell'app.</li>
+  <li>Scegli la banca e il paese (per Revolut con IBAN LT prova "Lituania") e dai il consenso nella pagina che si apre.</li>
+  <li>Torna all'app: arrivano i movimenti degli ultimi 90 giorni. Se la banca autorizza più conti insieme, scegli quale leggere in "Conto della banca da leggere".</li>
+</ol>
+<p>Se sul conto c'erano già movimenti importati dall'estratto, la prima lettura parte dal giorno dopo l'ultimo, così non si creano doppioni.</p>
+
+<h2>Problemi comuni</h2>
+<details><summary>"Il server non è ancora pronto" o "Nessuna connessione con il server"</summary><p>La funzione che parla con la banca non risponde: riprova fra qualche minuto. Se continua, manda una segnalazione dal Profilo.</p></details>
+<details><summary>Errore della banca durante il consenso</summary><p>Nella modalità attuale il conto deve essere abilitato prima da chi gestisce l'app: vedi "Perché su richiesta". Intanto usa l'estratto conto.</p></details>
+<details><summary>"Consenso scaduto"</summary><p>Sono passati i giorni concessi dalla banca: premi <strong>Ricollega</strong> e dai di nuovo il consenso.</p></details>
+<details><summary>Movimenti doppi dopo il collegamento</summary><p>Non dovrebbe succedere: l'app confronta data, importo e descrizione. Se vedi un doppione, segnalalo con i due movimenti coinvolti.</p></details>
+
+<h2>Per chi installa l'app per conto proprio</h2>
+<p>Il codice è pubblico. Chi vuole far girare la propria copia dell'app con il proprio progetto Supabase e la propria applicazione Enable Banking trova i passi (chiavi, secret, pubblicazione della funzione) nella guida tecnica <a href="https://github.com/Costantinonuzzo/gestione-fondi/blob/main/docs/collegamento-banca.md">collegamento-banca.md</a> su GitHub.</p>
+'''
+
+DOMANDE = '''
+<h1>Domande frequenti</h1>
+<p class="data">Le risposte brevi. Per il resto c'è la <a href="come-iniziare.html">guida</a> e la pagina <a href="assistenza.html">Assistenza</a>.</p>
+
+<h2>L'app</h2>
+<details><summary>Quanto costa?</summary><p>Niente. È un progetto personale, gratuito, senza pubblicità, senza abbonamenti e senza tracciamento.</p></details>
+<details><summary>Su quali dispositivi funziona?</summary><p>Android (7.0 o più recente) e Windows (10 o 11, 64 bit), con lo stesso account su tutti. iPhone e Mac non ancora. <a href="scarica.html">Scarica e installa</a>.</p></details>
+<details><summary>Funziona senza connessione?</summary><p>Sì. Tutto si salva prima sul dispositivo; appena c'è la rete si sincronizza con il server e con gli altri tuoi dispositivi. Servono la rete solo per registrarsi, collegare la banca, invitare qualcuno e cancellare l'account.</p></details>
+<details><summary>Non riesco a registrarmi: "le registrazioni sono chiuse".</summary><p>L'app è in fase di prova e le registrazioni vengono aperte a gruppi. Riprova più avanti, oppure chiedi un invito a chi ti ha parlato dell'app.</p></details>
+<details><summary>Ho dimenticato la password.</summary><p>Nella pagina di accesso tocca "Password dimenticata": ricevi un codice via email e scegli una password nuova. I dati non si perdono.</p></details>
+<details><summary>Come aggiorno l'app?</summary><p>Quando esce una versione nuova il Profilo lo dice e trovi il link per scaricarla. Si installa sopra quella che hai. <a href="novita.html">Le novità di ogni versione</a>.</p></details>
+<details><summary>Android o Windows avvisano che l'app non è riconosciuta.</summary><p>È normale per un'app che non arriva ancora dagli store e non ha una firma digitale commerciale. Su Android scegli "Installa comunque", su Windows "Ulteriori informazioni › Esegui comunque". Il codice è pubblico e ogni versione è compilata automaticamente da GitHub.</p></details>
+
+<h2>I dati</h2>
+<details><summary>Dove stanno i miei dati?</summary><p>Sul tuo dispositivo e su un server nell'Unione Europea (Supabase), con regole di accesso applicate dal database stesso: ogni persona vede solo i propri spazi. Nessuno li vende, nessuno li analizza. <a href="privacy.html">Informativa sulla privacy</a>.</p></details>
+<details><summary>Posso esportare tutto?</summary><p>Sì: Cruscotto › Esporta per CSV, Excel e PDF; Profilo › Backup per il backup completo, che si reimporta su un dispositivo nuovo.</p></details>
+<details><summary>Come cancello l'account?</summary><p>Profilo › Elimina account: scrivi ELIMINA e confermi. È immediato e definitivo. <a href="cancellazione-account.html">Tutti i dettagli</a>.</p></details>
+<details><summary>La foto dello scontrino va su internet?</summary><p>Il testo viene letto sul dispositivo. La foto viene poi salvata nel tuo spazio sul server, per vederla dagli altri tuoi dispositivi; nessun altro la riceve.</p></details>
+
+<h2>Banca e movimenti</h2>
+<details><summary>Devo collegare la banca?</summary><p>No. Puoi importare l'estratto conto, scrivere i movimenti a mano o fotografare gli scontrini. Il collegamento diretto è facoltativo e in questa fase disponibile su richiesta. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
+<details><summary>Quali banche posso importare?</summary><p>Tutte quelle che esportano l'estratto in Excel o CSV. Revolut è riconosciuto subito; per le altre indichi una volta quali colonne sono data, descrizione e importo, e l'app se lo ricorda.</p></details>
+<details><summary>Le categorie sono sbagliate.</summary><p>Correggile una volta: l'app impara la regola e la applica ai movimenti successivi con la stessa descrizione. Le voci "da smistare" sono quelle su cui non è sicura.</p></details>
+<details><summary>Un prelievo al bancomat conta come spesa?</summary><p>No: è un trasferimento verso il conto Contanti. Le spese vere le registri quando spendi i contanti, dalla pagina Contanti o con "Nuovo".</p></details>
+<details><summary>Posso registrare spese in un'altra valuta?</summary><p>Sì: in "Nuovo movimento" tocca "Pagato in un'altra valuta?". L'importo si converte in euro al cambio della Banca Centrale Europea del giorno e l'originale resta nelle note. Nei viaggi il cambio è già precompilato.</p></details>
+
+<h2>In coppia</h2>
+<details><summary>Cosa vede l'altra persona?</summary><p>Solo lo spazio di coppia: conto in comune, spese condivise, regole di divisione. I tuoi conti personali e i loro movimenti non arrivano mai sul suo dispositivo.</p></details>
+<details><summary>Come si entra nello spazio di coppia?</summary><p>Chi lo ha creato va in Profilo › Invita e manda il codice; l'altra persona si registra e inserisce il codice nel Cruscotto. Il codice vale sette giorni ed è legato all'indirizzo email invitato.</p></details>
+<details><summary>Come si dividono le spese?</summary><p>A metà, oppure in proporzione al reddito: ognuno indica le proprie entrate e l'app calcola le quote. A fine mese dice chi deve a chi, e con "Pareggia" chiudete il conto.</p></details>
+<details><summary>Se uno dei due cancella l'account?</summary><p>Lo spazio di coppia passa all'altra persona con tutti i suoi dati; i riferimenti a chi se n'è andato si azzerano.</p></details>
+
+<h2>Calcoli</h2>
+<details><summary>Quanto sono affidabili previsioni, consigli e calcoli?</summary><p>Sono calcolati dai tuoi dati con regole pubbliche e semplificate (per esempio le aliquote IRPEF 2026 o la formula della rata alla francese). Aiutano a orientarsi e vengono controllati con test automatici, ma possono sbagliare o non tenere conto della tua situazione: <strong>non sono consulenza finanziaria o fiscale</strong>.</p></details>
+<details><summary>Perché "Quanto posso spendere" è più basso del saldo?</summary><p>Perché toglie le scadenze fino al prossimo stipendio, la quota del piano di risparmio e tiene fuori deposito, salvadanai e soldi promessi agli obiettivi. È quello che puoi spendere senza compromettere il resto.</p></details>
+<details><summary>Da dove vengono i tassi dei depositi e i cambi?</summary><p>I canoni e i tassi dei piani Revolut sono quelli pubblicati da Revolut alla data indicata nell'app e li puoi cambiare a mano; i cambi arrivano ogni giorno dalla Banca Centrale Europea; l'inflazione da ISTAT e BCE, con la data accanto.</p></details>
+'''
