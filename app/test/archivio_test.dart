@@ -1178,6 +1178,13 @@ void main() {
       transazione(ref: 't5', importo: '40.00', data: '2026-12-08', controparte: 'Farmacia'),
     ];
     ponte.transazioni.removeWhere((t) => t['status'] == 'PDNG');
+    // la banca ha registrato la farmacia: anche il suo saldo scende di 40
+    ponte.saldi = [
+      {
+        'balance_type': 'CLBD',
+        'balance_amount': {'amount': '1960.00', 'currency': 'EUR'},
+      },
+    ];
     final secondo = await banca.aggiornaTutti();
     expect(
       await archivio.inAttesa().first,
@@ -1238,6 +1245,115 @@ void main() {
     await d.rimanda((await d.daProporre(forza: true))!);
     adesso = adesso.add(const Duration(hours: 25));
     expect((await d.daProporre())!.numero, 13);
+  });
+
+  test('banca: saldo disponibile di Revolut, voci in attesa e riallineamento', () async {
+    final personale = await spazioPersonale();
+    final conto = await archivio.creaConto(
+      spaceId: personale,
+      nome: 'Cointestato',
+      tipo: 'corrente',
+      istituto: 'Revolut',
+    );
+    var adesso = DateTime(2026, 12, 11, 10);
+    // la banca da' solo il disponibile (ITAV): 200, con un pagamento da 131 ancora in attesa gia' tolto
+    Map<String, dynamic> disponibile(String importo) => {
+      'balance_type': 'ITAV',
+      'balance_amount': {'amount': importo, 'currency': 'EUR'},
+    };
+    final ponte = PonteFinto(orologio: () => adesso)
+      ..transazioni = [
+        transazione(
+          ref: 'a1',
+          importo: '1500.00',
+          data: '2026-12-01',
+          uscita: false,
+          controparte: 'DITTA ESEMPIO',
+        ),
+        transazione(
+          ref: 'a2',
+          importo: '131.00',
+          data: '2026-12-11',
+          stato: 'PDNG',
+          controparte: 'Negozio online',
+        ),
+      ]
+      ..saldi = [disponibile('200.00')];
+    final c = (await ponte.collega(accountId: conto, banca: 'Revolut')).id;
+    ponte.consenso(c);
+    final banca = SincronizzatoreBanca(archivio, ponte, orologio: () => adesso);
+    Future<int> saldo() async => (await archivio.conti().first).single.saldoCent;
+
+    final primo = (await banca.aggiornaTutti()).single;
+    expect(primo.errore, isNull);
+    // l'app conta solo i movimenti contabilizzati: 200 della banca + 131 che deve ancora registrare
+    expect(await saldo(), 33100);
+    expect((await archivio.inAttesa().first).single.importoCent, -13100);
+    final s = primo.saldo!;
+    expect(
+      (s.saldoCent, s.tipo, s.inAttesaCent, s.attesoCent, s.appCent, s.allineatoCent),
+      (20000, 'ITAV', -13100, 33100, 33100, null),
+    );
+    expect(s.corrisponde, isTrue);
+    expect(await archivio.consigli.saldiBancaDiversi(), isEmpty);
+
+    // il pagamento viene contabilizzato: il saldo diventa quello della banca, senza correzioni
+    adesso = DateTime(2026, 12, 12, 10);
+    ponte.transazioni = [
+      ponte.transazioni.first,
+      transazione(ref: 'a2', importo: '131.00', data: '2026-12-12', controparte: 'Negozio online'),
+    ];
+    final secondo = (await banca.aggiornaTutti()).single;
+    expect(secondo.salvataggio!.importati, 1);
+    expect(await saldo(), 20000);
+    expect(secondo.saldo!.allineatoCent, isNull);
+    expect(await archivio.inAttesa().first, isEmpty);
+    Future<Iterable<VoceMovimento>> correzioni() async =>
+        (await archivio.movimenti().first).where((m) => m.descrizione == descrizioneAllineamentoBanca);
+    expect(await correzioni(), isEmpty);
+
+    // un saldo che non torna, senza voci in attesa: l'app si allinea da sola con una correzione visibile
+    adesso = DateTime(2026, 12, 13, 10);
+    ponte.saldi = [disponibile('250.00')];
+    final terzo = (await banca.aggiornaTutti(forza: true)).single;
+    expect(terzo.saldo!.allineatoCent, 5000);
+    expect(await saldo(), 25000);
+    final correzione = (await correzioni()).single;
+    expect(
+      (correzione.importoCent, correzione.tipo, correzione.data),
+      (5000, 'giroconto', DateTime(2026, 12, 13)),
+    );
+
+    // con voci in attesa la differenza viene solo segnalata (pagina Banca e punto di attenzione)
+    adesso = DateTime(2026, 12, 14, 10);
+    ponte.transazioni = [
+      ...ponte.transazioni,
+      transazione(ref: 'a3', importo: '20.00', data: '2026-12-14', stato: 'PDNG', controparte: 'Bar'),
+    ];
+    ponte.saldi = [disponibile('100.00')];
+    final quarto = (await banca.aggiornaTutti(forza: true)).single;
+    // contabile atteso 100 + 20 = 120, nell'app 250
+    expect(quarto.saldo!.allineatoCent, isNull);
+    expect(
+      (quarto.saldo!.attesoCent, quarto.saldo!.appCent, quarto.saldo!.differenzaCent),
+      (12000, 25000, -13000),
+    );
+    expect(await saldo(), 25000);
+    final consiglio = (await archivio.consigli.saldiBancaDiversi()).single;
+    expect(consiglio.azione, AzioneConsiglio.apriBanca);
+    expect(consiglio.titolo, 'Il saldo di Cointestato non corrisponde alla banca');
+    expect(consiglio.testo, contains('ci sono in più 130,00 €'));
+    expect(consiglio.testo, contains('senza le voci in attesa (-20,00 €)'));
+    expect((await archivio.consigli.calcola()).first.tipo, 'saldo_banca');
+    // ... e si allinea con un tocco
+    expect(await archivio.saldiBanca.allinea(conto, oggi: adesso), -13000);
+    expect(await saldo(), 12000);
+    expect((await archivio.saldiBanca.di(conto))!.corrisponde, isTrue);
+    expect(await archivio.consigli.saldiBancaDiversi(), isEmpty);
+    expect(await archivio.saldiBanca.allinea(conto, oggi: adesso), isNull);
+    // scollegando si dimentica la lettura
+    await archivio.saldiBanca.dimentica(conto);
+    expect(await archivio.saldiBanca.elenco(), isEmpty);
   });
 
   test('banca: sostituisce l\'estratto conto e passa categorie, etichette e scontrini', () async {

@@ -205,9 +205,25 @@ List<MovimentoInAttesa> leggiInAttesa(List<Map<String, dynamic>> transazioni) {
   return out;
 }
 
+/// Tipi di saldo (ISO 20022) che comprendono anche i movimenti non ancora
+/// contabilizzati: disponibile (ITAV, CLAV, FWAV) e atteso (XPCD, INTM).
+const tipiSaldoConAttesa = {'ITAV', 'CLAV', 'FWAV', 'XPCD', 'INTM'};
+
+/// Il saldo scelto nella risposta della banca, con il suo tipo.
+class SaldoLetto {
+  const SaldoLetto(this.cent, this.tipo);
+  final int cent;
+
+  /// `balance_type` della banca (null se non lo dice).
+  final String? tipo;
+
+  /// Il saldo ha gia' tolto (o aggiunto) i movimenti in attesa.
+  bool get comprendeInAttesa => tipiSaldoConAttesa.contains(tipo);
+}
+
 /// Saldo dalla risposta di `GET /accounts/{uid}/balances`, preferendo il contabile.
-int? saldoBanca(List<Map<String, dynamic>> saldi) {
-  const preferiti = ['CLBD', 'ITBD', 'XPCD', 'ITAV', 'CLAV', 'OPBD'];
+SaldoLetto? saldoBancaLetto(List<Map<String, dynamic>> saldi) {
+  const preferiti = ['CLBD', 'ITBD', 'XPCD', 'ITAV', 'CLAV', 'FWAV', 'OPBD'];
   Map<String, dynamic>? scelto;
   for (final tipo in preferiti) {
     scelto = saldi.where((s) => s['balance_type'] == tipo).firstOrNull;
@@ -217,10 +233,27 @@ int? saldoBanca(List<Map<String, dynamic>> saldi) {
   final importo = scelto?['balance_amount'];
   if (importo is! Map) return null;
   try {
-    return centesimiDaTesto('${importo['amount']}');
+    return SaldoLetto(centesimiDaTesto('${importo['amount']}'), _testo(scelto?['balance_type']));
   } on FormatException {
     return null;
   }
+}
+
+/// Il solo importo di [saldoBancaLetto].
+int? saldoBanca(List<Map<String, dynamic>> saldi) => saldoBancaLetto(saldi)?.cent;
+
+/// Il saldo della banca da confrontare con i movimenti contabilizzati dell'app.
+///
+/// Revolut, per esempio, da' solo il saldo disponibile (ITAV), da cui ha gia'
+/// tolto i pagamenti con carta ancora in attesa: se l'app si allineasse a quel
+/// saldo, alla contabilizzazione li toglierebbe una seconda volta. Quando il
+/// saldo comprende le voci in attesa, qui si rimettono (le uscite in attesa
+/// sono negative, quindi si sottraggono).
+int? saldoContabileBanca(List<Map<String, dynamic>> saldi, List<MovimentoInAttesa> inAttesa) {
+  final s = saldoBancaLetto(saldi);
+  if (s == null) return null;
+  if (!s.comprendeInAttesa) return s.cent;
+  return s.cent - inAttesa.fold<int>(0, (t, m) => t + m.importoCent);
 }
 
 /// Da che giorno chiedere i movimenti alla banca.

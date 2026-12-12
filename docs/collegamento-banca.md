@@ -19,6 +19,15 @@ conti Revolut: non serve più scaricare l'estratto conto. Passa per
   movimenti contabilizzati passano dalle stesse regole dell'estratto CSV:
   categorie automatiche, scadenze riconosciute, nessun doppione. Su un conto
   ancora vuoto il saldo di partenza viene allineato a quello della banca.
+- **Saldo della banca**: si usa il saldo *contabile*. Se la banca da' solo il
+  disponibile o l'atteso (ITAV, CLAV, FWAV, XPCD: Revolut da' ITAV), ha gia'
+  tolto i movimenti in attesa, che vengono rimessi (`saldoContabileBanca` in
+  fondi_core), altrimenti alla contabilizzazione verrebbero tolti due volte. A
+  ogni lettura la tabella locale `saldi_banca` ricorda saldo, tipo, voci in
+  attesa e saldo contabile; la pagina Banca li mostra sotto il conto. Senza voci
+  in attesa, una differenza con l'app diventa da sola una correzione
+  "Allineamento al saldo della banca" di oggi; con voci in attesa resta
+  segnalata (punto di attenzione nel Cruscotto, "Allinea il saldo" in Banca).
 - Il consenso PSD2 dura al massimo 180 giorni (o meno, se la banca lo limita):
   14 giorni prima l'app propone "Rinnova consenso".
 

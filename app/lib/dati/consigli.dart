@@ -36,6 +36,7 @@ class ArchivioConsigli {
           'recurrences',
           'categories',
           'insights',
+          'saldi_banca',
         },
       )
       .asyncMap((_) => calcola());
@@ -109,10 +110,40 @@ class ArchivioConsigli {
     final dati = await leggiDati();
     final nascosti = await _nascosti();
     return [
-      for (final c in generaConsigli(dati))
+      for (final c in [...await saldiBancaDiversi(), ...generaConsigli(dati)])
         if (!nascosti.contains(c.chiave)) c,
     ];
   }
+
+  /// Un punto di attenzione per ogni conto collegato il cui saldo nell'app non
+  /// corrisponde all'ultima lettura della banca.
+  Future<List<Consiglio>> saldiBancaDiversi() async {
+    final adesso = oggi();
+    return [
+      for (final s in await archivio.saldiBanca.elenco())
+        if (!s.corrisponde)
+          Consiglio(
+            chiave: 'saldo_banca:${s.accountId}:${s.attesoCent}:${s.appCent}',
+            tipo: 'saldo_banca',
+            tono: TonoConsiglio.attenzione,
+            priorita: 90,
+            titolo: 'Il saldo di ${s.conto} non corrisponde alla banca',
+            testo:
+                'La banca dice ${formattaEuro(s.attesoCent)}'
+                '${s.inAttesaCent != 0 ? ' senza le voci in attesa (${formattaEuro(s.inAttesaCent)})' : ''}, '
+                'l\'app ${formattaEuro(s.appCent)}: '
+                '${s.differenzaCent > 0 ? 'mancano' : 'ci sono in più'} ${formattaEuro(s.differenzaCent.abs())}. '
+                'Controlla i movimenti del conto, oppure allinea il saldo dalla pagina Banca.',
+            dato: 'Saldo letto dalla banca il ${_giornoTesto(s.al)}',
+            periodo: DateTime(adesso.year, adesso.month),
+            azione: AzioneConsiglio.apriBanca,
+            importoCent: s.differenzaCent,
+          ),
+    ];
+  }
+
+  static String _giornoTesto(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
   Future<Set<String>> _nascosti() async {
     final r = await archivio.db.getAll("SELECT dati FROM insights WHERE stato = 'ignorato'");

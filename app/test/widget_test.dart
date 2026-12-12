@@ -2185,6 +2185,31 @@ void main() {
     expect(find.text('Aggiorna ora'), findsOneWidget);
     final saldo = await leggi(tester, () => archivio.conti().first);
     expect(saldo.single.saldoCent, 50000);
+    await aspetta(tester, find.textContaining('Saldo della banca'));
+    expect(find.textContaining('Saldo della banca: 500,00 € · uguale nell\'app'), findsOneWidget);
+    expect(find.text('Allinea il saldo'), findsNothing);
+
+    // la banca dice un saldo diverso, con una voce in attesa: la pagina lo mostra e "Allinea il saldo" corregge
+    ponte.saldi = [
+      {
+        'balance_type': 'ITAV',
+        'balance_amount': {'amount': '450.00', 'currency': 'EUR'},
+      },
+    ];
+    ponte.transazioni = [
+      ...ponte.transazioni,
+      transazione(ref: 't9', importo: '30.00', data: '2026-12-06', stato: 'PDNG', controparte: 'Bar'),
+    ];
+    await tester.tap(find.text('Aggiorna ora'));
+    await aspetta(tester, find.textContaining('Saldo della banca: 450,00'));
+    // contabile atteso 450 + 30 = 480, nell'app 500
+    expect(find.textContaining('in attesa -30,00 €'), findsOneWidget);
+    expect(find.textContaining('ci sono in più 20,00 €'), findsOneWidget);
+    await tester.tap(find.text('Allinea il saldo'));
+    await aspetta(tester, find.textContaining('correzione di -20,00 €'));
+    expect((await leggi(tester, () => archivio.conti().first)).single.saldoCent, 48000);
+    await aspettaCheSparisca(tester, find.text('Allinea il saldo'));
+    expect(find.text('Allinea il saldo'), findsNothing);
 
     // scollega
     await tester.tap(find.text('Scollega'));

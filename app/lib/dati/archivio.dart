@@ -20,6 +20,7 @@ import 'stagionalita.dart';
 import 'sottoconti.dart';
 import 'fondo_emergenza.dart';
 import 'rate.dart';
+import 'saldi_banca.dart';
 import 'spendibile.dart';
 import 'coppia.dart';
 import 'etichette.dart';
@@ -383,6 +384,7 @@ class Archivio {
   late final patrimonio = ArchivioPatrimonio(this);
   late final coppia = ArchivioCoppia(this);
   late final previsione = ArchivioPrevisione(this);
+  late final saldiBanca = ArchivioSaldiBanca(this);
   late final etichette = ArchivioEtichette(db);
   late final accantonamenti = ArchivioAccantonamenti(this);
   late final amici = ArchivioAmici(this);

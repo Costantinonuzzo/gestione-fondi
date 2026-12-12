@@ -130,6 +130,37 @@ void main() {
       123456,
     );
     expect(saldoBanca([]), isNull);
+    // Revolut da' solo il disponibile (ITAV), che ha gia' tolto le uscite in attesa:
+    // il saldo da confrontare con i movimenti contabilizzati le rimette
+    final disponibile = [
+      {
+        'balance_type': 'ITAV',
+        'balance_amount': {'amount': '200.00', 'currency': 'EUR'}
+      },
+    ];
+    final attesa = leggiInAttesa([
+      {
+        'status': 'PDNG',
+        'transaction_amount': {'amount': '131.00', 'currency': 'EUR'},
+        'credit_debit_indicator': 'DBIT',
+        'transaction_date': '2026-12-11',
+        'creditor': {'name': 'Amazon'},
+      },
+    ]);
+    expect(attesa.single.importoCent, -13100);
+    expect(saldoBancaLetto(disponibile)!.comprendeInAttesa, isTrue);
+    expect(saldoContabileBanca(disponibile, attesa), 33100);
+    expect(saldoContabileBanca(disponibile, const []), 20000);
+    // un saldo contabile (CLBD) non comprende le attese: resta com'e'
+    final contabile = [
+      {
+        'balance_type': 'CLBD',
+        'balance_amount': {'amount': '200.00', 'currency': 'EUR'}
+      },
+    ];
+    expect(saldoBancaLetto(contabile)!.comprendeInAttesa, isFalse);
+    expect(saldoContabileBanca(contabile, attesa), 20000);
+    expect(saldoContabileBanca([], attesa), isNull);
     final oggi = DateTime(2026, 12, 8, 15);
     expect(dataInizioLettura(oggi: oggi), DateTime(2026, 9, 10));
     expect(dataInizioLettura(oggi: oggi, ultimoMovimento: DateTime(2026, 12, 5)), DateTime(2026, 12, 6));

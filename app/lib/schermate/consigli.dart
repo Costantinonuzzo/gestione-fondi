@@ -7,6 +7,7 @@ import '../comune/formati.dart';
 import '../comune/tema.dart';
 import '../comune/moduli.dart';
 import '../dati/servizi.dart';
+import 'banca.dart' show apriBanca;
 import 'detraibili.dart';
 import 'dettaglio_categoria.dart';
 import 'piani.dart';
@@ -28,6 +29,7 @@ String? _etichettaAzione(AzioneConsiglio? a) => switch (a) {
   AzioneConsiglio.apriCategoria => 'Vedi la categoria',
   AzioneConsiglio.apriDetraibili => 'Vedi le spese',
   AzioneConsiglio.aggiornaScadenza => 'Aggiorna la scadenza',
+  AzioneConsiglio.apriBanca => 'Apri Banca',
   null => null,
 };
 
@@ -56,6 +58,8 @@ Future<void> _esegui(BuildContext context, Consiglio c) async {
       final messaggi = ScaffoldMessenger.of(context);
       await Servizi.of(context).archivio.scadenze.aggiornaImporto(id, -importo);
       messaggi.showSnackBar(SnackBar(content: Text('Scadenza aggiornata a ${euro(importo)}')));
+    case AzioneConsiglio.apriBanca:
+      await apriBanca(context);
     case null:
       return;
   }

@@ -260,6 +260,15 @@ const schema = Schema([
     Column.integer('importo_cent'),
     Column.text('descrizione'),
   ]),
+  // ultimo saldo letto dalla banca per ogni conto collegato (id = conto), per il confronto con l'app
+  Table.localOnly('saldi_banca', [
+    Column.integer('saldo_cent'),
+    Column.text('tipo'),
+    Column.integer('in_attesa_cent'),
+    Column.integer('atteso_cent'),
+    Column.integer('allineato_cent'),
+    Column.text('al'),
+  ]),
   // consigli nascosti dall'utente (gli altri si calcolano al volo)
   Table('insights', [
     Column.text('space_id'),

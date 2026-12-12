@@ -39,6 +39,9 @@ enum AzioneConsiglio {
   /// Aggiorna l'importo della scadenza [Consiglio.riferimentoId] a
   /// [Consiglio.importoCent]: il prezzo e' cambiato e la scadenza non lo sa.
   aggiornaScadenza,
+
+  /// Apre la pagina Banca (il saldo di un conto collegato non corrisponde).
+  apriBanca,
 }
 
 class Consiglio {

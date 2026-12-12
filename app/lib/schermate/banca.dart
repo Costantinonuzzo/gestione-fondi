@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/banca.dart';
+import '../dati/saldi_banca.dart';
 import '../dati/servizi.dart';
 import 'banca_chiave.dart' show apriChiavePropria, etichettaChiavePropria;
 import 'segnalazione.dart' show apriSegnalazione;
@@ -26,6 +27,7 @@ const avvisoBancaSuRichiesta =
     'da chi gestisce l\'app. Chiedi l\'abilitazione da qui oppure importa l\'estratto conto da '
     'Movimenti: funziona con qualsiasi banca.';
 
+const etichettaAllineaSaldo = 'Allinea il saldo';
 const etichettaChiediAbilitazione = 'Chiedi l\'abilitazione del tuo conto';
 
 /// Collegamento automatico dei conti con la banca (PSD2, tramite Enable Banking).
@@ -40,6 +42,7 @@ class CollegamentoBancaPagina extends StatefulWidget {
 class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
   Stream<List<Conto>>? _conti;
   Stream<Map<String, ({int tutti, int recenti})>>? _daEstratto;
+  Stream<Map<String, SaldoBancaConto>>? _saldiBanca;
   SincronizzatoreBanca? _banca;
   ErroreBanca? _errore;
   bool _caricato = false;
@@ -58,6 +61,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     super.didChangeDependencies();
     final s = Servizi.of(context);
     _conti ??= s.archivio.conti();
+    _saldiBanca ??= s.archivio.saldiBanca.tutti();
     if (_banca == null) {
       _banca = s.banca;
       if (_banca case final banca?) _daEstratto = s.archivio.movimentiDaEstratto(dal: banca.inizioStorico);
@@ -109,9 +113,29 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
       // l'esito resta visibile; l'elenco si ricarica alla prossima apertura
     }
     if (!mounted) return;
-    final testo = esito.errore?.messaggio ?? descriviSalvataggio(esito.salvataggio!);
+    final testo = esito.errore?.messaggio ?? descriviAggiornamento(esito);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testo)));
   });
+
+  /// Porta il saldo del conto a quello della banca con una correzione di oggi.
+  Future<void> _allinea(Conto conto) async {
+    final archivio = Servizi.of(context).archivio;
+    final messaggi = ScaffoldMessenger.of(context);
+    try {
+      final d = await archivio.saldiBanca.allinea(conto.id);
+      messaggi.showSnackBar(
+        SnackBar(
+          content: Text(
+            d == null
+                ? 'Il saldo di ${conto.nome} era già quello della banca'
+                : 'Saldo di ${conto.nome} allineato alla banca: correzione di ${d > 0 ? '+' : ''}${euro(d)}',
+          ),
+        ),
+      );
+    } on ArgumentError catch (e) {
+      messaggi.showSnackBar(SnackBar(content: Text('${e.message}')));
+    }
+  }
 
   Future<void> _collega(Conto conto) async {
     final banca = _banca!;
@@ -188,9 +212,12 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     );
     if (ok != true || !mounted) return;
     final messaggi = ScaffoldMessenger.of(context);
+    final archivio = Servizi.of(context).archivio;
     await _occupato(c.id, () async {
       try {
         await _banca!.ponte.scollega(c.id);
+        await archivio.saldiBanca.dimentica(c.accountId);
+        await archivio.salvaInAttesa(c.accountId, const []);
         await _banca!.ricarica();
       } on ErroreBanca catch (e) {
         messaggi.showSnackBar(SnackBar(content: Text(e.messaggio)));
@@ -222,10 +249,20 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
                   stream: _daEstratto,
                   builder: (context, estratto) => StreamBuilder<List<Conto>>(
                     stream: _conti,
-                    builder: (context, s) => ValueListenableBuilder<StatoBanca?>(
-                      valueListenable: banca.stato,
-                      builder: (context, stato, _) =>
-                          _elenco(context, s.data, collegamenti, esiti, estratto.data ?? const {}, stato),
+                    builder: (context, s) => StreamBuilder<Map<String, SaldoBancaConto>>(
+                      stream: _saldiBanca,
+                      builder: (context, saldi) => ValueListenableBuilder<StatoBanca?>(
+                        valueListenable: banca.stato,
+                        builder: (context, stato, _) => _elenco(
+                          context,
+                          s.data,
+                          collegamenti,
+                          esiti,
+                          estratto.data ?? const {},
+                          saldi.data ?? const {},
+                          stato,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -240,6 +277,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     List<CollegamentoBanca>? collegamenti,
     Map<String, AggiornamentoBanca> esiti,
     Map<String, ({int tutti, int recenti})> daEstratto,
+    Map<String, SaldoBancaConto> saldiBanca,
     StatoBanca? stato,
   ) {
     final testo = Theme.of(context).textTheme;
@@ -338,6 +376,8 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
               onSostituisci: (c) => _sostituisci(c, daEstratto[conto.id]!),
               suRichiesta: suRichiesta,
               onChiediAbilitazione: (c) => _chiediAbilitazione(conto: conto, c: c),
+              saldoBanca: saldiBanca[conto.id],
+              onAllinea: () => _allinea(conto),
             ),
       ],
     );
@@ -355,6 +395,15 @@ String descriviSalvataggio(EsitoSalvataggio e) => [
   if (e.collegatiScadenze > 0) '${e.collegatiScadenze} pagamenti di scadenze riconosciuti',
   if (e.saldiImpostati > 0) 'saldo allineato alla banca',
 ].join(' · ');
+
+/// Riassunto di un aggiornamento riuscito, con la correzione del saldo se c'e' stata.
+String descriviAggiornamento(AggiornamentoBanca a) {
+  final allineato = a.saldo?.allineatoCent;
+  return [
+    descriviSalvataggio(a.salvataggio!),
+    if (allineato != null) 'saldo allineato alla banca (${allineato > 0 ? '+' : ''}${euro(allineato)})',
+  ].join(' · ');
+}
 
 /// Riassunto della sostituzione dell'estratto con i dati della banca.
 String descriviSostituzione(EsitoSostituzione e) => [
@@ -389,6 +438,8 @@ class _SchedaConto extends StatelessWidget {
     this.onSostituisci,
     this.suRichiesta = false,
     this.onChiediAbilitazione,
+    this.saldoBanca,
+    this.onAllinea,
   });
 
   final Conto conto;
@@ -408,11 +459,16 @@ class _SchedaConto extends StatelessWidget {
   final bool suRichiesta;
   final ValueChanged<CollegamentoBanca?>? onChiediAbilitazione;
 
+  /// L'ultimo saldo letto dalla banca, a confronto con quello dell'app.
+  final SaldoBancaConto? saldoBanca;
+  final VoidCallback? onAllinea;
+
   @override
   Widget build(BuildContext context) {
     final schema = Theme.of(context).colorScheme;
     final testo = Theme.of(context).textTheme;
     final c = collegamento;
+    final sb = saldoBanca;
     final giorniAllaScadenza = c?.validoFino == null ? null : giorniTra(DateTime.now(), c!.validoFino!);
 
     final (IconData icona, Color colore, String stato) = switch (c?.stato) {
@@ -467,6 +523,12 @@ class _SchedaConto extends StatelessWidget {
           onPressed: abilitato && !occupato ? onCollega : null,
           icon: const Icon(Icons.autorenew),
           label: const Text('Rinnova consenso'),
+        ),
+      if (c != null && c.attivo && saldoBanca != null && !saldoBanca!.corrisponde && onAllinea != null)
+        OutlinedButton.icon(
+          onPressed: occupato ? null : onAllinea,
+          icon: const Icon(Icons.balance),
+          label: const Text(etichettaAllineaSaldo),
         ),
       if (c != null && c.attivo && (estratto?.tutti ?? 0) > 0 && onSostituisci != null)
         OutlinedButton.icon(
@@ -540,12 +602,30 @@ class _SchedaConto extends StatelessWidget {
                 style: testo.bodyMedium,
               ),
             ],
+            if (c != null && c.attivo && sb != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                [
+                  'Saldo della banca: ${euro(sb.saldoCent)}',
+                  if (sb.inAttesaCent != 0) 'in attesa ${euro(sb.inAttesaCent)}',
+                  if (sb.corrisponde) 'uguale nell\'app',
+                ].join(' · '),
+                style: testo.bodyMedium,
+              ),
+              if (!sb.corrisponde)
+                Text(
+                  'Nell\'app ${euro(sb.appCent)}: ${sb.differenzaCent > 0 ? 'mancano' : 'ci sono in più'} '
+                  '${euro(sb.differenzaCent.abs())} rispetto ai movimenti contabilizzati dalla banca. '
+                  'Controlla i movimenti del conto, oppure allinea il saldo con una correzione di oggi.',
+                  style: testo.bodyMedium?.copyWith(color: schema.error),
+                ),
+            ],
             if (esito != null) ...[
               const SizedBox(height: 8),
               Text(
                 esito!.errore != null
                     ? 'Ultimo aggiornamento non riuscito: ${esito!.errore!.messaggio}'
-                    : 'Ultimo aggiornamento: ${descriviSalvataggio(esito!.salvataggio!)}',
+                    : 'Ultimo aggiornamento: ${descriviAggiornamento(esito!)}',
                 style: testo.bodySmall,
               ),
             ],

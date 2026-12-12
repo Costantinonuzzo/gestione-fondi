@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'archivio.dart';
 import 'errori.dart';
 import 'registro.dart';
+import 'saldi_banca.dart';
 
 /// Un conto autorizzato dalla banca dentro un collegamento.
 class ContoBanca {
@@ -284,10 +285,13 @@ String _giorno(DateTime d) =>
 
 /// Esito dell'aggiornamento di un collegamento.
 class AggiornamentoBanca {
-  const AggiornamentoBanca(this.collegamento, {this.salvataggio, this.errore});
+  const AggiornamentoBanca(this.collegamento, {this.salvataggio, this.errore, this.saldo});
   final CollegamentoBanca collegamento;
   final EsitoSalvataggio? salvataggio;
   final ErroreBanca? errore;
+
+  /// Il saldo della banca messo a confronto con l'app (null se la banca non lo da').
+  final SaldoBancaConto? saldo;
 }
 
 /// Porta nell'app i movimenti dei conti collegati alla banca.
@@ -353,15 +357,25 @@ class SincronizzatoreBanca {
       );
       final lettura = await ponte.movimenti(collegamentoId: c.id, dal: dal, contoBanca: contoBanca);
       final movimenti = _movimenti(lettura, personale: info['tipo_spazio'] == 'personale');
+      // il saldo a cui allinearsi e' quello dei soli movimenti contabilizzati: se la banca
+      // da' il disponibile (Revolut), le voci in attesa vanno rimesse, altrimenti alla
+      // contabilizzazione verrebbero tolte due volte
+      final inAttesa = leggiInAttesa(lettura.transazioni);
       final salvataggio = await archivio.importaDaBanca(
         esito: movimenti,
         accountId: c.accountId,
         nomeBanca: c.banca,
-        saldoBancaCent: saldoBanca(lettura.saldi),
+        saldoBancaCent: saldoContabileBanca(lettura.saldi, inAttesa),
         oggi: oggi,
       );
-      await archivio.salvaInAttesa(c.accountId, leggiInAttesa(lettura.transazioni));
-      esito = AggiornamentoBanca(c, salvataggio: salvataggio);
+      await archivio.salvaInAttesa(c.accountId, inAttesa);
+      final saldo = await archivio.saldiBanca.registra(
+        accountId: c.accountId,
+        saldi: lettura.saldi,
+        inAttesa: inAttesa,
+        oggi: oggi,
+      );
+      esito = AggiornamentoBanca(c, salvataggio: salvataggio, saldo: saldo);
     } on ErroreBanca catch (e) {
       esito = AggiornamentoBanca(c, errore: e);
     } catch (e) {
@@ -405,17 +419,24 @@ class SincronizzatoreBanca {
     final oggi = _adesso();
     final dal = dataInizioLettura(oggi: oggi);
     final lettura = await ponte.movimenti(collegamentoId: c.id, dal: dal, contoBanca: c.contoBanca);
+    final inAttesa = leggiInAttesa(lettura.transazioni);
     final esito = await archivio.sostituisciEstratto(
       accountId: c.accountId,
       esito: _movimenti(lettura, personale: info['tipo'] == 'personale'),
       nomeBanca: c.banca,
       dal: dal,
       tutto: tutto,
-      saldoBancaCent: saldoBanca(lettura.saldi),
+      saldoBancaCent: saldoContabileBanca(lettura.saldi, inAttesa),
       oggi: oggi,
     );
-    await archivio.salvaInAttesa(c.accountId, leggiInAttesa(lettura.transazioni));
-    esiti.value = {...esiti.value, c.id: AggiornamentoBanca(c, salvataggio: esito.salvataggio)};
+    await archivio.salvaInAttesa(c.accountId, inAttesa);
+    final saldo = await archivio.saldiBanca.registra(
+      accountId: c.accountId,
+      saldi: lettura.saldi,
+      inAttesa: inAttesa,
+      oggi: oggi,
+    );
+    esiti.value = {...esiti.value, c.id: AggiornamentoBanca(c, salvataggio: esito.salvataggio, saldo: saldo)};
     try {
       await ricarica();
     } on ErroreBanca catch (_) {
