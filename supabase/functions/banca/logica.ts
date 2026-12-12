@@ -102,3 +102,36 @@ export const paginaTermini = pagina('Gestione Fondi: condizioni d\'uso', [
   'Gestione Fondi è uno strumento personale per tenere in ordine i propri conti. Le informazioni mostrate, compresi i consigli, sono di carattere generale e non costituiscono consulenza finanziaria.',
   'Il collegamento con la banca è facoltativo, in sola lettura e si può revocare in qualsiasi momento.',
 ]);
+
+// ------------------------------------------------- cifratura delle chiavi degli utenti
+
+function daBase64url(testo: string) {
+  const b64 = testo.replace(/-/g, '+').replace(/_/g, '/');
+  return daBase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+}
+
+/// Chiave AES-256-GCM con cui la funzione cifra le chiavi private degli utenti, ricavata
+/// da un segreto qualsiasi (la sua impronta SHA-256): il secret BANCA_CIFRATURA se c'è,
+/// altrimenti la chiave segreta del progetto. Il segreto non sta mai nel database.
+export async function chiaveCifratura(segreto: string): Promise<CryptoKey> {
+  if (!segreto) throw new Error('Manca il segreto con cui cifrare le credenziali');
+  const impronta = await crypto.subtle.digest('SHA-256', testoInByte(segreto));
+  return await crypto.subtle.importKey('raw', impronta, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+/// "v1:" + base64url(iv di 12 byte + testo cifrato con il tag di autenticità).
+export async function cifra(testo: string, chiave: CryptoKey): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cifrato = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chiave, testoInByte(testo)));
+  const tutto = new Uint8Array(iv.length + cifrato.length);
+  tutto.set(iv);
+  tutto.set(cifrato, iv.length);
+  return `v1:${base64url(tutto)}`;
+}
+
+export async function decifra(cifrato: string, chiave: CryptoKey): Promise<string> {
+  if (!cifrato.startsWith('v1:')) throw new Error('Formato della chiave cifrata sconosciuto');
+  const byte = daBase64url(cifrato.slice(3));
+  const testo = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: byte.slice(0, 12) }, chiave, byte.slice(12));
+  return new TextDecoder().decode(testo);
+}

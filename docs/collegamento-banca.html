@@ -48,8 +48,24 @@
   <li>In coppia, il conto cointestato collegato da una persona è collegato per entrambe: non va rifatto.</li>
 </ul>
 
-<h2>Perché "su richiesta"</h2>
-<p>L'app usa Enable Banking nella modalità gratuita per uso personale, che permette di leggere soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo la pagina Banca nell'app avvisa che il collegamento diretto è su richiesta. Per chiedere l'abilitazione del tuo conto premi <strong>Chiedi l'abilitazione del tuo conto</strong> nella stessa pagina (o, dopo un tentativo non riuscito, <strong>Chiedi l'abilitazione</strong> sotto il conto): la richiesta arriva a chi sviluppa l'app con il nome della banca e il paese, mai l'IBAN, e ti diciamo se e come si può fare. Quando il collegamento sarà aperto a tutti, l'avviso sparirà da solo, senza aggiornare l'app.</p>
+<h2>Perché "su richiesta", e le due strade</h2>
+<p>L'app usa Enable Banking nella modalità gratuita per uso personale, che permette di leggere soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo la pagina Banca nell'app avvisa che il collegamento diretto è su richiesta, e offre due strade:</p>
+<ul>
+  <li><strong>Usa la tua applicazione Enable Banking</strong> (consigliata, gratuita): crei la tua applicazione su Enable Banking, colleghi i tuoi conti e incolli nell'app il suo ID e la sua chiave. Da quel momento leggi i tuoi conti da solo, senza passare da nessuno. I passi sono nella sezione qui sotto e dentro l'app.</li>
+  <li><strong>Chiedi l'abilitazione del tuo conto</strong>: la richiesta arriva a chi sviluppa l'app con il nome della banca e il paese, mai l'IBAN; l'abilitazione va però fatta insieme, perché il consenso alla banca lo dai tu.</li>
+</ul>
+<p>Quando il collegamento sarà aperto a tutti, l'avviso sparirà da solo, senza aggiornare l'app.</p>
+
+<h2 id="chiave-propria">Usa la tua applicazione Enable Banking</h2>
+<p>Enable Banking è gratuito per leggere i propri conti con una propria applicazione ("restricted production"). Dall'app: Movimenti › Banca › <strong>Usa la tua applicazione Enable Banking</strong>, che ti accompagna in questi passi.</p>
+<ol class="passi">
+  <li>Vai su <a href="https://enablebanking.com/cp/applications">enablebanking.com</a> e registrati con la tua email: arriva un link di accesso, senza password.</li>
+  <li>In <em>Applications</em> crea una nuova applicazione: ambiente <strong>Production</strong>, un nome a piacere e, come <em>Redirect URL</em>, l'indirizzo che l'app ti mostra (c'è il bottone "Copia l'indirizzo").</li>
+  <li>Fai generare la chiave al browser e scarica il file <code>.pem</code>: il suo nome è l'ID dell'applicazione. Conservalo, Enable Banking non lo mostra più.</li>
+  <li>Nell'applicazione premi <em>Activate by linking accounts</em> e collega i tuoi conti autenticandoti con la tua banca: nell'uso gratuito si leggono solo questi.</li>
+  <li>Nell'app incolla l'ID e il contenuto del file <code>.pem</code> (o scegli il file) e salva. Poi, in Banca, <strong>Collega</strong> sul tuo conto e scegli la tua banca.</li>
+</ol>
+<div class="nota"><p><strong>Dove va la chiave.</strong> Viaggia cifrata verso il server dell'app, che la prova con Enable Banking e la salva cifrata; non compare più in chiaro e nessun altro utente può leggerla. Puoi rimuoverla quando vuoi da "Gestisci": i conti collegati con quella applicazione si scollegano, i movimenti già importati restano.</p></div>
 <div class="nota ok"><p><strong>Nel frattempo</strong> l'importazione dell'estratto conto fa lo stesso lavoro con qualunque banca: Revolut è riconosciuto subito, per le altre indichi una volta quali colonne sono data, descrizione e importo. Revolut: conto › Estratto conto › Excel o CSV, poi Movimenti › Importa estratto conto.</p></div>
 
 <h2>Come si collega (quando è abilitato)</h2>
@@ -62,7 +78,8 @@
 
 <h2>Problemi comuni</h2>
 <details><summary>"Il server non è ancora pronto" o "Nessuna connessione con il server"</summary><p>La funzione che parla con la banca non risponde: riprova fra qualche minuto. Se continua, manda una segnalazione dal Profilo.</p></details>
-<details><summary>Errore della banca durante il consenso</summary><p>Nella modalità attuale il conto deve essere abilitato prima da chi gestisce l'app: sotto il conto compare <strong>Chiedi l'abilitazione</strong>, premilo. Intanto usa l'estratto conto.</p></details>
+<details><summary>Errore della banca durante il consenso, o nessun conto autorizzato</summary><p>Nella modalità attuale il conto deve essere abilitato prima: con la tua applicazione Enable Banking (vedi sopra) oppure da chi gestisce l'app (sotto il conto compare <strong>Chiedi l'abilitazione</strong>). Se usi la tua applicazione, controlla di aver fatto "Activate by linking accounts" proprio con quel conto. Intanto usa l'estratto conto.</p></details>
+<details><summary>"Enable Banking non riconosce questa coppia ID e chiave"</summary><p>L'ID è il nome del file .pem senza ".pem", e la chiave è tutto il contenuto di quel file, comprese le righe BEGIN e END. Se hai creato più applicazioni, ID e chiave devono essere della stessa.</p></details>
 <details><summary>"Consenso scaduto"</summary><p>Sono passati i giorni concessi dalla banca: premi <strong>Ricollega</strong> e dai di nuovo il consenso.</p></details>
 <details><summary>Movimenti doppi dopo il collegamento</summary><p>Non dovrebbe succedere: l'app confronta data, importo e descrizione. Se vedi un doppione, segnalalo con i due movimenti coinvolti.</p></details>
 

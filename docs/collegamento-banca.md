@@ -119,12 +119,44 @@ dell'azienda e prezzo per conto collegato al mese, su preventivo scrivendo a
 3. Aggiorna il sito (`strumenti/sito/p2.py`, sezione "Perché su richiesta").
 
 Senza il secret, o con qualsiasi altro valore, la modalità è **ristretta**: la
-pagina Banca avvisa, e chi vuole collegare il proprio conto lo chiede con un
-tocco (**Chiedi l'abilitazione del tuo conto**, oppure **Chiedi l'abilitazione**
-sotto un conto il cui collegamento non è riuscito). La richiesta arriva nella
-tabella `segnalazioni` con banca e paese, mai l'IBAN. Per abilitare davvero il
-conto va fatto **Link accounts** nel Control Panel insieme alla persona, che si
-autentica con la propria banca.
+pagina Banca avvisa e offre due strade: **Usa la tua applicazione Enable
+Banking** (sotto) oppure **Chiedi l'abilitazione del tuo conto** (anche **Chiedi
+l'abilitazione** sotto un conto il cui collegamento non è riuscito). La richiesta
+arriva nella tabella `segnalazioni` con banca e paese, mai l'IBAN. Per abilitare
+davvero il conto va fatto **Link accounts** nel Control Panel insieme alla
+persona, che si autentica con la propria banca.
+
+## Modalità "chiave propria": ogni utente con la propria applicazione
+
+È la strada gratuita e nelle regole di Enable Banking ("free for personal use of
+your own accounts"): ogni utente crea la **propria** applicazione Enable Banking,
+collega i propri conti e dà all'app il suo ID e la sua chiave. I passi per
+l'utente sono nella pagina Banca › "Usa la tua applicazione Enable Banking" e sul
+sito ([collegamento-banca.html](https://costantinonuzzo.github.io/gestione-fondi/collegamento-banca.html#chiave-propria)).
+Come Redirect URL l'utente registra lo stesso `…/functions/v1/banca/ritorno`
+dell'app (la funzione lo mostra in `GET banca/stato`).
+
+Lato server:
+
+- Tabella `public.bank_credentials` (una riga per utente: `app_id`, `chiave`
+  cifrata) e colonna `bank_connections.chiave_propria`. SQL una tantum:
+  [`supabase/aggiornamenti/2026-12-12_banca_chiave_propria.sql`](../supabase/aggiornamenti/2026-12-12_banca_chiave_propria.sql)
+  (già in `installazione_completa.sql`). RLS senza policy e nessun permesso a
+  `authenticated`: la legge solo la funzione.
+- `POST banca/credenziali {app_id, chiave}`: la funzione controlla la forma,
+  importa la chiave, fa una chiamata di prova a Enable Banking firmata con quella
+  coppia (se la rifiuta: errore 400 chiaro) e salva la chiave cifrata con
+  AES-256-GCM. La chiave di cifratura si ricava dal secret `BANCA_CIFRATURA` se
+  c'è, altrimenti dalla chiave segreta del progetto: in entrambi i casi non sta
+  nel database. Se un giorno ruoti quel segreto, gli utenti reinseriscono la
+  chiave (la funzione risponde "non è leggibile: inseriscila di nuovo").
+- `POST banca/rimuovi_credenziali`: chiude le sessioni dei collegamenti fatti
+  con quella applicazione, li segna `revocato` e cancella la riga. Cancellando
+  l'account la riga sparisce da sola (`on delete cascade`).
+- Ogni collegamento ricorda con quale applicazione è nato (`chiave_propria`) e
+  usa la stessa per leggere e scollegare; chi ha la propria applicazione la usa
+  anche per l'elenco delle banche e i nuovi collegamenti, gli altri usano quella
+  di chi gestisce l'app (se c'è).
 
 ## Aggiornamenti automatici e avvisi
 

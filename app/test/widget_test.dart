@@ -2196,6 +2196,107 @@ void main() {
     await chiudi(tester);
   });
 
+  testWidgets(
+    'banca: la propria applicazione Enable Banking, salvata e rimossa',
+    timeout: const Timeout(Duration(seconds: 90)),
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const utente = '11111111-1111-1111-1111-111111111111';
+      final archivio = Archivio(db, utenteId: () => utente);
+      await tester.runAsync(() async {
+        await db.execute(
+          "INSERT INTO spaces (id, nome, tipo, owner_id) VALUES ('99999999-0000-0000-0000-000000000001', "
+          "'Personale', 'personale', ?)",
+          [utente],
+        );
+        await archivio.creaConto(
+          spaceId: '99999999-0000-0000-0000-000000000001',
+          nome: 'Conto mio',
+          tipo: 'corrente',
+        );
+      });
+      final ponte = PonteFinto();
+      final client = SupabaseClient(
+        'http://localhost:54321',
+        'chiave-di-prova',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      await tester.pumpWidget(
+        Servizi(
+          archivio: archivio,
+          sinc: Sincronizzazione(db, client),
+          banca: SincronizzatoreBanca(archivio, ponte),
+          child: GestioneFondiApp(home: CollegamentoBancaPagina(apriIndirizzo: (_) async => true)),
+        ),
+      );
+      await attendi(tester);
+      expect(find.textContaining('su richiesta'), findsOneWidget);
+
+      // la pagina guidata: l'indirizzo di ritorno da registrare, i controlli sui campi
+      await tester.tap(find.text('Usa la tua applicazione Enable Banking'));
+      await attendi(tester);
+      expect(find.text('La tua applicazione Enable Banking'), findsOneWidget);
+      expect(find.text(PonteFinto.ritornoFinto), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextFormField, 'ID dell\'applicazione'), 'app-mia');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Chiave privata (contenuto del file .pem)'),
+        'ciao',
+      );
+      await tester.ensureVisible(find.text('Salva'));
+      await tester.tap(find.text('Salva'));
+      await attendi(tester);
+      expect(find.textContaining('L\'ID è una sigla come'), findsOneWidget);
+      expect(find.textContaining('comprese le righe BEGIN e END'), findsOneWidget);
+      expect(ponte.credenziali, isNull);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'ID dell\'applicazione'),
+        '0f0f0f0f-1111-2222-3333-444444444444',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Chiave privata (contenuto del file .pem)'),
+        '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----',
+      );
+      await tester.tap(find.text('Salva'));
+      await attendi(tester);
+      expect(ponte.credenziali?.appId, '0f0f0f0f-1111-2222-3333-444444444444');
+      expect(find.text('Applicazione salvata'), findsOneWidget);
+      expect(find.textContaining('ID 0f0f0f0f-1111-2222-3333-444444444444'), findsOneWidget);
+      // la chiave non resta nel campo
+      expect(find.textContaining('BEGIN PRIVATE KEY'), findsNothing);
+
+      // tornando in Banca: niente "su richiesta", si vede con quale applicazione si collega
+      Navigator.of(tester.element(find.text('La tua applicazione Enable Banking'))).pop();
+      await tester.pumpAndSettle();
+      await attendi(tester);
+      expect(find.textContaining('su richiesta'), findsNothing);
+      expect(find.text('Colleghi con la tua applicazione Enable Banking'), findsOneWidget);
+      await tester.tap(find.text('Collega'));
+      await attendi(tester);
+      await tester.tap(find.text('Revolut'));
+      await attendi(tester);
+      expect(ponte.elenco.single.chiavePropria, isTrue);
+
+      // rimozione: il collegamento fatto con lei sparisce, torna "su richiesta"
+      await tester.tap(find.text('Gestisci'));
+      await attendi(tester);
+      await tester.tap(find.text('Rimuovi'));
+      await attendi(tester);
+      expect(find.text('Togliere la tua applicazione?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Rimuovi'));
+      await attendi(tester);
+      expect(ponte.credenziali, isNull);
+      expect(ponte.elenco, isEmpty);
+      Navigator.of(tester.element(find.text('La tua applicazione Enable Banking'))).pop();
+      await tester.pumpAndSettle();
+      await attendi(tester);
+      expect(find.textContaining('su richiesta'), findsOneWidget);
+      expect(find.text('Non collegato'), findsOneWidget);
+      await chiudi(tester);
+    },
+  );
+
   testWidgets('aggiornamenti: all\'apertura chiede di aggiornare, "Più tardi" rimanda', (tester) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;

@@ -13,6 +13,8 @@ class PonteFinto implements PonteBanca {
   ErroreBanca? errore;
   ErroreBanca? erroreElenco;
   var modalitaAttuale = ModalitaBanca.ristretta;
+  ({String appId, String chiave})? credenziali;
+  static const ritornoFinto = 'https://prova.supabase.co/functions/v1/banca/ritorno';
   var _n = 0;
 
   @override
@@ -22,7 +24,26 @@ class PonteFinto implements PonteBanca {
   ];
 
   @override
-  Future<ModalitaBanca> modalita() async => modalitaAttuale;
+  Future<StatoBanca> stato() async => StatoBanca(
+    modalita: modalitaAttuale,
+    configurato: true,
+    chiavePropria: credenziali == null ? null : ChiavePropria(appId: credenziali!.appId, dal: adesso()),
+    ritorno: ritornoFinto,
+  );
+
+  @override
+  Future<void> salvaCredenziali({required String appId, required String chiave}) async {
+    if (!chiave.contains('PRIVATE KEY')) {
+      throw const ErroreBanca('Incolla tutto il file .pem, comprese le righe BEGIN e END.', stato: 400);
+    }
+    credenziali = (appId: appId, chiave: chiave);
+  }
+
+  @override
+  Future<void> rimuoviCredenziali() async {
+    credenziali = null;
+    elenco.removeWhere((c) => c.chiavePropria);
+  }
 
   @override
   Future<List<CollegamentoBanca>> collegamenti() async {
@@ -38,7 +59,14 @@ class PonteFinto implements PonteBanca {
   }) async {
     final id = 'c${++_n}';
     elenco.add(
-      CollegamentoBanca(id: id, spaceId: 's', accountId: accountId, banca: banca, stato: 'in_attesa'),
+      CollegamentoBanca(
+        id: id,
+        spaceId: 's',
+        accountId: accountId,
+        banca: banca,
+        stato: 'in_attesa',
+        chiavePropria: credenziali != null,
+      ),
     );
     aperti.add(id);
     return (id: id, url: 'https://banca.example/consenso/$id');

@@ -44,6 +44,7 @@ class CollegamentoBanca {
     this.validoFino,
     this.ultimoAggiornamento,
     this.errore,
+    this.chiavePropria = false,
   });
 
   factory CollegamentoBanca.daJson(Map<String, dynamic> j) => CollegamentoBanca(
@@ -53,6 +54,7 @@ class CollegamentoBanca {
     banca: j['banca'] as String,
     paese: (j['paese'] as String?) ?? 'IT',
     stato: j['stato'] as String,
+    chiavePropria: j['chiave_propria'] == true,
     conti: [
       for (final c in (j['conti'] as List?) ?? const [])
         ContoBanca.daJson(Map<String, dynamic>.from(c as Map)),
@@ -76,6 +78,9 @@ class CollegamentoBanca {
   final DateTime? validoFino;
   final DateTime? ultimoAggiornamento;
   final String? errore;
+
+  /// Fatto con l'applicazione Enable Banking dell'utente, non con quella dell'app.
+  final bool chiavePropria;
 
   bool get attivo => stato == 'attivo';
 }
@@ -118,9 +123,47 @@ class ErroreBanca implements Exception {
 /// personale gratuito). La decide il server, cosi' cambia senza una nuova versione dell'app.
 enum ModalitaBanca { aperta, ristretta }
 
+/// La propria applicazione Enable Banking di un utente, come la conosce il server.
+class ChiavePropria {
+  const ChiavePropria({required this.appId, this.dal});
+  factory ChiavePropria.daJson(Map j) =>
+      ChiavePropria(appId: '${j['app_id']}', dal: DateTime.tryParse('${j['dal'] ?? ''}')?.toLocal());
+  final String appId;
+  final DateTime? dal;
+}
+
+/// Cosa dice il server sul collegamento: la modalita', se c'e' una chiave con cui parlare con
+/// Enable Banking, la propria applicazione dell'utente e l'indirizzo di ritorno da registrarci.
+class StatoBanca {
+  const StatoBanca({required this.modalita, required this.configurato, this.chiavePropria, this.ritorno});
+  factory StatoBanca.daJson(Map j) => StatoBanca(
+    modalita: j['modalita'] == 'aperta' ? ModalitaBanca.aperta : ModalitaBanca.ristretta,
+    configurato: j['configurato'] == true,
+    chiavePropria: j['chiave_propria'] is Map ? ChiavePropria.daJson(j['chiave_propria'] as Map) : null,
+    ritorno: j['ritorno'] as String?,
+  );
+
+  /// Funzione non pubblicata o vecchia: si assume la modalita' ristretta.
+  static const sconosciuto = StatoBanca(modalita: ModalitaBanca.ristretta, configurato: false);
+
+  final ModalitaBanca modalita;
+  final bool configurato;
+  final ChiavePropria? chiavePropria;
+  final String? ritorno;
+
+  /// Per questo utente il collegamento e' su richiesta: modalita' ristretta e nessuna applicazione propria.
+  bool get suRichiesta => modalita != ModalitaBanca.aperta && chiavePropria == null;
+}
+
 abstract interface class PonteBanca {
   Future<List<BancaDisponibile>> banche(String paese);
-  Future<ModalitaBanca> modalita();
+  Future<StatoBanca> stato();
+
+  /// Salva (o sostituisce) la propria applicazione Enable Banking: il server la prova e la cifra.
+  Future<void> salvaCredenziali({required String appId, required String chiave});
+
+  /// Toglie la propria applicazione; i collegamenti fatti con lei si chiudono.
+  Future<void> rimuoviCredenziali();
   Future<List<CollegamentoBanca>> collegamenti();
 
   /// Restituisce l'indirizzo della banca dove dare il consenso.
@@ -174,16 +217,22 @@ class PonteBancaSupabase implements PonteBanca {
   }
 
   @override
-  Future<ModalitaBanca> modalita() async {
+  Future<StatoBanca> stato() async {
     try {
-      final d = await _chiama('stato') as Map;
-      return d['modalita'] == 'aperta' ? ModalitaBanca.aperta : ModalitaBanca.ristretta;
+      return StatoBanca.daJson(await _chiama('stato') as Map);
     } on ErroreBanca catch (e) {
       // funzione non pubblicata, o versione vecchia senza "stato": vale la modalita' ristretta
-      if (e.stato == 503 || e.stato == 404) return ModalitaBanca.ristretta;
+      if (e.stato == 503 || e.stato == 404) return StatoBanca.sconosciuto;
       rethrow;
     }
   }
+
+  @override
+  Future<void> salvaCredenziali({required String appId, required String chiave}) =>
+      _chiama('credenziali', corpo: {'app_id': appId, 'chiave': chiave});
+
+  @override
+  Future<void> rimuoviCredenziali() => _chiama('rimuovi_credenziali', corpo: const {});
 
   @override
   Future<List<CollegamentoBanca>> collegamenti() async {
@@ -259,15 +308,15 @@ class SincronizzatoreBanca {
   /// Esiti dell'ultimo aggiornamento, per collegamento.
   final esiti = ValueNotifier<Map<String, AggiornamentoBanca>>(const {});
 
-  /// Modalita' detta dal server (null finche' non si e' letta).
-  final modalita = ValueNotifier<ModalitaBanca?>(null);
+  /// Cosa dice il server (null finche' non si e' letto).
+  final stato = ValueNotifier<StatoBanca?>(null);
 
-  /// Rilegge la modalita'; se il server non risponde resta quella nota: e' solo un'informazione.
-  Future<ModalitaBanca?> caricaModalita() async {
+  /// Rilegge lo stato; se il server non risponde resta quello noto: e' solo un'informazione.
+  Future<StatoBanca?> caricaStato() async {
     try {
-      return modalita.value = await ponte.modalita();
+      return stato.value = await ponte.stato();
     } on ErroreBanca catch (_) {
-      return modalita.value;
+      return stato.value;
     }
   }
 

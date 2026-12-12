@@ -1,7 +1,7 @@
 // Prove della funzione "banca" senza rete: Supabase (auth e PostgREST) ed Enable Banking
 // sono simulati da un fetch finto. Si eseguono con Node:
 //   node --experimental-strip-types --test supabase/functions/tests/
-import { generateKeyPairSync, createVerify } from 'node:crypto';
+import { generateKeyPairSync, createVerify, type KeyObject } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -15,14 +15,19 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 20
 const pemPkcs8 = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
 const pemPkcs1 = privateKey.export({ type: 'pkcs1', format: 'pem' }) as string;
 
-function verificaJwt(jwt: string): Record<string, unknown> {
+// chiavi pubbliche note a "Enable Banking", per id di applicazione (kid)
+const pubbliche: Record<string, KeyObject> = { 'app-123': publicKey };
+
+const kidDi = (jwt: string): string => JSON.parse(Buffer.from(jwt.split('.')[0], 'base64url').toString()).kid;
+
+function verificaJwt(jwt: string, kid = 'app-123'): Record<string, unknown> {
   const [h, d, f] = jwt.split('.');
   const v = createVerify('RSA-SHA256');
   v.update(`${h}.${d}`);
-  assert.ok(v.verify(publicKey, Buffer.from(f, 'base64url')), 'firma JWT non valida');
+  assert.ok(v.verify(pubbliche[kid], Buffer.from(f, 'base64url')), 'firma JWT non valida');
   const intestazione = JSON.parse(Buffer.from(h, 'base64url').toString());
   assert.equal(intestazione.alg, 'RS256');
-  assert.equal(intestazione.kid, 'app-123');
+  assert.equal(intestazione.kid, kid);
   return JSON.parse(Buffer.from(d, 'base64url').toString());
 }
 
@@ -53,8 +58,10 @@ class Finto {
     ],
     accounts: [{ id: 'a1', space_id: 's1', deleted_at: null }],
     bank_connections: [],
+    bank_credentials: [],
   };
   chiamate: string[] = [];
+  kids: string[] = []; // id di applicazione con cui sono state firmate le chiamate
   contatore = 0;
   sessioneScaduta = false;
   ipAtteso: string | undefined = '1.2.3.4';
@@ -89,6 +96,17 @@ class Finto {
       );
     }
     if (metodo === 'POST') {
+      const dati = JSON.parse(init.body as string);
+      if (tabella === 'bank_credentials') {
+        // upsert sulla chiave primaria, come PostgREST con on_conflict + merge-duplicates
+        assert.match(url.search, /on_conflict=user_id/);
+        assert.match((intestazioni.Prefer as string) ?? '', /merge-duplicates/);
+        const i = righe.findIndex((r) => r.user_id === dati.user_id);
+        const riga = { created_at: new Date().toISOString(), ...(i >= 0 ? righe[i] : {}), ...dati };
+        if (i >= 0) righe[i] = riga;
+        else righe.push(riga);
+        return Response.json([riga], { status: 201 });
+      }
       const nuova = {
         id: `c${++this.contatore}`,
         richiesta: `richiesta-${this.contatore}`,
@@ -98,11 +116,17 @@ class Finto {
         conto_banca: null,
         ultimo_aggiornamento: null,
         errore: null,
+        chiave_propria: false,
         created_at: new Date().toISOString(),
-        ...JSON.parse(init.body as string),
+        ...dati,
       };
       righe.push(nuova);
       return Response.json([nuova], { status: 201 });
+    }
+    if (metodo === 'DELETE') {
+      const tolte = this.filtra(righe, url.searchParams);
+      this.tabelle[tabella] = righe.filter((r) => !tolte.includes(r));
+      return Response.json(tolte);
     }
     if (metodo === 'PATCH') {
       const cambiate = this.filtra(righe, url.searchParams);
@@ -114,7 +138,11 @@ class Finto {
 
   bancaApi(url: URL, init: RequestInit): Response {
     const intestazioni = init.headers as Record<string, string>;
-    verificaJwt(intestazioni.Authorization.replace('Bearer ', ''));
+    const jwt = intestazioni.Authorization.replace('Bearer ', '');
+    const kid = kidDi(jwt);
+    if (!pubbliche[kid]) return Response.json({ message: 'Invalid JWT' }, { status: 401 });
+    verificaJwt(jwt, kid);
+    this.kids.push(kid);
     const metodo = init.method ?? 'GET';
     const via = url.pathname;
     this.chiamate.push(`${metodo} ${via}${url.search}`);
@@ -225,15 +253,125 @@ test('stato: la modalità viene dal secret BANCA_MODALITA', async () => {
   const f = new Finto();
   const ristretta = creaGestore(ambiente(), f.fetch, adesso);
   assert.equal((await ristretta(richiesta('GET', 'stato', undefined, 'tok-falso'))).status, 401);
+  const ritornoAtteso = `${SUPABASE}/functions/v1/banca/ritorno`;
   assert.deepEqual(await (await ristretta(richiesta('GET', 'stato'))).json(), {
     modalita: 'ristretta',
     configurato: true,
+    chiave_propria: null,
+    ritorno: ritornoAtteso,
   });
   const aperta = creaGestore(ambiente({ BANCA_MODALITA: ' Aperta ' }), f.fetch, adesso);
-  assert.deepEqual(await (await aperta(richiesta('GET', 'stato'))).json(), { modalita: 'aperta', configurato: true });
+  assert.equal((await (await aperta(richiesta('GET', 'stato'))).json()).modalita, 'aperta');
   const senza = creaGestore(ambiente({ ENABLE_BANKING_APP_ID: '' }), f.fetch, adesso);
   assert.equal((await (await senza(richiesta('GET', 'stato'))).json()).configurato, false);
   assert.deepEqual(f.chiamate, [], 'lo stato non interroga Enable Banking');
+});
+
+test('chiave propria: salva, parla con la propria applicazione, ritorno e letture, rimozione', async () => {
+  const dora = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const APP_DORA = '0f0f0f0f-1111-2222-3333-444444444444';
+  pubbliche[APP_DORA] = dora.publicKey;
+  const pemDora = dora.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+  const f = new Finto();
+  // senza l'applicazione di chi gestisce l'app: ogni utente può comunque usare la propria
+  const gestisci = creaGestore(
+    ambiente({ ENABLE_BANKING_APP_ID: '', ENABLE_BANKING_PRIVATE_KEY: '' }),
+    f.fetch,
+    adesso,
+  );
+  let s = await (await gestisci(richiesta('GET', 'stato'))).json();
+  assert.deepEqual(s, {
+    modalita: 'ristretta',
+    configurato: false,
+    chiave_propria: null,
+    ritorno: `${SUPABASE}/functions/v1/banca/ritorno`,
+  });
+  assert.equal((await gestisci(richiesta('GET', 'banche'))).status, 503);
+
+  // controlli sui dati, prima di toccare Enable Banking
+  let r = await gestisci(richiesta('POST', 'credenziali', { app_id: 'app-dora', chiave: pemDora }));
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).errore, /ID dell'applicazione/);
+  r = await gestisci(richiesta('POST', 'credenziali', { app_id: APP_DORA, chiave: 'ciao' }));
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).errore, /BEGIN e END/);
+  r = await gestisci(
+    richiesta('POST', 'credenziali', {
+      app_id: APP_DORA,
+      chiave: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----',
+    }),
+  );
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).errore, /non è leggibile/);
+  assert.deepEqual(f.kids, []);
+  // coppia sbagliata: Enable Banking rifiuta la firma
+  r = await gestisci(richiesta('POST', 'credenziali', { app_id: '0f0f0f0f-1111-2222-3333-555555555555', chiave: pemDora }));
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).errore, /non riconosce/);
+  assert.deepEqual(f.tabelle.bank_credentials, []);
+
+  // salvataggio: nel database la chiave è cifrata
+  r = await gestisci(richiesta('POST', 'credenziali', { app_id: APP_DORA, chiave: pemDora }));
+  assert.equal(r.status, 200, await r.text());
+  const riga = f.tabelle.bank_credentials[0];
+  assert.equal(riga.user_id, 'u1');
+  assert.equal(riga.app_id, APP_DORA);
+  assert.match(String(riga.chiave), /^v1:/);
+  assert.ok(!String(riga.chiave).includes('PRIVATE'));
+  s = await (await gestisci(richiesta('GET', 'stato'))).json();
+  assert.equal(s.configurato, true);
+  assert.equal(s.chiave_propria.app_id, APP_DORA);
+  // salvare di nuovo aggiorna la stessa riga
+  r = await gestisci(richiesta('POST', 'credenziali', { app_id: APP_DORA, chiave: pemDora }));
+  assert.equal(r.status, 200);
+  assert.equal(f.tabelle.bank_credentials.length, 1);
+
+  // da qui ogni chiamata è firmata con la chiave di Dora
+  f.kids.length = 0;
+  assert.equal((await gestisci(richiesta('GET', 'banche'))).status, 200);
+  const col = await (
+    await gestisci(richiesta('POST', 'collega', { account_id: 'a1', banca: 'Revolut', paese: 'IT' }))
+  ).json();
+  assert.equal(f.tabelle.bank_connections[0].chiave_propria, true);
+  const ritorno = await gestisci(
+    new Request(`${SUPABASE}/functions/v1/banca/ritorno?state=richiesta-1&code=codice-ok`),
+  );
+  assert.equal(ritorno.status, 200, await ritorno.text());
+  const mov = await gestisci(richiesta('POST', 'movimenti', { collegamento_id: col.collegamento_id, dal: '2026-12-01' }));
+  assert.equal(mov.status, 200, await mov.text());
+  assert.ok(f.kids.length >= 5 && f.kids.every((k) => k === APP_DORA), `kid usati: ${f.kids}`);
+  const elenco = await (await gestisci(richiesta('GET', 'collegamenti'))).json();
+  assert.equal(elenco.collegamenti[0].chiave_propria, true);
+
+  // rimozione: il collegamento fatto con quella applicazione si chiude, la riga sparisce
+  f.chiamate.length = 0;
+  r = await gestisci(richiesta('POST', 'rimuovi_credenziali'));
+  assert.equal(r.status, 200);
+  assert.deepEqual(f.tabelle.bank_credentials, []);
+  assert.equal(f.tabelle.bank_connections[0].stato, 'revocato');
+  assert.ok(f.chiamate.some((c) => c.startsWith('DELETE /sessions/')), f.chiamate.join(', '));
+  s = await (await gestisci(richiesta('GET', 'stato'))).json();
+  assert.equal(s.chiave_propria, null);
+  assert.equal((await gestisci(richiesta('GET', 'banche'))).status, 503);
+
+  // un collegamento rimasto attivo con una chiave che non c'è più: errore chiaro, e si segna scaduto
+  f.tabelle.bank_connections.push({
+    id: 'c9',
+    space_id: 's1',
+    account_id: 'a1',
+    created_by: 'u1',
+    chiave_propria: true,
+    stato: 'attivo',
+    conti: [{ uid: 'uid-eur' }],
+    conto_banca: 'uid-eur',
+    session_id: 'sess-9',
+    valido_fino: '2027-01-01T00:00:00Z',
+    richiesta: 'r9',
+  });
+  const mov2 = await gestisci(richiesta('POST', 'movimenti', { collegamento_id: 'c9' }));
+  assert.equal(mov2.status, 409);
+  assert.match((await mov2.json()).errore, /è stata rimossa/);
+  assert.equal(f.tabelle.bank_connections.find((c) => c.id === 'c9')!.stato, 'scaduto');
 });
 
 test('collegamento completo: banche, collega, ritorno, movimenti, scollega', async () => {

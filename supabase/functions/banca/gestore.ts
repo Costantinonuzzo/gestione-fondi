@@ -7,18 +7,37 @@
 //   GET  ritorno?code&state           ritorno dalla banca (senza login)
 //   GET  banche?paese=IT              banche disponibili          (utente)
 //   GET  collegamenti                 collegamenti dei miei spazi (utente)
-//   GET  stato                        modalità: aperta o ristretta (utente)
+//   GET  stato                        modalità, credenziali proprie, indirizzo di ritorno (utente)
+//   POST credenziali {app_id, chiave} la propria applicazione Enable Banking   (utente)
+//   POST rimuovi_credenziali          toglie la propria applicazione          (utente)
 //   POST collega {account_id, banca, paese}       -> {url}        (utente)
 //   POST movimenti {collegamento_id, dal, conto_banca?}           (utente)
 //   POST scollega {collegamento_id}                              (utente)
 
-import { firmaJwt, importaChiave, pagina, paginaPrivacy, paginaTermini, percorso } from './logica.ts';
+import {
+  chiaveCifratura,
+  cifra,
+  decifra,
+  firmaJwt,
+  importaChiave,
+  pagina,
+  paginaPrivacy,
+  paginaTermini,
+  percorso,
+} from './logica.ts';
 
 export interface Ambiente {
   get(nome: string): string | undefined;
 }
 
 type Json = Record<string, unknown>;
+
+/** Con quale applicazione Enable Banking si parla: quella di chi gestisce l'app o quella dell'utente. */
+interface Credenziali {
+  appId: string;
+  pem: string;
+  propria: boolean;
+}
 
 const API = 'https://api.enablebanking.com';
 const CONSENSO_MASSIMO = 180 * 24 * 3600; // secondi
@@ -62,12 +81,17 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
   }
   const appId = env.get('ENABLE_BANKING_APP_ID') ?? '';
   const pem = env.get('ENABLE_BANKING_PRIVATE_KEY') ?? '';
+  const globali: Credenziali | null = appId && pem ? { appId, pem, propria: false } : null;
   const ritorno = env.get('BANCA_REDIRECT_URL') ?? `${supabaseUrl}/functions/v1/banca/ritorno`;
+  // le chiavi private degli utenti stanno nel database cifrate con questo segreto (mai nel database)
+  const segretoCifratura = env.get('BANCA_CIFRATURA') || chiaveSegreta;
+  let chiaveAes: Promise<CryptoKey> | undefined;
+  const aes = () => (chiaveAes ??= chiaveCifratura(segretoCifratura));
   // "aperta": chiunque collega la propria banca dall'app (serve il contratto di produzione con
   // Enable Banking); altrimenti "ristretta": l'uso personale gratuito, che legge solo i conti
   // abilitati nel Control Panel. Si cambia dal secret BANCA_MODALITA, senza ripubblicare nulla.
   const modalita = (env.get('BANCA_MODALITA') ?? '').trim().toLowerCase() === 'aperta' ? 'aperta' : 'ristretta';
-  let chiave: Promise<CryptoKey> | undefined;
+  const chiavi = new Map<string, Promise<CryptoKey>>(); // chiavi importate, per applicazione
 
   const intestazioniDb = (): Record<string, string> =>
     chiaveNuova
@@ -94,19 +118,29 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
     percorsoApi: string,
     corpo?: unknown,
     psu: Record<string, string> = {},
+    cred: Credenziali | null = globali,
   ): Promise<Json> {
-    if (!appId || !pem) {
+    if (!cred) {
       throw new Errore(503, 'Collegamento non configurato: mancano ENABLE_BANKING_APP_ID o ENABLE_BANKING_PRIVATE_KEY.');
     }
-    chiave ??= importaChiave(pem);
     let k: CryptoKey;
     try {
-      k = await chiave;
+      let importata = chiavi.get(cred.appId);
+      if (!importata) {
+        importata = importaChiave(cred.pem);
+        chiavi.set(cred.appId, importata);
+      }
+      k = await importata;
     } catch (_) {
-      chiave = undefined;
-      throw new Errore(503, 'La chiave ENABLE_BANKING_PRIVATE_KEY non è leggibile: incolla tutto il file .pem.');
+      chiavi.delete(cred.appId);
+      throw new Errore(
+        503,
+        cred.propria
+          ? 'La chiave della tua applicazione Enable Banking non è leggibile: inseriscila di nuovo.'
+          : 'La chiave ENABLE_BANKING_PRIVATE_KEY non è leggibile: incolla tutto il file .pem.',
+      );
     }
-    const jwt = await firmaJwt(appId, k, Math.floor(adesso().getTime() / 1000));
+    const jwt = await firmaJwt(cred.appId, k, Math.floor(adesso().getTime() / 1000));
     const r = await fetchFn(`${API}${percorsoApi}`, {
       method: metodo,
       headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json', ...psu },
@@ -162,6 +196,40 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
       body: JSON.stringify({ ...valori, updated_at: adesso().toISOString() }),
     });
 
+  // ------------------------------------------------------------- credenziali
+
+  /** La propria applicazione Enable Banking dell'utente, se l'ha data. */
+  async function credenzialiProprie(utenteId: string): Promise<Credenziali | null> {
+    const r = (await db(
+      `bank_credentials?user_id=eq.${encodeURIComponent(utenteId)}&select=app_id,chiave`,
+    )) as Json[];
+    if (!r[0]) return null;
+    return { appId: r[0].app_id as string, pem: await decifra(r[0].chiave as string, await aes()), propria: true };
+  }
+
+  /** Con cosa parla l'utente con Enable Banking: la sua applicazione, altrimenti quella dell'app. */
+  async function credenzialiPer(utenteId: string): Promise<Credenziali | null> {
+    return (await credenzialiProprie(utenteId)) ?? globali;
+  }
+
+  /** Con cosa è stato fatto un collegamento: la stessa applicazione serve per leggerlo e chiuderlo. */
+  async function credenzialiDi(c: Json): Promise<Credenziali | null> {
+    if (!c.chiave_propria) return globali;
+    const cred = c.created_by ? await credenzialiProprie(c.created_by as string) : null;
+    if (!cred) throw new Errore(409, 'La tua applicazione Enable Banking è stata rimossa: ricollega la banca');
+    return cred;
+  }
+
+  /** Chiude la sessione di un collegamento presso Enable Banking; se non si può, pazienza. */
+  async function chiudiSessione(c: Json) {
+    if (!c.session_id) return;
+    try {
+      await banca('DELETE', `/sessions/${c.session_id}`, undefined, {}, await credenzialiDi(c));
+    } catch (_) {
+      // la sessione scade da sola
+    }
+  }
+
   function intestazioniPsu(req: Request): Record<string, string> {
     // lettura ad app chiusa: l'utente non c'è, la banca la conta tra le 4 giornaliere
     if (req.headers.get('x-gf-sfondo') === '1') return {};
@@ -174,14 +242,81 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
   // ------------------------------------------------------------------ percorsi
 
   async function stato(req: Request) {
-    await utente(req);
-    return json({ modalita, configurato: Boolean(appId && pem) });
+    const utenteId = await utente(req);
+    const r = (await db(
+      `bank_credentials?user_id=eq.${encodeURIComponent(utenteId)}&select=app_id,updated_at`,
+    )) as Json[];
+    const propria = r[0] ? { app_id: r[0].app_id, dal: r[0].updated_at } : null;
+    return json({ modalita, configurato: Boolean(globali) || propria !== null, chiave_propria: propria, ritorno });
+  }
+
+  async function salvaCredenziali(req: Request) {
+    const utenteId = await utente(req);
+    const corpo = (await req.json().catch(() => ({}))) as Json;
+    const nuovoAppId = String(corpo.app_id ?? '').trim();
+    const nuovoPem = String(corpo.chiave ?? '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(nuovoAppId)) {
+      throw new Errore(400, 'L\'ID dell\'applicazione non sembra giusto: è il nome del file .pem, senza ".pem".');
+    }
+    if (!nuovoPem.includes('PRIVATE KEY')) {
+      throw new Errore(400, 'Incolla tutto il file .pem, comprese le righe BEGIN e END.');
+    }
+    try {
+      await importaChiave(nuovoPem);
+    } catch (_) {
+      throw new Errore(400, 'La chiave privata non è leggibile: incolla tutto il file .pem, senza modifiche.');
+    }
+    const cred: Credenziali = { appId: nuovoAppId, pem: nuovoPem, propria: true };
+    chiavi.delete(nuovoAppId);
+    // la prova vera: Enable Banking accetta una richiesta firmata con questa coppia?
+    try {
+      await banca('GET', '/aspsps?country=IT&psu_type=personal', undefined, {}, cred);
+    } catch (e) {
+      if (e instanceof Errore && e.stato === 409) {
+        throw new Errore(
+          400,
+          'Enable Banking non riconosce questa coppia ID e chiave: controlla che l\'ID sia quello ' +
+            'dell\'applicazione e la chiave sia il suo file .pem.',
+        );
+      }
+      throw e;
+    }
+    await db('bank_credentials?on_conflict=user_id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: JSON.stringify({
+        user_id: utenteId,
+        app_id: nuovoAppId,
+        chiave: await cifra(nuovoPem, await aes()),
+        updated_at: adesso().toISOString(),
+      }),
+    });
+    return json({ ok: true, app_id: nuovoAppId });
+  }
+
+  async function rimuoviCredenziali(req: Request) {
+    const utenteId = await utente(req);
+    const cred = await credenzialiProprie(utenteId);
+    if (cred) {
+      // i collegamenti fatti con quella applicazione non si possono più leggere: si chiudono
+      const miei = (await db(
+        `bank_connections?created_by=eq.${encodeURIComponent(utenteId)}&chiave_propria=eq.true` +
+          '&stato=neq.revocato&select=id,session_id,created_by,chiave_propria',
+      )) as Json[];
+      for (const c of miei) {
+        await chiudiSessione(c);
+        await aggiorna(c.id as string, { stato: 'revocato' });
+      }
+      chiavi.delete(cred.appId);
+    }
+    await db(`bank_credentials?user_id=eq.${encodeURIComponent(utenteId)}`, { method: 'DELETE' });
+    return json({ ok: true });
   }
 
   async function banche(req: Request, url: URL) {
-    await utente(req);
+    const cred = await credenzialiPer(await utente(req));
     const paese = (url.searchParams.get('paese') ?? 'IT').toUpperCase().slice(0, 2);
-    const r = await banca('GET', `/aspsps?country=${paese}&psu_type=personal`);
+    const r = await banca('GET', `/aspsps?country=${paese}&psu_type=personal`, undefined, {}, cred);
     const elenco = ((r.aspsps as Json[] | undefined) ?? []).map((a) => ({
       nome: a.name,
       paese: a.country,
@@ -204,9 +339,10 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
     const conto = conti[0];
     if (!conto) throw new Errore(404, 'Conto non trovato');
     await puoScrivere(utenteId, conto.space_id as string);
+    const cred = await credenzialiPer(utenteId);
 
     // durata del consenso: il massimo della banca, entro 180 giorni
-    const elenco = await banca('GET', `/aspsps?country=${paese}&psu_type=personal`);
+    const elenco = await banca('GET', `/aspsps?country=${paese}&psu_type=personal`, undefined, {}, cred);
     const scelta = ((elenco.aspsps as Json[] | undefined) ?? []).find((a) => a.name === nomeBanca);
     if (!scelta) throw new Errore(404, `Banca "${nomeBanca}" non disponibile per ${paese}`);
     const secondi = Math.min(Number(scelta.maximum_consent_validity ?? CONSENSO_MASSIMO), CONSENSO_MASSIMO);
@@ -221,16 +357,23 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
         banca: nomeBanca,
         paese,
         valido_fino: validoFino,
+        chiave_propria: cred?.propria ?? false,
       }),
     })) as Json[];
     const nuovo = righe[0];
-    const auth = await banca('POST', '/auth', {
-      access: { valid_until: validoFino },
-      aspsp: { name: nomeBanca, country: paese },
-      state: nuovo.richiesta,
-      redirect_url: ritorno,
-      psu_type: 'personal',
-    });
+    const auth = await banca(
+      'POST',
+      '/auth',
+      {
+        access: { valid_until: validoFino },
+        aspsp: { name: nomeBanca, country: paese },
+        state: nuovo.richiesta,
+        redirect_url: ritorno,
+        psu_type: 'personal',
+      },
+      {},
+      cred,
+    );
     return json({ collegamento_id: nuovo.id, url: auth.url });
   }
 
@@ -250,7 +393,8 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
       return html(pagina('Collegamento annullato', ['La banca non ha dato il consenso. Puoi riprovare dall\'app.']));
     }
     try {
-      const s = await banca('POST', '/sessions', { code: codice });
+      const cred = await credenzialiDi(c);
+      const s = await banca('POST', '/sessions', { code: codice }, {}, cred);
       const conti = ((s.accounts as Json[] | undefined) ?? []).map((a) => ({
         uid: a.uid,
         iban: (a.account_id as Json | undefined)?.iban ?? null,
@@ -260,10 +404,11 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
       const principale = conti.find((x) => x.valuta === 'EUR') ?? conti[0];
       // un solo collegamento attivo per conto: i precedenti si chiudono
       const vecchi = (await db(
-        `bank_connections?account_id=eq.${c.account_id}&stato=eq.attivo&id=neq.${c.id}&select=id,session_id`,
+        `bank_connections?account_id=eq.${c.account_id}&stato=eq.attivo&id=neq.${c.id}` +
+          '&select=id,session_id,created_by,chiave_propria',
       )) as Json[];
       for (const v of vecchi) {
-        if (v.session_id) await banca('DELETE', `/sessions/${v.session_id}`).catch(() => undefined);
+        await chiudiSessione(v);
         await aggiorna(v.id as string, { stato: 'revocato' });
       }
       await aggiorna(c.id as string, {
@@ -293,7 +438,8 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
     const elenco = (await db(
       `bank_connections?space_id=in.(${spazi.map((s) => s.space_id).join(',')})` +
         '&stato=neq.revocato&order=created_at.desc' +
-        '&select=id,space_id,account_id,banca,paese,stato,conti,conto_banca,valido_fino,ultimo_aggiornamento,errore,created_at',
+        '&select=id,space_id,account_id,banca,paese,stato,conti,conto_banca,valido_fino,ultimo_aggiornamento,' +
+        'errore,created_at,chiave_propria',
     )) as Json[];
     const ora = adesso().getTime();
     for (const c of elenco) {
@@ -328,16 +474,17 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
     const transazioni: Json[] = [];
     let continua: string | null = null;
     try {
+      const cred = await credenzialiDi(c);
       for (let giro = 0; giro < 50; giro++) {
         const q = new URLSearchParams();
         if (dal) q.set('date_from', dal);
         if (continua) q.set('continuation_key', continua);
-        const r = await banca('GET', `/accounts/${encodeURIComponent(uid)}/transactions?${q}`, undefined, psu);
+        const r = await banca('GET', `/accounts/${encodeURIComponent(uid)}/transactions?${q}`, undefined, psu, cred);
         transazioni.push(...((r.transactions as Json[] | undefined) ?? []));
         continua = (r.continuation_key as string | null | undefined) ?? null;
         if (!continua) break;
       }
-      const saldi = await banca('GET', `/accounts/${encodeURIComponent(uid)}/balances`, undefined, psu);
+      const saldi = await banca('GET', `/accounts/${encodeURIComponent(uid)}/balances`, undefined, psu, cred);
       await aggiorna(c.id as string, { ultimo_aggiornamento: adesso().toISOString(), errore: null });
       return json({ conto_banca: uid, transazioni, saldi: saldi.balances ?? [] });
     } catch (e) {
@@ -355,7 +502,7 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
     const corpo = (await req.json().catch(() => ({}))) as Json;
     const c = await collegamento(String(corpo.collegamento_id ?? ''));
     await puoScrivere(utenteId, c.space_id as string);
-    if (c.session_id) await banca('DELETE', `/sessions/${c.session_id}`).catch(() => undefined);
+    await chiudiSessione(c);
     await aggiorna(c.id as string, { stato: 'revocato' });
     return json({ ok: true });
   }
@@ -376,6 +523,8 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
         if (via === 'collega') return await collega(req);
         if (via === 'movimenti') return await movimenti(req);
         if (via === 'scollega') return await scollega(req);
+        if (via === 'credenziali') return await salvaCredenziali(req);
+        if (via === 'rimuovi_credenziali') return await rimuoviCredenziali(req);
       }
       return json({ errore: 'Percorso sconosciuto' }, 404);
     } catch (e) {

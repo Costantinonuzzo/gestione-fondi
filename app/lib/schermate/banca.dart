@@ -8,6 +8,7 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/banca.dart';
 import '../dati/servizi.dart';
+import 'banca_chiave.dart' show apriChiavePropria, etichettaChiavePropria;
 import 'segnalazione.dart' show apriSegnalazione;
 
 /// Apre un indirizzo nel browser; restituisce false se non ci riesce.
@@ -74,7 +75,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     final banca = _banca;
     if (banca == null) return;
     final prima = {for (final c in banca.collegamenti.value ?? const <CollegamentoBanca>[]) c.id: c.stato};
-    final modalita = banca.caricaModalita(); // in parallelo: non blocca l'elenco
+    final stato = banca.caricaStato(); // in parallelo: non blocca l'elenco
     try {
       final elenco = await banca.ricarica();
       _errore = null;
@@ -86,7 +87,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     } on ErroreBanca catch (e) {
       _errore = e;
     }
-    await modalita;
+    await stato;
     if (mounted) setState(() => _caricato = true);
   }
 
@@ -152,6 +153,12 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     });
   }
 
+  /// La pagina della propria applicazione Enable Banking; al ritorno si rilegge tutto.
+  Future<void> _apriChiavePropria() async {
+    await apriChiavePropria(context, _banca!);
+    if (mounted) await _ricarica();
+  }
+
   /// Apre "Segnala un problema" con la richiesta gia' scritta: banca e paese, mai l'IBAN.
   Future<void> _chiediAbilitazione({Conto? conto, CollegamentoBanca? c}) => apriSegnalazione(
     context,
@@ -215,10 +222,10 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
                   stream: _daEstratto,
                   builder: (context, estratto) => StreamBuilder<List<Conto>>(
                     stream: _conti,
-                    builder: (context, s) => ValueListenableBuilder<ModalitaBanca?>(
-                      valueListenable: banca.modalita,
-                      builder: (context, modalita, _) =>
-                          _elenco(context, s.data, collegamenti, esiti, estratto.data ?? const {}, modalita),
+                    builder: (context, s) => ValueListenableBuilder<StatoBanca?>(
+                      valueListenable: banca.stato,
+                      builder: (context, stato, _) =>
+                          _elenco(context, s.data, collegamenti, esiti, estratto.data ?? const {}, stato),
                     ),
                   ),
                 ),
@@ -233,11 +240,12 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
     List<CollegamentoBanca>? collegamenti,
     Map<String, AggiornamentoBanca> esiti,
     Map<String, ({int tutti, int recenti})> daEstratto,
-    ModalitaBanca? modalita,
+    StatoBanca? stato,
   ) {
     final testo = Theme.of(context).textTheme;
     final errore = _errore;
-    final suRichiesta = modalita != ModalitaBanca.aperta;
+    final suRichiesta = stato?.suRichiesta ?? false;
+    final propria = stato?.chiavePropria;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -257,12 +265,31 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
                     Expanded(child: Text(avvisoBancaSuRichiesta, style: testo.bodySmall)),
                   ],
                 ),
-                TextButton.icon(
-                  onPressed: () => _chiediAbilitazione(),
-                  icon: const Icon(Icons.outgoing_mail),
-                  label: const Text(etichettaChiediAbilitazione),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: _apriChiavePropria,
+                      icon: const Icon(Icons.vpn_key_outlined),
+                      label: const Text(etichettaChiavePropria),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _chiediAbilitazione(),
+                      icon: const Icon(Icons.outgoing_mail),
+                      label: const Text(etichettaChiediAbilitazione),
+                    ),
+                  ],
                 ),
               ],
+            ),
+          ),
+        if (propria != null)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.vpn_key_outlined),
+              title: const Text('Colleghi con la tua applicazione Enable Banking'),
+              subtitle: Text('ID ${propria.appId}'),
+              trailing: TextButton(onPressed: _apriChiavePropria, child: const Text('Gestisci')),
             ),
           ),
         Text(

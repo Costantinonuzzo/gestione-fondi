@@ -400,7 +400,7 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> {
         titolo: 'Collega la banca',
         sottotitolo:
             'Movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, la pagina '
-            'Banca ti dice come chiederlo: nel frattempo usa l\'estratto conto.',
+            'Banca ti guida a usare la tua applicazione Enable Banking (gratuita) o a chiederlo.',
         onTap: () => apriBanca(context),
       ),
       const SizedBox(height: 8),
