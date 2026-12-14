@@ -15,6 +15,8 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'supabase/functions/**'
+      - 'strumenti/aggiorna_database.py'
+      - '.github/workflows/aggiorna-supabase.yml'
   workflow_dispatch:
     inputs:
       prova:
