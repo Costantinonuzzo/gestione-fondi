@@ -79,7 +79,12 @@ class ApiSupabase:
             with urllib.request.urlopen(richiesta, timeout=120) as r:
                 testo = r.read().decode()
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"Supabase ha risposto {e.code}: {e.read().decode()[:500]}") from None
+            testo = e.read().decode()[:500]
+            if "25006" in testo:
+                print("::error::Il token SUPABASE_ACCESS_TOKEN puo' solo leggere il database "
+                      "(utente supabase_read_only_user). Creane uno con permesso di scrittura sul "
+                      "database in supabase.com > Account > Access Tokens e sostituisci il secret.")
+            raise RuntimeError(f"Supabase ha risposto {e.code}: {testo}") from None
         return json.loads(testo) if testo.strip() else []
 
 
