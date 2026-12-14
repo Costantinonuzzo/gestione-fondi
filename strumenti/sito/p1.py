@@ -198,7 +198,7 @@ FUNZIONI = '''
 <ul class="pulita">
   <li><strong>Blocco</strong> con PIN o impronta all'apertura.</li>
   <li><strong>Backup</strong> completo in un file, manuale o automatico; esportazioni in CSV, Excel e PDF.</li>
-  <li><strong>Dati in Europa</strong>: database su server nell'Unione Europea con regole di accesso applicate dal database stesso; copia completa sul dispositivo.</li>
+  <li><strong>Dati in Europa</strong>: database su server nell'Unione Europea con regole di accesso applicate dal database stesso; copia completa sul dispositivo, cifrata con una chiave custodita dal sistema (Keystore, Keychain, Windows).</li>
   <li><strong>Senza connessione</strong>: tutto funziona offline e si sincronizza dopo; una riga di stato dice se ci sono modifiche in attesa.</li>
   <li><strong>Cancellazione dell'account</strong> dall'app, immediata; lo spazio di coppia passa all'altra persona.</li>
   <li><strong>Segnala un problema</strong>: dal Profilo, con il registro degli errori se vuoi allegarlo; funziona anche offline.</li>
