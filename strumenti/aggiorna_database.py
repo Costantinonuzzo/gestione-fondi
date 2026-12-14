@@ -129,6 +129,14 @@ def main(argv: list[str]) -> int:
             return 1
         db = ApiSupabase(progetto, token)
 
+    if prova and isinstance(db, ApiSupabase):
+        # perche' una scrittura verrebbe rifiutata: database in sola lettura (disco pieno) o token
+        stato = db.esegui(
+            "select current_setting('default_transaction_read_only') as predefinito, "
+            "current_setting('transaction_read_only') as transazione, "
+            "pg_size_pretty(pg_database_size(current_database())) as dimensione, current_user as utente"
+        )
+        print(f"Stato del database: {stato}")
     files = sorted(MIGRAZIONI.glob("*.sql"))
     gia = applicate(db)
     da_segnare, da_eseguire = piano(files, gia)
