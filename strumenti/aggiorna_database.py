@@ -66,7 +66,8 @@ class ApiSupabase:
     def esegui(self, sql: str) -> list[dict]:
         richiesta = urllib.request.Request(
             self.url,
-            data=json.dumps({"query": sql}).encode(),
+            # l'API esegue in sola lettura se non si chiede altrimenti
+            data=json.dumps({"query": sql, "read_only": False}).encode(),
             method="POST",
             headers={
                 "Authorization": f"Bearer {self.token}",
