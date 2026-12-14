@@ -14,7 +14,13 @@ insert into public.bank_connections (space_id, account_id, created_by, banca, pa
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111"}', false) as _claims \gset
 set role authenticated;
 do $$ declare bloccato boolean := false; begin
-  assert (select count(*) from public.bank_connections) = 0, 'un utente vede i collegamenti';
+  -- nessun permesso sulla tabella (revoke): la lettura e' rifiutata del tutto
+  begin
+    perform count(*) from public.bank_connections;
+  exception when insufficient_privilege then bloccato := true;
+  end;
+  assert bloccato, 'un utente vede i collegamenti';
+  bloccato := false;
   begin
     insert into public.bank_connections (space_id, account_id, banca, paese)
       values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', 'X', 'IT');

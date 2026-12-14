@@ -1,5 +1,3 @@
--- Permessi di base che Supabase assegna di default allo schema public.
-grant usage on schema public to authenticated, anon;
-grant select, insert, update, delete on all tables in schema public to authenticated;
-grant usage, select on all sequences in schema public to authenticated;
-grant execute on all functions in schema public to authenticated;
+-- I permessi di default di Supabase ora sono nello stub iniziale
+-- (alter default privileges in 00_supabase_stub.sql): qui non serve altro.
+select 1 as _nessun_permesso_aggiuntivo \gset

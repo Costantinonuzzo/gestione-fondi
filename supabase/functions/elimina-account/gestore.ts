@@ -4,13 +4,16 @@
 //   POST /functions/v1/elimina-account   (Authorization: Bearer <token dell'utente>)
 //     -> { eliminato: true, spazi_eliminati: n, spazi_passati: n }
 //
-// Cosa fa, nell'ordine:
-//   1. gli spazi di cui l'utente e' proprietario: quelli di coppia con un'altra
-//      persona dentro passano a lei (resta coi suoi dati); gli altri vengono
-//      cancellati con tutto quello che contengono (conti, movimenti, scadenze...);
-//   2. i riferimenti all'utente nei dati rimasti (chi ha creato un movimento in
-//      uno spazio passato ad altri) vengono azzerati, gli inviti suoi cancellati;
+// Cosa fa, nell'ordine (ogni passo si puo' ripetere senza danni):
+//   1. chiede al database le foto degli scontrini negli spazi che spariranno
+//      (file_account_da_eliminare) e le toglie dallo Storage;
+//   2. in un'unica transazione (elimina_dati_account): gli spazi di coppia con
+//      un'altra persona dentro passano a lei, gli altri vengono cancellati con
+//      tutto il contenuto, i riferimenti all'utente si azzerano, i suoi inviti
+//      spariscono. O tutto o niente: nessun dato lasciato a meta';
 //   3. l'utente viene tolto da Auth: profilo e appartenenze seguono a cascata.
+// Se le funzioni SQL non ci sono ancora (migrazione 20261214000017 non
+// eseguita) si ripiega sui passi singoli di prima.
 // Va pubblicata con verify_jwt = false: controlla il token da se' (le chiavi
 // nuove sb_ non passano dal controllo automatico dei JWT).
 
@@ -36,6 +39,10 @@ const CORS = {
 
 const json = (dati: unknown, stato = 200) =>
   new Response(JSON.stringify(dati), { status: stato, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+/** Bucket delle foto degli scontrini e quanti file togliere per chiamata. */
+export const BUCKET_SCONTRINI = 'scontrini';
+const LOTTO_FILE = 100;
 
 /** Tabelle con una colonna created_by senza "on delete": va azzerata prima di togliere l'utente. */
 export const TABELLE_CREATED_BY = [
@@ -129,7 +136,33 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch) {
 
   const eq = (v: string) => `eq.${encodeURIComponent(v)}`;
 
-  async function elimina(utenteId: string): Promise<{ spazi_eliminati: number; spazi_passati: number }> {
+  /** Chiama una funzione SQL; null se non esiste (migrazione non ancora eseguita). */
+  async function rpc(nome: string, argomenti: Json): Promise<unknown | null> {
+    const r = await fetchFn(`${supabaseUrl}/rest/v1/rpc/${nome}`, {
+      method: 'POST',
+      headers: { ...intestazioniDb(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(argomenti),
+    });
+    const testo = await r.text();
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Errore(502, `Database (${r.status}) su ${nome}: ${testo.slice(0, 200)}`);
+    return testo ? JSON.parse(testo) : null;
+  }
+
+  /** Toglie dallo Storage le foto degli scontrini, a gruppi. */
+  async function eliminaFile(percorsi: string[]) {
+    for (let i = 0; i < percorsi.length; i += LOTTO_FILE) {
+      const r = await fetchFn(`${supabaseUrl}/storage/v1/object/${BUCKET_SCONTRINI}`, {
+        method: 'DELETE',
+        headers: { ...intestazioniDb(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: percorsi.slice(i, i + LOTTO_FILE) }),
+      });
+      if (!r.ok) throw new Errore(502, `Storage (${r.status}): ${(await r.text()).slice(0, 200)}`);
+    }
+  }
+
+  /** I passi singoli di prima, se le funzioni SQL non sono ancora state create. */
+  async function eliminaPassoPasso(utenteId: string): Promise<{ spazi_eliminati: number; spazi_passati: number }> {
     let eliminati = 0;
     let passati = 0;
     const spazi = (await db(`spaces?owner_id=${eq(utenteId)}&select=id,tipo`)) as Spazio[];
@@ -157,13 +190,28 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch) {
       await db(`${t}?${c}=${eq(utenteId)}`, { method: 'PATCH', body: JSON.stringify({ [c]: null }) }, true);
     }
     await db(`space_invites?invited_by=${eq(utenteId)}`, { method: 'DELETE' }, true);
+    return { spazi_eliminati: eliminati, spazi_passati: passati };
+  }
+
+  async function elimina(utenteId: string): Promise<{ spazi_eliminati: number; spazi_passati: number }> {
+    const file = (await rpc('file_account_da_eliminare', { p_utente: utenteId })) as string[] | null;
+    let esito: { spazi_eliminati: number; spazi_passati: number };
+    if (file === null) {
+      esito = await eliminaPassoPasso(utenteId);
+    } else {
+      await eliminaFile(file);
+      const r = (await rpc('elimina_dati_account', { p_utente: utenteId })) as typeof esito | null;
+      if (r === null) throw new Errore(502, 'Funzione elimina_dati_account mancante nel database');
+      esito = { spazi_eliminati: r.spazi_eliminati, spazi_passati: r.spazi_passati };
+    }
     // l'utente: profilo e appartenenze agli spazi se ne vanno a cascata
     const r = await fetchFn(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(utenteId)}`, {
       method: 'DELETE',
       headers: { apikey: chiaveSegreta, Authorization: `Bearer ${chiaveSegreta}` },
     });
-    if (!r.ok) throw new Errore(502, `Auth (${r.status}): ${(await r.text()).slice(0, 200)}`);
-    return { spazi_eliminati: eliminati, spazi_passati: passati };
+    // 404: gia' tolto da un tentativo precedente
+    if (!r.ok && r.status !== 404) throw new Errore(502, `Auth (${r.status}): ${(await r.text()).slice(0, 200)}`);
+    return esito;
   }
 
   return async (req: Request): Promise<Response> => {

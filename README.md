@@ -9,15 +9,19 @@ Specifica completa: documento "App Gestione Fondi — Documentazione di sviluppo
 
 | Cartella | Contenuto |
 | --- | --- |
-| `docs/configurazione-powersync.md` | Guida passo passo per attivare la sincronizzazione in tempo reale |
+| `app/` | App Flutter (Windows e Android, pronta anche per macOS, iOS e web) |
+| `app/lib/schermate/` | Le schermate, una per file |
+| `app/lib/dati/` | Dati e logica legata al database locale; `archivio*.dart` e' il cuore (movimenti, conti, scritture) |
+| `app/lib/dati/cifratura.dart` | Database locale cifrato (SQLite3MultipleCiphers), chiave nel portachiavi del sistema |
+| `app/test/` | Test dell'app per argomento: `archivio_*` (dati), `schermo_*` (schermate), banco comune in `aiuti/` |
+| `pacchetti/fondi_core/` | Logica Dart pura con i suoi test: importi in centesimi, import estratti, calcoli finanziari e fiscali |
+| `supabase/migrations/` | Schema PostgreSQL, permessi per spazio (RLS), viste, funzioni SQL |
+| `supabase/functions/` | Funzioni Edge: `banca` (Enable Banking), `elimina-account`, `versione` |
+| `supabase/tests/` | Stub di Supabase e scenari di test del database (coppia, ospite, estraneo, banca, cancellazione) |
+| `supabase/seed/categorie.sql` | Tassonomia di sistema (generata da `tassonomia/categorie.json`, non modificare a mano) |
 | `powersync/sync-config.yaml` | Regole di sincronizzazione: ogni persona riceve solo i propri spazi |
-| `supabase/migrations/` | Schema PostgreSQL, permessi per spazio (RLS), viste per saldi e grafici, pubblicazione PowerSync |
-| `supabase/seed/categorie.sql` | Tassonomia di sistema (generata, non modificare a mano) |
-| `supabase/tests/` | Stub di Supabase e scenari di test (coppia, ospite, estraneo) |
-| `tassonomia/categorie.json` | Sorgente della tassonomia: 26 macro-categorie, 49 categorie, 250 sottocategorie |
-| `app/` | App Flutter per Windows, macOS, Android, iOS e web: per ora struttura e anteprima dell'import Revolut |
-| `pacchetti/fondi_core/` | Logica Dart condivisa: importi in centesimi, lettore CSV, import estratto conto Revolut |
-| `strumenti/` | Generatore del seed e script di test del database |
+| `docs/` | Sito pubblico (GitHub Pages, generato da `strumenti/sito/`) e guide di configurazione |
+| `strumenti/` | Generatori (seed, installazione, sito), test del database, `aggiorna_database.py` |
 
 ## Comandi
 
@@ -28,6 +32,12 @@ python3 strumenti/genera_seed_categorie.py
 # test del database (serve PostgreSQL 15+ installato localmente)
 bash strumenti/test_db.sh
 
+# prove delle funzioni Edge (Node 22)
+node --experimental-strip-types --test supabase/functions/tests/*.test.ts
+
+# cosa eseguirebbe l'aggiornamento del database su Supabase (serve SUPABASE_ACCESS_TOKEN)
+PROGETTO=nvnaxqrtyxozflxwqddr python3 strumenti/aggiorna_database.py --prova
+
 # test della logica Dart
 cd pacchetti/fondi_core && dart pub get && dart test
 
@@ -35,7 +45,9 @@ cd pacchetti/fondi_core && dart pub get && dart test
 cd app && flutter test && flutter run -d windows
 ```
 
-Ogni push su GitHub esegue i test e compila l'app per Windows e Android. Per `main`, se tutto
+Ogni push su GitHub esegue i test (database, funzioni, logica, app) e compila l'app per Windows e Android.
+Quando su `main` cambiano le migrazioni o le funzioni, il workflow **Aggiorna Supabase** le porta
+sul progetto Supabase da solo (niente piu' SQL da incollare a mano). Per `main`, se tutto
 è verde, la versione viene pubblicata in **Releases** (`GestioneFondi-Windows.zip` e
 `GestioneFondi-Android.apk`): l'ultima è sempre in
 https://github.com/Costantinonuzzo/gestione-fondi/releases/latest. Per gli altri rami i file
@@ -48,6 +60,9 @@ si scaricano dalla pagina dell'esecuzione in Actions, sezione Artifacts.
 - Nessun vincolo tra più righe nel database: PowerSync carica una riga alla volta.
   La coerenza degli split è controllata dall'app e dalla vista `v_controllo_split`.
 - Il saldo di un conto non si salva mai: si calcola dai movimenti (`v_saldi_conti`).
+- Una modifica al database e' sempre una migrazione nuova in `supabase/migrations/`, mai un file
+  esistente cambiato: la CI la esegue una volta sola.
+- Il database sul dispositivo e' cifrato: non aprirlo con strumenti esterni senza la chiave.
 
 ## Formato Revolut verificato
 

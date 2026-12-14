@@ -53,6 +53,8 @@ dependencies:
   crypto: ^3.0.8
   workmanager: ^0.10.10
   home_widget: ^0.10.0
+  flutter_secure_storage: ^11.2.0
+  sqlite3: ^3.9.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -90,3 +92,10 @@ flutter:
           weight: 600
         - asset: assets/font/Inter-Bold.ttf
           weight: 700
+
+# Database locale cifrato: al posto di SQLite si usa SQLite3MultipleCiphers
+# (EncryptionOptions di PowerSync, vedi lib/dati/cifratura.dart).
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc

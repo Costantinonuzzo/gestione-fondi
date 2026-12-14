@@ -1,0 +1,75 @@
+name: Aggiorna Supabase
+
+# Porta su Supabase le modifiche del server appena arrivano su main:
+#   1. le migrazioni nuove di supabase/migrations (strumenti/aggiorna_database.py),
+#      dopo aver ripassato tutti gli scenari di test del database;
+#   2. le funzioni (banca, elimina-account, versione), dopo le loro prove.
+# Niente piu' SQL da incollare a mano nell'SQL Editor.
+# Si puo' anche avviare a mano (Actions > "Aggiorna Supabase" > Run workflow), con
+# "prova" per vedere soltanto cosa verrebbe eseguito.
+# Serve il secret del repository SUPABASE_ACCESS_TOKEN (gia' usato per le funzioni).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/functions/**'
+  workflow_dispatch:
+    inputs:
+      prova:
+        description: 'Solo prova: mostra cosa farebbe senza toccare niente'
+        type: boolean
+        default: false
+
+# mai due aggiornamenti insieme sullo stesso database
+concurrency:
+  group: aggiorna-supabase
+  cancel-in-progress: false
+
+env:
+  PROGETTO: nvnaxqrtyxozflxwqddr
+
+jobs:
+  database:
+    runs-on: ubuntu-24.04
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controlla il token
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::Manca il secret SUPABASE_ACCESS_TOKEN: aggiungilo in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - name: Scenari di test del database
+        run: bash strumenti/test_db.sh
+      - name: Migrazioni (prova)
+        if: ${{ inputs.prova }}
+        run: python3 strumenti/aggiorna_database.py --prova
+      - name: Migrazioni
+        if: ${{ !inputs.prova }}
+        run: python3 strumenti/aggiorna_database.py
+
+  funzioni:
+    needs: database
+    if: ${{ !inputs.prova }}
+    runs-on: ubuntu-24.04
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove delle funzioni
+        run: node --experimental-strip-types --no-warnings --test supabase/functions/tests/*.test.ts
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+      - name: Pubblica
+        run: |
+          for f in banca elimina-account versione; do
+            supabase functions deploy "$f" --project-ref "$PROGETTO" --use-api --no-verify-jwt --yes
+          done

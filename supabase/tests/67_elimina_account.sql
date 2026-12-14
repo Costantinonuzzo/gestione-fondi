@@ -55,32 +55,63 @@ insert into public.split_entries (space_id, tipo, user_id, verso_user_id, import
 reset role;
 
 -- ---------------------------------------------------------------------------
--- I passi della funzione, con la chiave segreta (service_role)
+-- Anna ha una foto di scontrino nel suo spazio personale e una in Casa
+select id as personale from public.spaces
+ where owner_id = '66666666-6666-6666-6666-666666666666' and tipo = 'personale' \gset
+insert into public.accounts (id, space_id, nome, tipo)
+  values ('bbbbbbbb-1111-0000-0000-000000000067', :'personale', 'Personale', 'corrente');
+insert into public.transactions (id, space_id, account_id, tipo, stato, data, importo_cent, importo_eur_cent)
+  values ('cccccccc-1111-0000-0000-000000000067', :'personale', 'bbbbbbbb-1111-0000-0000-000000000067',
+          'uscita', 'registrato', '2026-12-01', -100, -100);
+insert into public.attachments (space_id, transaction_id, percorso)
+  values (:'personale', 'cccccccc-1111-0000-0000-000000000067',
+          :'personale' || '/cccccccc-1111-0000-0000-000000000067/foto.jpg');
+insert into public.attachments (space_id, transaction_id, percorso)
+  select :casa, id, :casa || '/' || id || '/foto.jpg' from public.transactions where space_id = :casa;
+
+-- gli utenti non possono chiamare le funzioni di cancellazione, neppure per se'
+select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","email":"anna@example.com"}', false) as _claims \gset
+set role authenticated;
+do $$ declare bloccato boolean := false; begin
+  begin
+    perform public.elimina_dati_account('77777777-7777-7777-7777-777777777777');
+  exception when insufficient_privilege then bloccato := true; end;
+  assert bloccato, 'un utente non deve poter cancellare i dati di un altro';
+  bloccato := false;
+  begin
+    perform public.file_account_da_eliminare('66666666-6666-6666-6666-666666666666');
+  exception when insufficient_privilege then bloccato := true; end;
+  assert bloccato, 'un utente non deve poter chiamare file_account_da_eliminare';
+end $$;
+reset role;
+
+-- I passi della funzione Edge, con la chiave segreta (service_role)
 set role service_role;
 do $$ begin
   assert (select count(*) from public.spaces where owner_id = '66666666-6666-6666-6666-666666666666') = 2,
     'Anna deve avere il personale e Casa';
 end $$;
--- 1. Casa e' condivisa con Bruno: passa a lui; il personale si cancella con tutto il contenuto
-update public.spaces set owner_id = '77777777-7777-7777-7777-777777777777'
-  where id = 'aaaaaaaa-0000-0000-0000-000000000067';
-update public.space_members set ruolo = 'owner'
-  where space_id = 'aaaaaaaa-0000-0000-0000-000000000067' and user_id = '77777777-7777-7777-7777-777777777777';
-delete from public.spaces where owner_id = '66666666-6666-6666-6666-666666666666' and tipo = 'personale';
--- 2. i riferimenti ad Anna nei dati che restano
-update public.accounts set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.recurrences set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.transactions set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.import_batches set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.split_entries set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.friend_loans set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.warranties set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.trips set created_by = null where created_by = '66666666-6666-6666-6666-666666666666';
-update public.transactions set pagato_da = null where pagato_da = '66666666-6666-6666-6666-666666666666';
-update public.space_invites set accepted_by = null where accepted_by = '66666666-6666-6666-6666-666666666666';
-update public.goal_contributions set user_id = null where user_id = '66666666-6666-6666-6666-666666666666';
-delete from public.space_invites where invited_by = '66666666-6666-6666-6666-666666666666';
+-- 1. le foto da togliere dallo Storage: solo quelle del personale (Casa resta a Bruno)
+create temp table file_anna as
+  select * from public.file_account_da_eliminare('66666666-6666-6666-6666-666666666666') as percorso;
+do $$ begin
+  assert (select count(*) from file_anna) = 1, 'deve esserci solo la foto del personale';
+  assert (select percorso from file_anna) like '%/cccccccc-1111-0000-0000-000000000067/foto.jpg', 'foto sbagliata';
+end $$;
+-- 2. tutti i passi sul database in una transazione
+create temp table esiti as
+  select 1 as giro, public.elimina_dati_account('66666666-6666-6666-6666-666666666666') as esito;
+-- ripetere non fa danni
+insert into esiti select 2, public.elimina_dati_account('66666666-6666-6666-6666-666666666666');
+do $$ begin
+  assert (select esito from esiti where giro = 1) = '{"spazi_eliminati": 1, "spazi_passati": 1}'::jsonb,
+    'esito: ' || (select esito from esiti where giro = 1);
+  assert (select esito from esiti where giro = 2) = '{"spazi_eliminati": 0, "spazi_passati": 0}'::jsonb,
+    'ripetizione: ' || (select esito from esiti where giro = 2);
+end $$;
 reset role;
+drop table file_anna;
+drop table esiti;
 -- 3. Auth toglie l'utente (qui a mano): profilo e appartenenze seguono a cascata
 delete from auth.users where id = '66666666-6666-6666-6666-666666666666';
 
@@ -99,6 +130,8 @@ do $$ begin
   assert not exists (select 1 from public.space_invites where space_id = 'aaaaaaaa-0000-0000-0000-000000000067'
           and email = 'terzo@example.com'), 'invito in sospeso di Anna rimasto';
   assert (select count(*) from auth.users) = (select n from utenti_prima) + 1, 'gli altri utenti e Bruno devono restare';
+  assert (select count(*) from public.attachments where space_id = 'aaaaaaaa-0000-0000-0000-000000000067') = 1,
+    'la foto di Casa deve restare a Bruno';
   assert (select count(*) from public.split_entries where space_id = 'aaaaaaaa-0000-0000-0000-000000000067') = 1
     and not exists (select 1 from public.split_entries where user_id = '66666666-6666-6666-6666-666666666666'
       or verso_user_id = '66666666-6666-6666-6666-666666666666'),

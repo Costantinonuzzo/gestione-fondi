@@ -19,6 +19,7 @@ import 'dati/aggiornamenti.dart';
 import 'dati/avvisi.dart';
 import 'dati/banca.dart';
 import 'dati/blocco.dart';
+import 'dati/cifratura.dart';
 import 'dati/coppia.dart';
 import 'dati/interessi_deposito.dart';
 import 'dati/lettura_scontrini.dart';
@@ -56,7 +57,9 @@ Future<void> main() async {
     return true;
   };
   final percorso = supporto == null ? 'gestione_fondi.db' : p.join(supporto, 'gestione_fondi.db');
-  final db = PowerSyncDatabase(schema: schema, path: percorso);
+  // database cifrato con la chiave nel portachiavi del sistema (non sul web)
+  final cifratura = kIsWeb ? null : await preparaCifratura(percorso, CustodeChiaveSistema());
+  final db = PowerSyncDatabase(schema: schema, path: percorso, encryption: cifratura);
   await db.initialize();
 
   final sinc = Sincronizzazione(db, client);

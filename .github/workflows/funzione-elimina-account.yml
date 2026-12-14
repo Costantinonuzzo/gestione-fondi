@@ -19,6 +19,8 @@ jobs:
           node-version: '22'
       - name: Prove della funzione
         run: node --experimental-strip-types --no-warnings --test supabase/functions/tests/elimina_account.test.ts
+      # la versione nuova usa le funzioni SQL della migrazione 20261214000017: prima
+      # va aggiornato il database (workflow "Aggiorna Supabase"); senza, ripiega sui passi singoli
       - name: Controlla il token
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then

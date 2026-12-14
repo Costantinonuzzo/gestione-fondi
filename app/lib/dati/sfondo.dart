@@ -15,6 +15,7 @@ import '../configurazione.dart';
 import 'archivio.dart';
 import 'avvisi.dart';
 import 'banca.dart';
+import 'cifratura.dart';
 import 'coppia.dart';
 import 'interessi_deposito.dart';
 import 'notifiche.dart';
@@ -115,7 +116,11 @@ Future<void> lavoroInSfondo() async {
 
   final supporto = (await getApplicationSupportDirectory()).path;
   await Registro.avvia(Directory(supporto));
-  final db = PowerSyncDatabase(schema: schema, path: p.join(supporto, 'gestione_fondi.db'));
+  final percorso = p.join(supporto, 'gestione_fondi.db');
+  // solo la chiave gia' salvata: creare la chiave e cifrare il database tocca all'app
+  final apertura = await cifraturaPerSfondo(percorso, CustodeChiaveSistema());
+  if (apertura == null) return;
+  final db = PowerSyncDatabase(schema: schema, path: percorso, encryption: apertura.cifratura);
   await db.initialize();
   try {
     final sinc = Sincronizzazione(db, client);
