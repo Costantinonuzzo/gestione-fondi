@@ -1098,6 +1098,346 @@ grant select on public.space_members, public.accounts to service_role;
 grant select, insert, update on public.bank_connections to service_role;
 
 
+-- ===== supabase/migrations/20261209000011_amici.sql =====
+
+-- =============================================================================
+-- Soldi con gli amici: chi ti deve quanto (e quanto devi tu), con promemoria.
+-- importo_cent > 0: l'amico ti deve; < 0: devi tu. restituito_cent e' quanto
+-- e' gia' tornato (sempre positivo). Le righe stanno nello spazio personale
+-- (o in quello di coppia, se il prestito e' di tutti e due).
+-- =============================================================================
+create table if not exists public.friend_loans (
+  id              uuid primary key default gen_random_uuid(),
+  space_id        uuid not null references public.spaces (id) on delete cascade,
+  persona         text not null check (length(btrim(persona)) > 0),
+  importo_cent    bigint not null check (importo_cent <> 0),
+  restituito_cent bigint not null default 0 check (restituito_cent >= 0),
+  data            date not null,
+  descrizione     text,
+  transaction_id  uuid references public.transactions (id) on delete set null,  -- movimento di partenza
+  promemoria      date,                                                         -- quando ricordarlo
+  saldato_il      date,
+  created_by      uuid references auth.users (id),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  deleted_at      timestamptz,
+  check (restituito_cent <= abs(importo_cent))
+);
+create index if not exists friend_loans_spazio on public.friend_loans (space_id);
+
+drop trigger if exists tocca_updated_at on public.friend_loans;
+create trigger tocca_updated_at before update on public.friend_loans
+  for each row execute function public.tocca_updated_at();
+drop trigger if exists registra_modifica on public.friend_loans;
+create trigger registra_modifica after insert or update or delete on public.friend_loans
+  for each row execute function private.registra_modifica();
+
+alter table public.friend_loans enable row level security;
+drop policy if exists lettura on public.friend_loans;
+drop policy if exists creazione on public.friend_loans;
+drop policy if exists modifica on public.friend_loans;
+drop policy if exists eliminazione on public.friend_loans;
+create policy lettura on public.friend_loans for select to authenticated
+  using (private.is_member(space_id));
+create policy creazione on public.friend_loans for insert to authenticated
+  with check (private.can_write(space_id));
+create policy modifica on public.friend_loans for update to authenticated
+  using (private.can_write(space_id)) with check (private.can_write(space_id));
+create policy eliminazione on public.friend_loans for delete to authenticated
+  using (private.can_write(space_id));
+grant select, insert, update, delete on public.friend_loans to authenticated;
+
+-- Sincronizzazione con PowerSync
+alter table public.friend_loans replica identity full;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'powersync' and schemaname = 'public' and tablename = 'friend_loans') then
+    alter publication powersync add table public.friend_loans;
+  end if;
+end $$;
+
+
+-- ===== supabase/migrations/20261209000012_garanzie_viaggi.sql =====
+
+-- =============================================================================
+-- Garanzie e viaggi.
+-- - warranties: garanzie dei prodotti comprati (di solito 24 mesi), collegate
+--   al movimento (e quindi ai suoi scontrini).
+-- - trips: viaggi ed eventi con periodo, budget e valuta; i movimenti del
+--   viaggio sono quelli con la sua etichetta (tag_id).
+-- =============================================================================
+create table if not exists public.warranties (
+  id             uuid primary key default gen_random_uuid(),
+  space_id       uuid not null references public.spaces (id) on delete cascade,
+  transaction_id uuid references public.transactions (id) on delete set null,
+  prodotto       text not null check (length(btrim(prodotto)) > 0),
+  negozio        text,
+  data_acquisto  date not null,
+  scadenza       date not null,
+  note           text,
+  created_by     uuid references auth.users (id),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  deleted_at     timestamptz,
+  check (scadenza >= data_acquisto)
+);
+create index if not exists warranties_spazio on public.warranties (space_id);
+
+create table if not exists public.trips (
+  id          uuid primary key default gen_random_uuid(),
+  space_id    uuid not null references public.spaces (id) on delete cascade,
+  nome        text not null check (length(btrim(nome)) > 0),
+  dal         date not null,
+  al          date not null,
+  budget_cent bigint check (budget_cent is null or budget_cent > 0),
+  valuta      char(3),                                                   -- es. USD, GBP
+  cambio      numeric(18,6) check (cambio is null or cambio > 0),       -- unita' di valuta per 1 euro
+  tag_id      uuid references public.tags (id) on delete set null,       -- etichetta dei movimenti
+  note        text,
+  created_by  uuid references auth.users (id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted_at  timestamptz,
+  check (al >= dal)
+);
+create index if not exists trips_spazio on public.trips (space_id);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['warranties', 'trips'] loop
+    execute format('drop trigger if exists tocca_updated_at on public.%I', t);
+    execute format('create trigger tocca_updated_at before update on public.%I
+                    for each row execute function public.tocca_updated_at()', t);
+    execute format('drop trigger if exists registra_modifica on public.%I', t);
+    execute format('create trigger registra_modifica after insert or update or delete on public.%I
+                    for each row execute function private.registra_modifica()', t);
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists lettura on public.%I', t);
+    execute format('drop policy if exists creazione on public.%I', t);
+    execute format('drop policy if exists modifica on public.%I', t);
+    execute format('drop policy if exists eliminazione on public.%I', t);
+    execute format('create policy lettura on public.%I for select to authenticated
+                    using (private.is_member(space_id))', t);
+    execute format('create policy creazione on public.%I for insert to authenticated
+                    with check (private.can_write(space_id))', t);
+    execute format('create policy modifica on public.%I for update to authenticated
+                    using (private.can_write(space_id)) with check (private.can_write(space_id))', t);
+    execute format('create policy eliminazione on public.%I for delete to authenticated
+                    using (private.can_write(space_id))', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+    execute format('alter table public.%I replica identity full', t);
+    if not exists (select 1 from pg_publication_tables
+                   where pubname = 'powersync' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication powersync add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+
+-- ===== supabase/migrations/20261210000013_elimina_account_permessi.sql =====
+
+-- =============================================================================
+-- 1. Permessi della funzione "elimina-account" (cancellazione dell'account
+--    dall'app, richiesta da Google Play). La funzione usa la chiave segreta del
+--    progetto (ruolo service_role): deve poter cancellare o passare ad altri gli
+--    spazi dell'utente, azzerare i riferimenti a lui nei dati che restano,
+--    cancellare i suoi inviti. L'utente viene tolto da Auth con l'API admin.
+-- 2. Ricontrollo delle regole di accesso prima di aprire le registrazioni:
+--    nessuno puo' piu' aggiungere direttamente una persona a uno spazio
+--    (space_members): si entra solo accettando un invito (accetta_invito) o
+--    creando lo spazio. L'app non ha mai usato quell'inserimento diretto.
+-- =============================================================================
+grant usage on schema public to service_role;
+grant select, update, delete on public.spaces to service_role;
+grant select, update on public.space_members to service_role;
+grant select, update, delete on public.space_invites to service_role;
+grant select, update on public.accounts, public.recurrences, public.transactions, public.import_batches,
+             public.split_entries, public.goal_contributions to service_role;
+do $$
+declare t text;
+begin
+  -- tabelle della fase 4: ci sono solo se e' stato eseguito 2026-12-09_fase4.sql
+  foreach t in array array['friend_loans', 'warranties', 'trips'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('grant select, update on public.%I to service_role', t);
+    end if;
+  end loop;
+end $$;
+
+drop policy if exists membri_aggiunta on public.space_members;
+
+
+-- ===== supabase/migrations/20261211000014_segnalazioni.sql =====
+
+-- Segnalazioni di problemi inviate dall'app (Profilo > Segnala un problema).
+-- Le legge chi sviluppa l'app dal Table Editor di Supabase; l'utente vede
+-- solo le sue. L'id arriva dall'app, cosi' un invio ripetuto non crea doppioni.
+create table if not exists public.segnalazioni (
+  id uuid primary key,
+  user_id uuid default auth.uid() references auth.users (id) on delete set null,
+  email text default (auth.jwt() ->> 'email'),
+  testo text not null check (char_length(testo) between 1 and 4000),
+  atteso text check (char_length(atteso) <= 4000),
+  versione integer not null default 0,
+  sistema text check (char_length(sistema) <= 200),
+  registro text check (char_length(registro) <= 30000),
+  stato text not null default 'nuova' check (stato in ('nuova', 'letta', 'risolta')),
+  created_at timestamptz not null default now()
+);
+create index if not exists segnalazioni_stato_idx on public.segnalazioni (stato, created_at desc);
+
+alter table public.segnalazioni enable row level security;
+drop policy if exists segnalazioni_invio on public.segnalazioni;
+create policy segnalazioni_invio on public.segnalazioni for insert to authenticated
+  with check (user_id = auth.uid());
+drop policy if exists segnalazioni_lettura on public.segnalazioni;
+create policy segnalazioni_lettura on public.segnalazioni for select to authenticated
+  using (user_id = auth.uid());
+grant select, insert on public.segnalazioni to authenticated;
+
+
+-- ===== supabase/migrations/20261211000015_split_entries_cancellazione.sql =====
+
+-- =============================================================================
+-- Cancellazione dell'account con spese condivise: le righe di split_entries che
+-- puntano all'utente (chi ha pagato, chi riceve un pareggio) seguono l'utente
+-- quando la sua riga in auth.users viene tolta. Prima i due vincoli non avevano
+-- "on delete" e la funzione elimina-account si fermava a meta': spazio personale
+-- gia' cancellato, utente ancora in Auth. La funzione puo' anche cancellarle da se'.
+-- =============================================================================
+do $$
+declare c record;
+begin
+  for c in
+    select distinct con.conname
+    from pg_constraint con
+    join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any (con.conkey)
+    where con.conrelid = 'public.split_entries'::regclass and con.contype = 'f'
+      and a.attname in ('user_id', 'verso_user_id')
+  loop
+    execute format('alter table public.split_entries drop constraint %I', c.conname);
+  end loop;
+end $$;
+alter table public.split_entries
+  add constraint split_entries_user_id_fkey
+    foreign key (user_id) references auth.users (id) on delete cascade,
+  add constraint split_entries_verso_user_id_fkey
+    foreign key (verso_user_id) references auth.users (id) on delete cascade;
+grant delete on public.split_entries to service_role;
+
+
+-- ===== supabase/migrations/20261212000016_banca_chiave_propria.sql =====
+
+-- =============================================================================
+-- Modalita' "chiave propria": ogni utente puo' usare la propria applicazione
+-- Enable Banking (gratuita per i propri conti) invece di quella di chi gestisce
+-- l'app. L'ID e la chiave privata arrivano alla funzione "banca", che salva la
+-- chiave cifrata (AES-GCM con un segreto che sta solo nei secret della funzione).
+-- RLS attiva e nessuna policy: gli utenti non leggono la tabella, nemmeno la
+-- propria riga, e non si sincronizza sui dispositivi.
+-- =============================================================================
+create table public.bank_credentials (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  app_id     text not null,   -- ID dell'applicazione Enable Banking (il "kid" del JWT)
+  chiave     text not null,   -- chiave privata cifrata: "v1:" + base64url(iv + testo cifrato)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.bank_credentials enable row level security;
+revoke all on public.bank_credentials from anon, authenticated;
+grant select, insert, update, delete on public.bank_credentials to service_role;
+
+-- con quale applicazione e' stato fatto il collegamento: di chi gestisce l'app (false)
+-- o dell'utente (true); serve per usare la stessa chiave nelle letture successive
+alter table public.bank_connections add column chiave_propria boolean not null default false;
+
+
+-- ===== supabase/migrations/20261214000017_elimina_account_atomica.sql =====
+
+-- =============================================================================
+-- Cancellazione dell'account in un'unica transazione.
+--
+-- Prima la funzione Edge "elimina-account" faceva una quindicina di chiamate
+-- separate: se si fermava a meta' (rete, timeout) restavano dati parziali.
+-- Ora i passi sul database stanno in una sola funzione SQL: o vanno tutti o
+-- nessuno. La funzione Edge fa, nell'ordine:
+--   1. file_account_da_eliminare(): i percorsi delle foto degli scontrini negli
+--      spazi che verranno cancellati, e li toglie dallo Storage;
+--   2. elimina_dati_account(): spazi passati o cancellati, riferimenti azzerati,
+--      inviti tolti, tutto insieme;
+--   3. toglie l'utente da Auth (profilo e appartenenze seguono a cascata).
+-- Ogni passo si puo' ripetere: se il 3 fallisce, un nuovo tentativo trova i
+-- dati gia' puliti e finisce il lavoro.
+-- Le eseguono solo la chiave segreta (service_role), mai gli utenti.
+-- =============================================================================
+
+-- Spazi di cui l'utente e' proprietario e che spariscono con lui: personali, o
+-- condivisi senza nessun altro dentro. Gli altri passano a un altro membro.
+create or replace function private.spazi_da_cancellare(p_utente uuid) returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select s.id from public.spaces s
+   where s.owner_id = p_utente
+     and (s.tipo <> 'condiviso' or not exists (
+       select 1 from public.space_members m where m.space_id = s.id and m.user_id <> p_utente))
+$$;
+revoke all on function private.spazi_da_cancellare(uuid) from public, anon, authenticated;
+
+create or replace function public.file_account_da_eliminare(p_utente uuid) returns setof text
+language sql stable security definer set search_path = '' as $$
+  select a.percorso from public.attachments a
+   where a.space_id in (select private.spazi_da_cancellare(p_utente))
+$$;
+revoke all on function public.file_account_da_eliminare(uuid) from public, anon, authenticated;
+grant execute on function public.file_account_da_eliminare(uuid) to service_role;
+
+create or replace function public.elimina_dati_account(p_utente uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  s record;
+  nuovo uuid;
+  eliminati int := 0;
+  passati int := 0;
+  t text;
+begin
+  if p_utente is null then
+    raise exception 'Utente mancante';
+  end if;
+
+  for s in select id, tipo from public.spaces where owner_id = p_utente for update loop
+    -- prima chi e' gia' proprietario, poi il membro entrato per primo
+    select m.user_id into nuovo from public.space_members m
+     where m.space_id = s.id and m.user_id <> p_utente and s.tipo = 'condiviso'
+     order by (m.ruolo = 'owner') desc, m.created_at, m.user_id
+     limit 1;
+    if nuovo is not null then
+      update public.spaces set owner_id = nuovo where id = s.id;
+      update public.space_members set ruolo = 'owner' where space_id = s.id and user_id = nuovo;
+      passati := passati + 1;
+    else
+      delete from public.spaces where id = s.id;
+      eliminati := eliminati + 1;
+    end if;
+  end loop;
+
+  -- riferimenti all'utente nei dati che restano (colonne senza "on delete")
+  foreach t in array array['accounts', 'recurrences', 'transactions', 'import_batches', 'split_entries',
+                           'friend_loans', 'warranties', 'trips'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('update public.%I set created_by = null where created_by = $1', t) using p_utente;
+    end if;
+  end loop;
+  update public.transactions set pagato_da = null where pagato_da = p_utente;
+  update public.space_invites set accepted_by = null where accepted_by = p_utente;
+  update public.goal_contributions set user_id = null where user_id = p_utente;
+  delete from public.space_invites where invited_by = p_utente;
+
+  return jsonb_build_object('spazi_eliminati', eliminati, 'spazi_passati', passati);
+end $$;
+revoke all on function public.elimina_dati_account(uuid) from public, anon, authenticated;
+grant execute on function public.elimina_dati_account(uuid) to service_role;
+
+
 -- ===== supabase/seed/categorie.sql =====
 
 -- Generato da strumenti/genera_seed_categorie.py: non modificare a mano.
@@ -1513,115 +1853,3 @@ begin
 end $$;
 
 commit;
-
-
--- ===== supabase/migrations/20261210000013_elimina_account_permessi.sql =====
-
--- =============================================================================
--- 1. Permessi della funzione "elimina-account" (cancellazione dell'account
---    dall'app, richiesta da Google Play). La funzione usa la chiave segreta del
---    progetto (ruolo service_role): deve poter cancellare o passare ad altri gli
---    spazi dell'utente, azzerare i riferimenti a lui nei dati che restano,
---    cancellare i suoi inviti. L'utente viene tolto da Auth con l'API admin.
--- 2. Ricontrollo delle regole di accesso prima di aprire le registrazioni:
---    nessuno puo' piu' aggiungere direttamente una persona a uno spazio
---    (space_members): si entra solo accettando un invito (accetta_invito) o
---    creando lo spazio. L'app non ha mai usato quell'inserimento diretto.
--- =============================================================================
-grant usage on schema public to service_role;
-grant select, update, delete on public.spaces to service_role;
-grant select, update on public.space_members to service_role;
-grant select, update, delete on public.space_invites to service_role;
-grant select, update on public.accounts, public.recurrences, public.transactions, public.import_batches,
-             public.split_entries, public.goal_contributions to service_role;
-do $$
-declare t text;
-begin
-  -- tabelle della fase 4: ci sono solo se e' stato eseguito 2026-12-09_fase4.sql
-  foreach t in array array['friend_loans', 'warranties', 'trips'] loop
-    if to_regclass('public.' || t) is not null then
-      execute format('grant select, update on public.%I to service_role', t);
-    end if;
-  end loop;
-end $$;
-
-drop policy if exists membri_aggiunta on public.space_members;
-
--- ---------------------------------------------------------------------------
--- 2026-12-11: segnalazioni di problemi dall'app
-create table if not exists public.segnalazioni (
-  id uuid primary key,
-  user_id uuid default auth.uid() references auth.users (id) on delete set null,
-  email text default (auth.jwt() ->> 'email'),
-  testo text not null check (char_length(testo) between 1 and 4000),
-  atteso text check (char_length(atteso) <= 4000),
-  versione integer not null default 0,
-  sistema text check (char_length(sistema) <= 200),
-  registro text check (char_length(registro) <= 30000),
-  stato text not null default 'nuova' check (stato in ('nuova', 'letta', 'risolta')),
-  created_at timestamptz not null default now()
-);
-create index if not exists segnalazioni_stato_idx on public.segnalazioni (stato, created_at desc);
-
-alter table public.segnalazioni enable row level security;
-drop policy if exists segnalazioni_invio on public.segnalazioni;
-create policy segnalazioni_invio on public.segnalazioni for insert to authenticated
-  with check (user_id = auth.uid());
-drop policy if exists segnalazioni_lettura on public.segnalazioni;
-create policy segnalazioni_lettura on public.segnalazioni for select to authenticated
-  using (user_id = auth.uid());
-grant select, insert on public.segnalazioni to authenticated;
-
--- ---------------------------------------------------------------------------
--- 2026-12-11: cancellazione dell'account con spese condivise (vincoli di split_entries)
--- =============================================================================
--- Cancellazione dell'account con spese condivise: le righe di split_entries che
--- puntano all'utente (chi ha pagato, chi riceve un pareggio) seguono l'utente
--- quando la sua riga in auth.users viene tolta. Prima i due vincoli non avevano
--- "on delete" e la funzione elimina-account si fermava a meta': spazio personale
--- gia' cancellato, utente ancora in Auth. La funzione puo' anche cancellarle da se'.
--- =============================================================================
-do $$
-declare c record;
-begin
-  for c in
-    select distinct con.conname
-    from pg_constraint con
-    join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any (con.conkey)
-    where con.conrelid = 'public.split_entries'::regclass and con.contype = 'f'
-      and a.attname in ('user_id', 'verso_user_id')
-  loop
-    execute format('alter table public.split_entries drop constraint %I', c.conname);
-  end loop;
-end $$;
-alter table public.split_entries
-  add constraint split_entries_user_id_fkey
-    foreign key (user_id) references auth.users (id) on delete cascade,
-  add constraint split_entries_verso_user_id_fkey
-    foreign key (verso_user_id) references auth.users (id) on delete cascade;
-grant delete on public.split_entries to service_role;
-
--- ---------------------------------------------------------------------------
--- 2026-12-12: modalita' "chiave propria" di Enable Banking (credenziali per utente)
--- =============================================================================
--- Modalita' "chiave propria": ogni utente puo' usare la propria applicazione
--- Enable Banking (gratuita per i propri conti) invece di quella di chi gestisce
--- l'app. L'ID e la chiave privata arrivano alla funzione "banca", che salva la
--- chiave cifrata (AES-GCM con un segreto che sta solo nei secret della funzione).
--- RLS attiva e nessuna policy: gli utenti non leggono la tabella, nemmeno la
--- propria riga, e non si sincronizza sui dispositivi.
--- =============================================================================
-create table public.bank_credentials (
-  user_id    uuid primary key references auth.users (id) on delete cascade,
-  app_id     text not null,   -- ID dell'applicazione Enable Banking (il "kid" del JWT)
-  chiave     text not null,   -- chiave privata cifrata: "v1:" + base64url(iv + testo cifrato)
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-alter table public.bank_credentials enable row level security;
-revoke all on public.bank_credentials from anon, authenticated;
-grant select, insert, update, delete on public.bank_credentials to service_role;
-
--- con quale applicazione e' stato fatto il collegamento: di chi gestisce l'app (false)
--- o dell'utente (true); serve per usare la stessa chiave nelle letture successive
-alter table public.bank_connections add column chiave_propria boolean not null default false;

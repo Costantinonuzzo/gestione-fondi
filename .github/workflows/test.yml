@@ -26,13 +26,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Prove della funzione banca
-        run: node --experimental-strip-types --no-warnings --test supabase/functions/tests/banca.test.ts
+      - name: Prove delle funzioni (banca, elimina account)
+        run: node --experimental-strip-types --no-warnings --test supabase/functions/tests/*.test.ts
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Controllo dei tipi con Deno
-        run: deno check supabase/functions/banca/index.ts supabase/functions/versione/index.ts
+        run: deno check supabase/functions/banca/index.ts supabase/functions/elimina-account/index.ts supabase/functions/versione/index.ts
 
   core:
     runs-on: ubuntu-24.04

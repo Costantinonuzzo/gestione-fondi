@@ -39,3 +39,11 @@ create table storage.objects (
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon;
 grant select, insert, update, delete on storage.objects to authenticated;
+
+-- Permessi di default di Supabase sullo schema public: valgono per tabelle e
+-- funzioni create DOPO (come su Supabase), cosi' un "revoke" scritto in una
+-- migrazione resta in vigore anche nei test.
+grant usage on schema public to authenticated, anon;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant usage, select on sequences to authenticated;
+alter default privileges in schema public grant execute on functions to authenticated, anon;
