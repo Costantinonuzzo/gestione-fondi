@@ -46,13 +46,13 @@ class _ObiettiviState extends State<_Obiettivi> with Ascolti {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                 children: [
                   if (elenco.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'Nessun obiettivo ancora.\nUn viaggio, il fondo emergenze, una macchina nuova: '
-                        'scegli quanto e per quando, e l\'app ti dice quanto mettere da parte ogni mese.',
-                        textAlign: TextAlign.center,
-                      ),
+                    StatoVuoto(
+                      icona: Icons.flag_outlined,
+                      testo: 'Nessun obiettivo ancora',
+                      spiegazione: 'Un viaggio, il fondo emergenze, una macchina nuova: scegli quanto e per '
+                          'quando, e l\'app ti dice quanto mettere da parte ogni mese.',
+                      azione: 'Crea un obiettivo',
+                      onAzione: () => apriEditorObiettivo(context),
                     ),
                   for (final o in elenco)
                     _SchedaObiettivo(

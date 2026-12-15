@@ -229,12 +229,23 @@ void main() {
     await attendi(tester);
     await tester.tap(find.text('Pianifica').first);
     await attendi(tester);
-    await tester.tap(find.text('Budget del mese'));
+    // le scadenze: elenco o calendario con l'interruttore in alto
+    await tester.tap(find.text('Calendario'));
+    await aspetta(tester, find.byTooltip('Mese successivo'));
+    expect(find.text('Aggiungi una scadenza'), findsNothing);
+    await tester.tap(find.text('Elenco'));
+    await aspetta(tester, find.text('Aggiungi una scadenza'));
+    expect(find.byTooltip('Mese successivo'), findsNothing);
+
+    await tester.tap(find.widgetWithText(Tab, 'Budget'));
     // Il budget fa più letture in sequenza: serve qualche giro in più.
     await aspetta(tester, find.textContaining('Nessun limite ancora'));
     expect(find.textContaining('Nessun limite ancora'), findsOneWidget);
 
-    await tester.tap(find.text('Obiettivi di risparmio'));
+    // obiettivi: nella scheda Risparmi, accanto al piano e a quanto mettere da parte
+    await tester.tap(find.widgetWithText(Tab, 'Risparmi'));
+    await attendi(tester);
+    await tester.tap(find.text('Obiettivi'));
     await aspetta(tester, find.textContaining('Nessun obiettivo ancora'));
     expect(find.textContaining('Nessun obiettivo ancora'), findsOneWidget);
     await tester.tap(find.text('Nuovo obiettivo'));
@@ -272,11 +283,8 @@ void main() {
     await tester.pumpWidget(app());
     await attendi(tester);
     await tester.tap(find.text('Pianifica').first);
-    await aspetta(tester, find.text('Viaggi ed eventi'));
-    // ultima scheda di Pianifica: sugli schermi stretti va fatta scorrere
-    await tester.ensureVisible(find.text('Viaggi ed eventi'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Viaggi ed eventi'));
+    await aspetta(tester, find.widgetWithText(Tab, 'Viaggi'));
+    await tester.tap(find.widgetWithText(Tab, 'Viaggi'));
     await aspetta(tester, find.textContaining('Nessun viaggio o evento'));
 
     await tester.tap(find.text('Nuovo viaggio o evento'));
@@ -321,10 +329,10 @@ void main() {
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Pianifica').first);
-      await aspetta(tester, find.text('Da mettere da parte'));
-      await tester.ensureVisible(find.text('Da mettere da parte'));
+      await aspetta(tester, find.widgetWithText(Tab, 'Risparmi'));
+      await tester.tap(find.widgetWithText(Tab, 'Risparmi'));
       await attendi(tester);
-      await tester.tap(find.text('Da mettere da parte'));
+      await tester.tap(find.text('Da parte'));
       await aspetta(tester, find.textContaining('Niente da mettere da parte'));
 
       await tester.tap(find.text('Spesa prevista'));
@@ -490,7 +498,8 @@ void main() {
       await attendi(tester);
       await tester.tap(find.text('Pianifica').first);
       await attendi(tester);
-      await tester.tap(find.text('Piano di risparmio'));
+      // la scheda Risparmi si apre sul piano
+      await tester.tap(find.widgetWithText(Tab, 'Risparmi'));
       await aspetta(tester, find.text('Dove vanno'));
       // forte: il 60% del margine di 1.200 €
       expect(find.text('720,00 €'), findsWidgets);
@@ -643,7 +652,7 @@ void main() {
       await attendi(tester);
       await tester.tap(find.text('Pianifica').first);
       await attendi(tester);
-      await tester.tap(find.text('Budget del mese'));
+      await tester.tap(find.widgetWithText(Tab, 'Budget'));
       await aspetta(tester, find.text('Dove vanno le entrate di un mese normale'));
       expect(find.text('Non assegnato'), findsOneWidget);
       // 2.000 di entrate - 700 di affitto, niente limiti ne' accantonamenti

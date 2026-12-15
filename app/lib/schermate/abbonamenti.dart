@@ -1,6 +1,7 @@
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../comune/sezione.dart';
 import '../dati/abbonamenti.dart';
@@ -140,11 +141,11 @@ class _ControlloAbbonamentiPaginaState extends State<ControlloAbbonamentiPagina>
                 ],
               ),
               if (c.segnalazioni == 0)
-                const Padding(
-                  padding: EdgeInsets.only(top: 16),
-                  child: Text(
-                    'Nessun rincaro, bolletta insolita, doppione o abbonamento fermo: tutto in ordine.',
-                  ),
+                const StatoVuoto(
+                  icona: Icons.task_alt,
+                  testo: 'Tutto in ordine',
+                  spiegazione: 'Nessun rincaro, bolletta insolita, doppione o abbonamento fermo.',
+                  compatto: true,
                 ),
               if (c.rincari.isNotEmpty) ...[
                 titolo('Aumentati', 'L\'ultimo pagamento è più alto di quello prima'),

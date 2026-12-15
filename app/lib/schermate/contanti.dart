@@ -169,16 +169,12 @@ class _PaginaContantiState extends State<PaginaContanti> {
       Text('Prestiti in contanti', style: testo.titleMedium),
       const SizedBox(height: 4),
       if (q.prestiti.isEmpty)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              'Nessun prestito in contanti aperto. Con "Prestito" segni i soldi dati (o ricevuti) a mano: '
-              'escono dal portafoglio senza contare come spesa e finiscono anche in Amici e rimborsi. '
-              'Quando tornano, "Reso" li rimette dentro.',
-              style: testo.bodyMedium,
-            ),
-          ),
+        const StatoVuoto(
+          icona: Icons.handshake_outlined,
+          testo: 'Nessun prestito in contanti aperto',
+          spiegazione: 'Con "Prestito" segni i soldi dati (o ricevuti) a mano: escono dal portafoglio senza '
+              'contare come spesa e finiscono anche in Amici e rimborsi. Quando tornano, "Reso" li rimette dentro.',
+          compatto: true,
         )
       else
         ElencoRaggruppato(
@@ -198,7 +194,7 @@ class _PaginaContantiState extends State<PaginaContanti> {
       Text('Ultimi movimenti in contanti', style: testo.titleMedium),
       const SizedBox(height: 4),
       if (q.movimenti.isEmpty)
-        Text('Ancora nessun movimento su questo conto.', style: testo.bodyMedium)
+        const StatoVuoto(icona: Icons.receipt_long_outlined, testo: 'Ancora nessun movimento su questo conto', compatto: true)
       else
         ElencoRaggruppato(
           children: [

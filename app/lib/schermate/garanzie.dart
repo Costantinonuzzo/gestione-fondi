@@ -123,13 +123,13 @@ class _PaginaGaranzieState extends State<PaginaGaranzie> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               if (tutte.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Nessuna garanzia segnata.\nPer i prodotti nuovi il negozio risponde dei difetti per '
-                    '24 mesi: segna qui quelli importanti e l\'app ti avvisa un mese prima della scadenza.',
-                    textAlign: TextAlign.center,
-                  ),
+                StatoVuoto(
+                  icona: Icons.verified_user_outlined,
+                  testo: 'Nessuna garanzia segnata',
+                  spiegazione: 'Per i prodotti nuovi il negozio risponde dei difetti per 24 mesi: segna quelli '
+                      'importanti e l\'app ti avvisa un mese prima della scadenza.',
+                  azione: 'Segna una garanzia',
+                  onAzione: () => apriEditorGaranzia(context),
                 ),
               const _Proposte(),
               if (quasi.isNotEmpty) ...[

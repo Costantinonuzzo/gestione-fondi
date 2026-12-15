@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../comune/categorie.dart';
@@ -17,6 +16,7 @@ import 'amici.dart';
 import 'garanzie.dart';
 import 'banca.dart';
 import 'dettaglio_movimento.dart';
+import 'elenco_giorni.dart';
 import 'etichette.dart';
 import 'filtri_movimenti.dart';
 import 'importa_estratto.dart';
@@ -33,12 +33,14 @@ class Movimenti extends StatefulWidget {
 }
 
 class _MovimentiState extends State<Movimenti> {
-  static final _giorno = DateFormat('EEEE d MMMM yyyy', 'it_IT');
   Stream<List<VoceMovimento>>? _movimenti;
   Stream<AlberoCategorie>? _categorie;
   var _filtro = const FiltroMovimenti();
   final _ricerca = TextEditingController();
   Stream<List<FiltroSalvato>>? _salvati;
+
+  /// Il movimento aperto nel riquadro a destra (solo sul PC largo).
+  String? _aperto;
 
   @override
   void dispose() {
@@ -336,110 +338,130 @@ class _MovimentiState extends State<Movimenti> {
                   testo: 'Aggiungi',
                 ),
           appBar: _scelti.isNotEmpty ? _barraSelezione() : _barra(salvati.data ?? const []),
-          body: StreamBuilder<AlberoCategorie>(
-            stream: _categorie,
-            builder: (context, cat) => StreamBuilder<List<VoceMovimento>>(
-              stream: _movimenti,
-              builder: (context, s) {
-                if (!s.hasData) return const Center(child: CircularProgressIndicator());
-                final albero = cat.data;
-                final tutti = s.data!;
-                _tutti = tutti;
-                _albero = albero;
-                final daFare = tutti.where((m) => m.daCategorizzare).length;
-                final conti = <String, String>{for (final m in tutti) m.accountId: m.conto};
-                final elenco = tutti.where((m) => _filtro.corrisponde(m, albero: albero)).toList();
-                _visibili = elenco;
-                final sopra = <Widget>[
-                  // solo quando c'e' qualcosa da fare
-                  if (daFare > 0 && !_filtro.soloDaCategorizzare)
-                    StrisciaDaFare(
-                      testo: daFare == 1 ? '1 movimento da categorizzare' : '$daFare movimenti da categorizzare',
-                      azione: 'Mostra',
-                      onTap: () => setState(() => _filtro = _filtro.copia(soloDaCategorizzare: true)),
-                    ),
-                  PastiglieFiltri(
-                    filtri: [
-                      if (_filtro.soloDaCategorizzare)
-                        FiltroAttivo(
-                          'Da categorizzare ($daFare)',
-                          icona: Icons.label_important_outline,
-                          togli: () => setState(() => _filtro = _filtro.copia(soloDaCategorizzare: false)),
-                        ),
-                      for (final (nome, senza) in filtriAttivi(_filtro, conti: conti, albero: albero))
-                        FiltroAttivo(nome, apri: _apriFiltri, togli: () => setState(() => _filtro = senza)),
-                    ],
-                  ),
-                ];
-                if (elenco.isEmpty) {
-                  return ListView(
-                    children: [
-                      ...sopra,
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          tutti.isEmpty
-                              ? 'Ancora nessun movimento.\nAggiungine uno con il bottone +, oppure importa un estratto '
-                                    'conto (Revolut o un\'altra banca) dal menu in alto.'
-                              : _filtro.soloDaCategorizzare && _filtro.testo.isEmpty && _filtro.avanzati == 0
-                              ? 'Tutti i movimenti hanno una categoria.'
-                              : 'Nessun movimento trovato.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                final righe = <Widget>[...sopra];
-                if (!_filtro.vuoto) {
-                  final totali = TotaliRicerca(elenco);
-                  righe.add(
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: Text(
-                        [
-                          totali.numero == 1 ? '1 movimento' : '${totali.numero} movimenti',
-                          if (totali.usciteCent != 0) 'uscite ${euro(totali.usciteCent)}',
-                          if (totali.entrateCent != 0) 'entrate ${euro(totali.entrateCent)}',
-                        ].join(' · '),
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ),
-                  );
-                }
-                DateTime? giorno;
-                for (final m in elenco) {
-                  if (giorno == null || !DateUtils.isSameDay(giorno, m.data)) {
-                    giorno = m.data;
-                    final t = _giorno.format(m.data);
-                    righe.add(
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                        child: Text(
-                          '${t[0].toUpperCase()}${t.substring(1)}',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                      ),
-                    );
-                  }
-                  righe.add(
-                    RigaVoce(
-                      m,
-                      albero: albero,
-                      selezionato: _scelti.isEmpty ? null : _scelti.contains(m.id),
-                      onTap: () => _scelti.isEmpty ? apriMovimento(context, m, albero) : _scegli(m),
-                      onLongPress: () => _scegli(m),
-                    ),
-                  );
-                }
-                return ListView(padding: const EdgeInsets.only(bottom: 88), children: righe);
-              },
-            ),
+          body: LayoutBuilder(
+            // sul PC largo: elenco a sinistra, dettaglio del movimento scelto a destra
+            builder: (context, spazio) => _corpo(due: spazio.maxWidth >= 960),
           ),
         ),
       ),
     );
   }
+
+  Widget _corpo({required bool due}) => StreamBuilder<AlberoCategorie>(
+    stream: _categorie,
+    builder: (context, cat) => StreamBuilder<List<VoceMovimento>>(
+      stream: _movimenti,
+      builder: (context, s) {
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        final albero = cat.data;
+        final tutti = s.data!;
+        _tutti = tutti;
+        _albero = albero;
+        final daFare = tutti.where((m) => m.daCategorizzare).length;
+        final conti = <String, String>{for (final m in tutti) m.accountId: m.conto};
+        final elenco = tutti.where((m) => _filtro.corrisponde(m, albero: albero)).toList();
+        _visibili = elenco;
+        final sopra = <Widget>[
+          // solo quando c'e' qualcosa da fare
+          if (daFare > 0 && !_filtro.soloDaCategorizzare)
+            StrisciaDaFare(
+              testo: daFare == 1 ? '1 movimento da categorizzare' : '$daFare movimenti da categorizzare',
+              azione: 'Mostra',
+              onTap: () => setState(() => _filtro = _filtro.copia(soloDaCategorizzare: true)),
+            ),
+          PastiglieFiltri(
+            filtri: [
+              if (_filtro.soloDaCategorizzare)
+                FiltroAttivo(
+                  'Da categorizzare ($daFare)',
+                  icona: Icons.label_important_outline,
+                  togli: () => setState(() => _filtro = _filtro.copia(soloDaCategorizzare: false)),
+                ),
+              for (final (nome, senza) in filtriAttivi(_filtro, conti: conti, albero: albero))
+                FiltroAttivo(nome, apri: _apriFiltri, togli: () => setState(() => _filtro = senza)),
+            ],
+          ),
+        ];
+        final Widget lista;
+        if (elenco.isEmpty) {
+          lista = ListView(
+            children: [
+              ...sopra,
+              if (tutti.isEmpty)
+                StatoVuoto(
+                  icona: Icons.receipt_long_outlined,
+                  testo: 'Ancora nessun movimento',
+                  spiegazione: 'Aggiungine uno a mano, oppure importa un estratto conto (Revolut o un\'altra banca).',
+                  azione: 'Aggiungi un movimento',
+                  onAzione: () => apriAggiungi(context),
+                )
+              else if (_filtro.soloDaCategorizzare && _filtro.testo.isEmpty && _filtro.avanzati == 0)
+                const StatoVuoto(icona: Icons.task_alt, testo: 'Tutti i movimenti hanno una categoria')
+              else
+                StatoVuoto(
+                  icona: Icons.search_off,
+                  testo: 'Nessun movimento trovato',
+                  azione: 'Togli ricerca e filtri',
+                  onAzione: () => _usa(const FiltroMovimenti()),
+                ),
+            ],
+          );
+        } else {
+          if (!_filtro.vuoto) {
+            final totali = TotaliRicerca(elenco);
+            sopra.add(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(
+                  [
+                    totali.numero == 1 ? '1 movimento' : '${totali.numero} movimenti',
+                    if (totali.usciteCent != 0) 'uscite ${euro(totali.usciteCent)}',
+                    if (totali.entrateCent != 0) 'entrate ${euro(totali.entrateCent)}',
+                  ].join(' · '),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            );
+          }
+          lista = ElencoAGiorni(
+            sopra: sopra,
+            voci: elenco,
+            riga: (m) => RigaVoce(
+              m,
+              albero: albero,
+              selezionato: _scelti.isEmpty ? null : _scelti.contains(m.id),
+              evidenziato: due && _scelti.isEmpty && m.id == _aperto,
+              onTap: () => _scelti.isEmpty
+                  ? due
+                        ? setState(() => _aperto = m.id)
+                        : apriMovimento(context, m, albero)
+                  : _scegli(m),
+              onLongPress: () => _scegli(m),
+            ),
+          );
+        }
+        if (!due) return Larghezza(massima: 900, child: lista);
+        final aperto = tutti.where((m) => m.id == _aperto).firstOrNull;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 3, child: lista),
+            const VerticalDivider(width: 1),
+            Expanded(
+              flex: 2,
+              child: aperto == null
+                  ? const StatoVuoto(
+                      icona: Icons.touch_app_outlined,
+                      testo: 'Scegli un movimento',
+                      spiegazione: 'Qui vedi i suoi dettagli e cambi categoria, etichette e scontrini.',
+                    )
+                  : PannelloMovimento(m: aperto, albero: albero, onChiudi: () => setState(() => _aperto = null)),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 /// Spiegazione dei movimenti in attesa, uguale in elenco e nella scheda.
@@ -448,7 +470,15 @@ const testoInAttesa =
     'Se il pagamento non va a buon fine sparisce e i soldi rientrano.';
 
 class RigaVoce extends StatelessWidget {
-  const RigaVoce(this.m, {super.key, this.albero, this.onTap, this.onLongPress, this.selezionato});
+  const RigaVoce(
+    this.m, {
+    super.key,
+    this.albero,
+    this.onTap,
+    this.onLongPress,
+    this.selezionato,
+    this.evidenziato = false,
+  });
   final VoceMovimento m;
   final AlberoCategorie? albero;
   final VoidCallback? onTap;
@@ -456,6 +486,9 @@ class RigaVoce extends StatelessWidget {
 
   /// null = nessuna selezione in corso; altrimenti la riga mostra la casella.
   final bool? selezionato;
+
+  /// E' il movimento aperto nel riquadro a destra (PC).
+  final bool evidenziato;
 
   @override
   Widget build(BuildContext context) {
@@ -482,13 +515,16 @@ class RigaVoce extends StatelessWidget {
     final conCategoria = !giroconto && albero != null && m.categoryId != null && !m.daCategorizzare;
     return ListTile(
       dense: true,
+      // righe basse: piu' movimenti in uno schermo (il tocco resta sopra i 48 punti)
+      visualDensity: const VisualDensity(vertical: -2),
       onTap: onTap,
       onLongPress: onLongPress,
-      selected: selezionato ?? false,
+      selected: selezionato ?? evidenziato,
+      selectedTileColor: evidenziato ? schema.secondaryContainer.withValues(alpha: 0.55) : null,
       leading: selezionato != null
           ? Checkbox(value: selezionato, onChanged: (_) => onTap?.call())
           : conCategoria
-          ? IconaModulo(iconaCategoria(albero!, m.categoryId), dimensione: 36)
+          ? IconaModulo(iconaCategoria(albero!, m.categoryId), dimensione: 32)
           : IconaModulo(
               giroconto
                   ? Icons.swap_horiz
@@ -499,7 +535,7 @@ class RigaVoce extends StatelessWidget {
                   : Icons.arrow_downward,
               // ambra solo per quello da fare; entrate e uscite le dice gia' l'importo
               colore: m.daCategorizzare && !giroconto ? schema.tertiary : null,
-              dimensione: 36,
+              dimensione: 32,
             ),
       title: Text(
         m.descrizione.isEmpty ? '(senza descrizione)' : m.descrizione,

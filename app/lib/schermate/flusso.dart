@@ -5,6 +5,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/fab.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
@@ -124,10 +125,7 @@ class _TabFlussoState extends State<TabFlusso> with AutomaticKeepAliveClientMixi
               );
             }
             if (f.vuoto) {
-              return const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Nessuna entrata o spesa in questo periodo.', textAlign: TextAlign.center),
-              );
+              return const StatoVuoto(icona: Icons.insights_outlined, testo: 'Nessuna entrata o spesa in questo periodo');
             }
             final entrate = f.ingressi.where((n) => n.tipo == TipoNodo.entrata).fold(0, (t, n) => t + n.cent);
             final rimasto = f.uscite.where((n) => n.tipo == TipoNodo.rimasto).fold(0, (t, n) => t + n.cent);

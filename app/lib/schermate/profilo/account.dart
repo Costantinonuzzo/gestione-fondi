@@ -1,18 +1,11 @@
-// Profilo: account, uscita ed eliminazione dell'account.
+// Profilo: intestazione, pagina Account (password, uscita, eliminazione).
 part of '../profilo.dart';
 
-/// Intestazione del profilo: iniziale, email, stato in breve e azioni dell'account.
+/// Intestazione del profilo: iniziale, email e stato in breve. Un tocco apre
+/// la pagina Account (password, uscita, eliminazione).
 class _Account extends StatelessWidget {
-  const _Account({
-    required this.email,
-    required this.onCambiaPassword,
-    required this.onEsci,
-    required this.onElimina,
-  });
+  const _Account({required this.email});
   final String email;
-  final VoidCallback onCambiaPassword;
-  final VoidCallback onEsci;
-  final VoidCallback onElimina;
 
   @override
   Widget build(BuildContext context) {
@@ -20,66 +13,203 @@ class _Account extends StatelessWidget {
     final schema = Theme.of(context).colorScheme;
     final testo = Theme.of(context).textTheme;
     final iniziale = email.isEmpty ? '?' : email[0].toUpperCase();
+    final forma = BorderRadius.circular(24);
     return Container(
       margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: forma,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: colori.gradiente,
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: [schema.primary, schema.secondary]),
-                ),
-                child: Text(
-                  iniziale,
-                  style: testo.titleLarge?.copyWith(color: schema.onPrimary, fontWeight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: testo.titleMedium?.copyWith(color: colori.testoSuGradiente),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: forma,
+          onTap: () => apriAccount(context),
+          child: Semantics(
+            button: true,
+            hint: 'Apre la pagina Account: password, uscita, eliminazione',
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(colors: [schema.primary, schema.secondary]),
                     ),
-                    const SizedBox(height: 2),
-                    const _StatoBreve(),
-                  ],
+                    child: Text(
+                      iniziale,
+                      style: testo.titleLarge?.copyWith(color: schema.onPrimary, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          email,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: testo.titleMedium?.copyWith(color: colori.testoSuGradiente),
+                        ),
+                        const SizedBox(height: 2),
+                        const _StatoBreve(),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: colori.testoSuGradiente),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> apriAccount(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PaginaAccount()));
+
+/// La pagina Account: email, cambio password, uscita e, in fondo e in rosso,
+/// l'eliminazione dell'account.
+class PaginaAccount extends StatelessWidget {
+  const PaginaAccount({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final schema = Theme.of(context).colorScheme;
+    final email = Servizi.of(context).sinc.email ?? '';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Account')),
+      body: ListView(
+        padding: paddingImpostazioni(context),
+        children: [
+          GruppoImpostazioni(
+            titolo: 'Accesso',
+            icona: Icons.key_outlined,
+            children: [
+              Card(
+                child: ListTile(
+                  leading: IconaModulo(Icons.alternate_email),
+                  title: Text(email.isEmpty ? 'Email non disponibile' : email),
+                  subtitle: const Text('L\'email con cui entri nell\'app'),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: IconaModulo(Icons.password),
+                  title: const Text('Cambia password'),
+                  subtitle: const Text('Ti mandiamo un codice all\'email'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => cambiaPassword(context),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: IconaModulo(Icons.logout),
+                  title: const Text('Esci'),
+                  subtitle: const Text('Da questo dispositivo: i dati restano sul server'),
+                  onTap: () => _esci(context),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 4,
-            children: [
-              TextButton(onPressed: onCambiaPassword, child: const Text('Cambia password')),
-              TextButton(onPressed: onEsci, child: const Text('Esci')),
-              TextButton(onPressed: onElimina, child: const Text('Elimina account')),
-            ],
+          const SizedBox(height: 32),
+          // in fondo, staccata e in rosso: non si tocca per sbaglio
+          Card(
+            child: ListTile(
+              leading: IconaModulo(Icons.delete_forever_outlined, colore: schema.error),
+              title: Text('Elimina account', style: TextStyle(color: schema.error)),
+              subtitle: const Text('Cancella per sempre l\'account e i dati dei tuoi spazi'),
+              onTap: () => _eliminaAccount(context),
+            ),
           ),
+          const SizedBox(height: 24),
         ],
       ),
     );
+  }
+}
+
+Future<void> _esci(BuildContext context) async {
+  final servizi = Servizi.of(context);
+  final navigatore = Navigator.of(context);
+  final inAttesa = await servizi.sinc.modificheInAttesa();
+  if (!context.mounted) return;
+  final conferma = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Uscire dall\'account?'),
+      content: Text(testoUscita(inAttesa)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(inAttesa > 0 ? 'Esci comunque' : 'Esci'),
+        ),
+      ],
+    ),
+  );
+  if (conferma != true || !context.mounted) return;
+  // l'accesso prende il posto dell'app: le pagine aperte sopra si chiudono
+  navigatore.popUntil((r) => r.isFirst);
+  // i dati del dispositivo vengono cancellati: anche il blocco
+  await servizi.blocco?.togli();
+  await servizi.sinc.esci();
+}
+
+/// Cancellazione dell'account: spiega cosa sparisce, chiede di scrivere
+/// ELIMINA, poi chiama il server e svuota il dispositivo.
+Future<void> _eliminaAccount(BuildContext context) async {
+  final conferma = await showDialog<bool>(context: context, builder: (_) => const _DialogoEliminaAccount());
+  if (conferma != true || !context.mounted) return;
+  final servizi = Servizi.of(context);
+  final messaggi = ScaffoldMessenger.of(context);
+  final navigatore = Navigator.of(context, rootNavigator: true);
+  const attesa = 'cancellazione-in-corso';
+  // toglie la finestra d'attesa se c'e' ancora, senza toccare le pagine sotto
+  void chiudiAttesa() {
+    if (navigatore.mounted) navigatore.popUntil((r) => r.settings.name != attesa);
+  }
+
+  unawaited(
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      routeSettings: const RouteSettings(name: attesa),
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 16),
+              Expanded(child: Text('Cancellazione in corso…')),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  try {
+    await servizi.blocco?.togli();
+    await servizi.sinc.eliminaAccount();
+    chiudiAttesa();
+    // l'accesso prende il posto dell'app: anche la pagina Account si chiude
+    if (navigatore.mounted) navigatore.popUntil((r) => r.isFirst);
+    messaggi.showSnackBar(const SnackBar(content: Text('Account cancellato. Ci dispiace vederti andare.')));
+  } catch (e) {
+    chiudiAttesa();
+    messaggi.showSnackBar(SnackBar(content: Text(messaggioErrore(e))));
   }
 }
 

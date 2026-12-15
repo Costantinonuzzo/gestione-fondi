@@ -119,6 +119,15 @@ Future<void> giroAree(WidgetTester tester, Fotografo foto) async {
     }
     await foto.scatta('03-pianifica-$i-${_nomeFile(nome)}');
     await foto.intera('03-pianifica-$i-${_nomeFile(nome)}-intera');
+    final viste = _vistePianifica[nome] ?? const <String>[];
+    for (final vista in viste) {
+      await tester.tap(find.descendant(of: find.byType(Piani), matching: find.text(vista)).first);
+      await _attendi(tester);
+      // l'ultima vista e' quella di partenza: gia' fotografata
+      if (vista == viste.last) continue;
+      await foto.scatta('03-pianifica-$i-${_nomeFile(nome)}-${_nomeFile(vista)}');
+      await foto.intera('03-pianifica-$i-${_nomeFile(nome)}-${_nomeFile(vista)}-intera');
+    }
   }
 
   await tester.tap(find.text('Analisi').first);
@@ -134,7 +143,7 @@ Future<void> giroAree(WidgetTester tester, Fotografo foto) async {
   }
 
   await tester.tap(find.text('Profilo').first);
-  await _aspetta(tester, find.text('Cambia password'));
+  await _aspetta(tester, find.text('Coppia e spazi'));
   await foto.scatta('05-profilo');
   await foto.intera('05-profilo-intera');
 }
@@ -264,16 +273,20 @@ Future<void> giroPagine(WidgetTester tester, Fotografo foto) async {
   await tester.tap(find.text('Pianifica').first);
   await _aspetta(tester, find.text('Scadenze'));
   await pagina('nuova-scadenza', find.byType(FloatingActionButton).first, attesa: find.text('Salva'));
+
+  // profilo: la pagina Account (password, uscita, eliminazione in fondo)
+  await tester.tap(find.text('Profilo').first);
+  await _aspetta(tester, find.text('Coppia e spazi'));
+  await pagina('account', find.byIcon(Icons.chevron_right).first, attesa: find.text('Elimina account'));
 }
 
-const _schedePianifica = [
-  'Scadenze',
-  'Piano di risparmio',
-  'Budget del mese',
-  'Obiettivi di risparmio',
-  'Da mettere da parte',
-  'Viaggi ed eventi',
-];
+const _schedePianifica = ['Scadenze', 'Budget', 'Risparmi', 'Viaggi'];
+
+/// Dentro alcune schede di Pianifica c'e' una scelta in alto: si fotografa ogni vista.
+const _vistePianifica = {
+  'Scadenze': ['Calendario', 'Elenco'],
+  'Risparmi': ['Obiettivi', 'Da parte', 'Piano'],
+};
 const _schedeAnalisi = ['Mese', 'Anno', 'Flusso dei soldi', 'Calendario'];
 
 String _nomeFile(String nome) =>

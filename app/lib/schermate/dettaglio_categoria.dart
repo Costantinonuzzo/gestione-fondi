@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/ascolti.dart';
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
@@ -104,7 +105,7 @@ class _DettaglioCategoriaState extends State<DettaglioCategoria> with Ascolti {
           const SizedBox(height: 8),
           Text('Movimenti', style: testo.titleSmall),
           if (movimenti.isEmpty)
-            const Padding(padding: EdgeInsets.all(16), child: Text('Nessun movimento.'))
+            const StatoVuoto(icona: Icons.receipt_long_outlined, testo: 'Nessun movimento', compatto: true)
           else
             for (final m in movimenti)
               RigaVoce(m, albero: albero, onTap: () => apriMovimento(context, m, albero)),

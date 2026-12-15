@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+export 'vuoto.dart';
+
 /// Pezzi comuni per costruire le schermate a moduli: titoli dei gruppi,
 /// icone, scorciatoie, elenchi raggruppati e gruppi di impostazioni.
 

@@ -66,6 +66,9 @@ class _ScadenzeState extends State<Scadenze> {
     });
   }
 
+  /// Interruttore in alto: elenco delle scadenze o calendario col saldo previsto.
+  var _calendario = false;
+
   Future<void> _apri({Scadenza? esistente, RicorrenzaProposta? proposta}) async {
     final salvata = await apriEditorScadenza(context, esistente: esistente, proposta: proposta);
     if (salvata && mounted) _aggiornaProposte();
@@ -78,21 +81,7 @@ class _ScadenzeState extends State<Scadenze> {
       builder: (context, nascosto) => Scaffold(
         appBar: incorporata
             ? null
-            : AppBar(
-                title: const Text('Scadenze'),
-                actions: [
-                  IconButton(
-                    tooltip: 'Calendario con il saldo previsto',
-                    onPressed: () => apriCalendario(context),
-                    icon: const Icon(Icons.calendar_month_outlined),
-                  ),
-                  IconButton(
-                    tooltip: 'Cerca abbonamenti nei movimenti',
-                    onPressed: _aggiornaProposte,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ],
-              ),
+            : AppBar(title: const Text('Scadenze')),
         floatingActionButton: nascosto
             ? null
             : BottoneNuovo(
@@ -100,93 +89,110 @@ class _ScadenzeState extends State<Scadenze> {
                 onPressed: () => _apri(),
                 testo: 'Nuova scadenza',
               ),
-        body: StreamBuilder<List<Scadenza>>(
-          stream: _scadenze,
-          builder: (context, s) {
-            if (!s.hasData) return const Center(child: CircularProgressIndicator());
-            final elenco = s.data!;
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              children: [
-                if (incorporata)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        Tooltip(
-                          message: 'Calendario con il saldo previsto',
-                          child: FilledButton.tonalIcon(
-                            onPressed: () => apriCalendario(context),
-                            icon: const Icon(Icons.calendar_month_outlined),
-                            label: const Text('Calendario'),
-                          ),
-                        ),
-                        Tooltip(
-                          message: 'Cerca abbonamenti nei movimenti',
-                          child: OutlinedButton.icon(
-                            onPressed: _aggiornaProposte,
-                            icon: const Icon(Icons.manage_search),
-                            label: const Text('Cerca abbonamenti'),
-                          ),
-                        ),
-                      ],
-                    ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+              child: Row(
+                children: [
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Elenco'), icon: Icon(Icons.view_list_outlined)),
+                      ButtonSegment(
+                        value: true,
+                        label: Text('Calendario'),
+                        icon: Icon(Icons.calendar_month_outlined),
+                        tooltip: 'Calendario con il saldo previsto',
+                      ),
+                    ],
+                    selected: {_calendario},
+                    onSelectionChanged: (x) => setState(() {
+                      _calendario = x.first;
+                      // l'elenco torna con un ascolto nuovo: quello di prima si e' chiuso
+                      if (!_calendario) _scadenze = Servizi.of(context).archivio.scadenze.scadenze();
+                    }),
                   ),
-                _Riepilogo(elenco),
-                const RiquadroAbbonamenti(),
-                const RiquadroRate(),
-                _PerSettore(elenco),
-                FutureBuilder<List<ProposteMensilita>>(
-                  future: _mensilita,
-                  builder: (context, p) => p.data == null || p.data!.isEmpty
-                      ? const SizedBox.shrink()
-                      : _ProposteMensilita(
-                          p.data!,
-                          onAggiungi: (x) => _apri(proposta: x),
-                          onScarta: (x) async {
-                            await Servizi.of(context).archivio.scadenze
-                                .scartaMensilita(x.stipendioId, x.mensilita.tipo);
-                            if (mounted) _aggiornaProposte();
-                          },
-                        ),
-                ),
-                FutureBuilder<List<RicorrenzaProposta>>(
-                  future: _proposte,
-                  builder: (context, p) => p.data == null || p.data!.isEmpty
-                      ? const SizedBox.shrink()
-                      : _Proposte(p.data!, onAggiungi: (x) => _apri(proposta: x)),
-                ),
-                FutureBuilder<List<PianoRateProposto>>(
-                  future: _rate,
-                  builder: (context, p) => p.data == null || p.data!.isEmpty
-                      ? const SizedBox.shrink()
-                      : ProposteRate(
-                          p.data!,
-                          onAggiungi: (x) async {
-                            if (await apriPianoRate(context, proposta: x) && mounted) _aggiornaProposte();
-                          },
-                        ),
-                ),
-                if (elenco.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Nessuna scadenza ancora.\nAggiungi affitto, bollette, bollo e abbonamenti: '
-                      'l\'app ti mostra quando arrivano e quanto pesano ogni mese.',
-                      textAlign: TextAlign.center,
+                  const Spacer(),
+                  if (!_calendario)
+                    IconButton(
+                      tooltip: 'Cerca abbonamenti nei movimenti',
+                      onPressed: _aggiornaProposte,
+                      icon: const Icon(Icons.manage_search),
                     ),
-                  )
-                else ...[
-                  _InArrivo(elenco, onTap: (x) => _apri(esistente: x)),
-                  _Tutte(elenco, onTap: (x) => _apri(esistente: x)),
                 ],
-              ],
-            );
-          },
+              ),
+            ),
+            Expanded(
+              child: _calendario
+                  ? CalendarioScadenze(oggi: DateTime.now(), incorporato: true)
+                  : _elenco(),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _elenco() => StreamBuilder<List<Scadenza>>(
+      stream: _scadenze,
+      builder: (context, s) {
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        final elenco = s.data!;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          children: [
+            _Riepilogo(elenco),
+            const RiquadroAbbonamenti(),
+            const RiquadroRate(),
+            _PerSettore(elenco),
+            FutureBuilder<List<ProposteMensilita>>(
+              future: _mensilita,
+              builder: (context, p) => p.data == null || p.data!.isEmpty
+                  ? const SizedBox.shrink()
+                  : _ProposteMensilita(
+                      p.data!,
+                      onAggiungi: (x) => _apri(proposta: x),
+                      onScarta: (x) async {
+                        await Servizi.of(context).archivio.scadenze
+                            .scartaMensilita(x.stipendioId, x.mensilita.tipo);
+                        if (mounted) _aggiornaProposte();
+                      },
+                    ),
+            ),
+            FutureBuilder<List<RicorrenzaProposta>>(
+              future: _proposte,
+              builder: (context, p) => p.data == null || p.data!.isEmpty
+                  ? const SizedBox.shrink()
+                  : _Proposte(p.data!, onAggiungi: (x) => _apri(proposta: x)),
+            ),
+            FutureBuilder<List<PianoRateProposto>>(
+              future: _rate,
+              builder: (context, p) => p.data == null || p.data!.isEmpty
+                  ? const SizedBox.shrink()
+                  : ProposteRate(
+                      p.data!,
+                      onAggiungi: (x) async {
+                        if (await apriPianoRate(context, proposta: x) && mounted) _aggiornaProposte();
+                      },
+                    ),
+            ),
+            if (elenco.isEmpty)
+              StatoVuoto(
+                icona: Icons.event_outlined,
+                testo: 'Nessuna scadenza ancora',
+                spiegazione: 'Affitto, bollette, bollo e abbonamenti: l\'app ti mostra quando arrivano '
+                    'e quanto pesano ogni mese.',
+                azione: 'Aggiungi una scadenza',
+                onAzione: () => _apri(),
+              )
+            else ...[
+              _InArrivo(elenco, onTap: (x) => _apri(esistente: x)),
+              _Tutte(elenco, onTap: (x) => _apri(esistente: x)),
+            ],
+          ],
+        );
+      },
+    );
 }

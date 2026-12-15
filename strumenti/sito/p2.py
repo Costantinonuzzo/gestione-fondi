@@ -58,11 +58,12 @@ COME_INIZIARE = '''
   <li>L'app <strong>propone</strong> le scadenze dai movimenti ripetuti: le confermi con un tocco, con la frequenza e l'importo già compilati. Quelle annuali (bollo, polizze) hanno bisogno di due pagamenti per essere riconosciute.</li>
   <li><strong>Rincari</strong>: quando un abbonamento o una bolletta sale, lo vedi tra i punti di attenzione e in Scadenze › Abbonamenti, con "Aggiorna" per allineare l'importo.</li>
   <li><strong>Acquisti a rate</strong>: i pagamenti Klarna, Scalapay, PayPal in 3 rate e simili vengono riconosciuti; da un movimento puoi anche dire "È un acquisto a rate" e indicare quante rate sono.</li>
+  <li>In alto scegli <strong>Elenco</strong> o <strong>Calendario</strong>: il calendario mostra le scadenze giorno per giorno con il saldo previsto.</li>
   <li>Le scadenze entrano in "Quanto posso spendere", nella previsione e nel calendario dell'Analisi; i promemoria arrivano come notifiche (sul telefono anche ad app chiusa, sul PC con l'app aperta).</li>
 </ul>
 
 <h2 id="pianifica">Pianifica</h2>
-<p>Quello che deve ancora succedere: scadenze, budget, obiettivi, soldi da mettere da parte, viaggi.</p>
+<p>Quello che deve ancora succedere, in quattro schede: Scadenze, Budget, Risparmi e Viaggi. In Risparmi scegli in alto Piano, Obiettivi o Da parte.</p>
 <ul>
   <li><strong>Budget</strong> per categoria con il riporto da un mese all'altro: quello che non spendi a novembre resta per dicembre. La card "Dove vanno le entrate di un mese normale" mostra assegnato e non assegnato.</li>
   <li><strong>Obiettivi</strong>: una cifra, una data, il conto dove accumuli; l'app dice il versamento mensile che serve e come procede.</li>
@@ -112,7 +113,7 @@ COME_INIZIARE = '''
 <ul>
   <li>Profilo › Sicurezza: PIN o impronta all'apertura, e dopo quanto tempo l'app si blocca.</li>
   <li>Profilo › Banca e dati: backup completo in un file, che si reimporta da un dispositivo nuovo; sul PC anche automatico, ogni settimana in una cartella a scelta.</li>
-  <li>Profilo, riquadro dell'account › "Elimina account" cancella tutto per sempre; lo spazio di coppia passa all'altra persona. Dettagli nella pagina <a href="cancellazione-account.html">Cancellazione dell'account</a>.</li>
+  <li>Profilo › riquadro con la tua email › Account › "Elimina account" (in fondo, in rosso) cancella tutto per sempre; lo spazio di coppia passa all'altra persona. Dettagli nella pagina <a href="cancellazione-account.html">Cancellazione dell'account</a>.</li>
   <li>Profilo › App › "Segnala un problema": racconti cosa è successo e arriva a chi sviluppa l'app, con il registro degli errori se vuoi; funziona anche senza rete.</li>
 </ul>
 
@@ -225,7 +226,7 @@ DOMANDE_ELENCO = '''
 <h3>I dati</h3>
 <details><summary>Dove stanno i miei dati?</summary><p>Sul tuo dispositivo e su un server nell'Unione Europea (Supabase), con regole di accesso applicate dal database stesso: ogni persona vede solo i propri spazi. Nessuno li vende, nessuno li analizza. <a href="privacy.html">Informativa sulla privacy</a>.</p></details>
 <details><summary>Posso esportare tutto?</summary><p>Sì: Cruscotto › Tutti gli strumenti › Esporta per CSV, Excel e PDF; Profilo › Banca e dati › Crea un backup completo, che si reimporta su un dispositivo nuovo.</p></details>
-<details><summary>Come cancello l'account?</summary><p>Profilo, riquadro dell'account › Elimina account: scrivi ELIMINA e confermi. È immediato e definitivo. <a href="cancellazione-account.html">Tutti i dettagli</a>.</p></details>
+<details><summary>Come cancello l'account?</summary><p>Profilo › riquadro con la tua email › Account › Elimina account: scrivi ELIMINA e confermi. È immediato e definitivo. <a href="cancellazione-account.html">Tutti i dettagli</a>.</p></details>
 <details><summary>La foto dello scontrino va su internet?</summary><p>Il testo viene letto sul dispositivo. La foto viene poi salvata nel tuo spazio sul server, per vederla dagli altri tuoi dispositivi; nessun altro la riceve.</p></details>
 
 <h3>Banca e movimenti</h3>

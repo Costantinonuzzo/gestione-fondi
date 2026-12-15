@@ -113,12 +113,7 @@ class _PaginaIlTuoAnnoState extends State<PaginaIlTuoAnno> {
           if (t == null) return const Center(child: CircularProgressIndicator());
           final a = t.dati;
           if (a.vuoto) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('Nessun movimento nel ${widget.anno}.', textAlign: TextAlign.center),
-              ),
-            );
+            return StatoVuoto(icona: Icons.event_note_outlined, testo: 'Nessun movimento nel ${widget.anno}');
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),

@@ -796,7 +796,8 @@ void main() {
       await attendi(tester);
       await tester.tap(find.text('Pianifica').first);
       await attendi(tester);
-      await tester.tap(find.text('Piano di risparmio'));
+      // il piano sta nella scheda Risparmi, che si apre su di lui
+      await tester.tap(find.widgetWithText(Tab, 'Risparmi'));
       await aspetta(tester, find.text('Dove vanno'));
       await tester.ensureVisible(find.text('E se…'));
       await tester.tap(find.text('E se…'));

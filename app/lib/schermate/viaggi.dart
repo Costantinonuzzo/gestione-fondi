@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
 import '../comune/intestazione.dart';
+import '../comune/moduli.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import '../dati/viaggi.dart';
@@ -77,13 +78,20 @@ class _PaginaViaggiState extends State<PaginaViaggi> {
           final viaggi = s.data;
           if (viaggi == null) return const Center(child: CircularProgressIndicator());
           if (viaggi.isEmpty) {
-            return const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Nessun viaggio o evento.\nCrea una vacanza, un matrimonio o un trasloco con il suo budget: '
-                'le spese si raccolgono con un\'etichetta e vedi quanto ti resta, anche giorno per giorno.',
-                textAlign: TextAlign.center,
-              ),
+            return ListView(
+              children: [
+                StatoVuoto(
+                  icona: Icons.luggage_outlined,
+                  testo: 'Nessun viaggio o evento',
+                  spiegazione: 'Una vacanza, un matrimonio o un trasloco con il suo budget: le spese si '
+                      'raccolgono con un\'etichetta e vedi quanto ti resta, anche giorno per giorno.',
+                  azione: 'Crea un viaggio o un evento',
+                  onAzione: () async {
+                    final id = await apriEditorViaggio(context);
+                    if (id != null && context.mounted) await apriViaggio(context, id);
+                  },
+                ),
+              ],
             );
           }
           return ListView(

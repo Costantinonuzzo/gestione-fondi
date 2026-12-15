@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'formati.dart';
+import 'vuoto.dart';
 
 /// Colori dei grafici: due serie della palette categoriale validata (blu e
 /// arancione, distinguibili anche con daltonismo), con un passo dedicato al
@@ -500,7 +501,7 @@ class _LineeSaldiState extends State<LineeSaldi> {
     if (valori.isEmpty || widget.giorni.isEmpty) {
       return SizedBox(
         height: widget.altezza,
-        child: Center(child: Text('Nessun saldo da mostrare nel periodo', style: testo.bodyMedium)),
+        child: const StatoVuoto(icona: Icons.show_chart, testo: 'Nessun saldo da mostrare nel periodo', compatto: true),
       );
     }
     final (inizio, passo, linee) = scalaValori(valori.reduce(math.min), valori.reduce(math.max));

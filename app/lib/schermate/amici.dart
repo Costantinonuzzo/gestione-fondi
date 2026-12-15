@@ -105,14 +105,13 @@ class _PaginaAmiciState extends State<PaginaAmici> {
                 builder: (context, r) => _Restituzioni(r.data ?? const []),
               ),
               if (situazione.vuota)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Nessun conto in sospeso.\nHai pagato la cena per tutti o anticipato un biglietto? '
-                    'Hai fatto un reso o aspetti il rimborso di una nota spese? Segnalalo qui: l\'app te lo '
-                    'ricorda nel giorno che scegli e riconosce i soldi quando arrivano.',
-                    textAlign: TextAlign.center,
-                  ),
+                StatoVuoto(
+                  icona: Icons.people_alt_outlined,
+                  testo: 'Nessun conto in sospeso',
+                  spiegazione: 'Hai pagato la cena per tutti, anticipato un biglietto o aspetti un rimborso? '
+                      'Segnalalo qui: l\'app te lo ricorda nel giorno che scegli e riconosce i soldi quando arrivano.',
+                  azione: 'Segna un prestito o un rimborso',
+                  onAzione: () => apriNuovoPrestito(context),
                 )
               else
                 Wrap(

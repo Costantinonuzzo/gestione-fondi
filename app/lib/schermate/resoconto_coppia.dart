@@ -3,6 +3,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
 import '../dati/servizi.dart';
@@ -189,9 +190,10 @@ class _ResocontoCoppiaPaginaState extends State<ResocontoCoppiaPagina> {
         ),
       ],
       if (r.vuoto)
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('Nessuna spesa comune e nessun versamento in questo mese.'),
+        const StatoVuoto(
+          icona: Icons.favorite_border,
+          testo: 'Nessuna spesa comune e nessun versamento in questo mese',
+          compatto: true,
         ),
       const SizedBox(height: 8),
       Text(

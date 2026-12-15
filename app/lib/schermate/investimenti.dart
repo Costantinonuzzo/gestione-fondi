@@ -232,17 +232,15 @@ class _PaginaInvestimentiState extends State<PaginaInvestimenti> {
       if (p.vuoto) ...[
         Text('Valore scritto a mano sul conto. Lo aggiorni quando cambia.', style: testo.bodySmall),
         const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.show_chart),
-            title: const Text('Nessuna posizione'),
-            subtitle: const Text(
-              'Se questo è un conto titoli, aggiungi ETF, azioni, fondi, obbligazioni o cripto: l\'app '
+        StatoVuoto(
+          icona: Icons.show_chart,
+          testo: 'Nessuna posizione',
+          spiegazione: 'Se questo è un conto titoli, aggiungi ETF, azioni, fondi, obbligazioni o cripto: l\'app '
               'calcola valore, guadagno, imposte se vendessi e com\'è composto il portafoglio, e tiene '
               'il conto allineato. Per casa, auto e altri beni basta "Aggiorna valore".',
-            ),
-            trailing: FilledButton(onPressed: () => _aggiungi(q), child: const Text('Aggiungi')),
-          ),
+          azione: 'Aggiungi una posizione',
+          onAzione: () => _aggiungi(q),
+          compatto: true,
         ),
       ] else ...[
         Text(
