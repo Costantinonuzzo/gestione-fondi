@@ -2,6 +2,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../comune/conti.dart' show aggiornaValoreConto, apriConto, apriInteressiDeposito;
+import '../comune/blocchi.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
 import '../comune/moduli.dart';
@@ -111,14 +112,14 @@ class _PaginaContoDepositoState extends State<PaginaContoDeposito> {
           spacing: 12,
           runSpacing: 12,
           children: [
-            _Dato(titolo: 'Interessi netti nel $anno', valore: euro(a.nettiAnnoCent)),
+            RiquadroDato(titolo: 'Interessi netti nel $anno', valore: euro(a.nettiAnnoCent)),
             if (a.nettiInUnAnnoCent case final netti?)
-              _Dato(
+              RiquadroDato(
                 titolo: 'In un anno con questo saldo',
                 valore: euro(netti),
                 nota: 'circa ${euro(netti ~/ 12)} al mese',
               ),
-            _Dato(
+            RiquadroDato(
               titolo: 'Tasso',
               valore: imp.descrizione(cointestato: a.cointestato),
             ),
@@ -299,40 +300,6 @@ class _ConfrontoPiani extends StatelessWidget {
 }
 
 String _conSegno(double x) => '${x >= 0 ? '+' : '-'}${x.abs().toStringAsFixed(2).replaceAll('.', ',')}%';
-
-class _Dato extends StatelessWidget {
-  const _Dato({required this.titolo, required this.valore, this.nota});
-  final String titolo;
-  final String valore;
-  final String? nota;
-
-  @override
-  Widget build(BuildContext context) {
-    final testo = Theme.of(context).textTheme;
-    final schema = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(titolo, style: testo.labelMedium?.copyWith(color: schema.onSurfaceVariant)),
-              const SizedBox(height: 4),
-              Text(
-                valore,
-                style: testo.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-              ),
-              if (nota != null) Text(nota!, style: testo.bodySmall),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Interessi arrivati mese per mese: colonne degli ultimi 12 mesi e tabella.
 class _Interessi extends StatelessWidget {
