@@ -613,8 +613,11 @@ void main() {
     await attendi(tester);
     await aspetta(tester, find.widgetWithText(InputChip, 'Vacanza Sicilia'));
     expect(find.widgetWithText(InputChip, 'Vacanza Sicilia'), findsOneWidget);
-    Navigator.of(tester.element(find.text('Etichette'))).pop();
+    // sul PC largo il dettaglio sta a destra dell'elenco, non in un foglio
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.tap(find.byTooltip('Chiudi il dettaglio'));
     await attendi(tester);
+    expect(find.text('Scegli un movimento'), findsOneWidget);
     await aspetta(tester, find.textContaining('#Vacanza Sicilia'));
     expect(find.textContaining('#Vacanza Sicilia'), findsOneWidget);
 

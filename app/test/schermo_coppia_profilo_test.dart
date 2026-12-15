@@ -107,7 +107,15 @@ void main() {
     await attendi(tester);
     await tester.tap(find.text('Profilo').first);
     await attendi(tester);
-    expect(find.text('Elimina account'), findsOneWidget);
+    // in cima al profilo solo email e stato; il resto nella pagina Account, Elimina in fondo
+    expect(find.text('Elimina account'), findsNothing);
+    await tester.tap(find.byIcon(Icons.chevron_right).first);
+    await aspetta(tester, find.text('Elimina account'));
+    expect(find.text('Cambia password'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Elimina account')).dy,
+      greaterThan(tester.getTopLeft(find.text('Esci')).dy),
+    );
     await tester.tap(find.text('Elimina account'));
     await tester.pumpAndSettle();
     expect(find.text('Eliminare l\'account?'), findsOneWidget);

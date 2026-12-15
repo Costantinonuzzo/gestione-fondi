@@ -91,9 +91,9 @@ class _PaginaGiacenzeState extends State<PaginaGiacenze> {
                   ),
                 ),
                 if (d.conti.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('Nessun conto con movimenti in questo anno.', textAlign: TextAlign.center),
+                  const StatoVuoto(
+                    icona: Icons.account_balance_outlined,
+                    testo: 'Nessun conto con movimenti in questo anno',
                   )
                 else ...[
                   TitoloGruppo('Conti'),

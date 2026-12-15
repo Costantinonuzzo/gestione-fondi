@@ -105,15 +105,14 @@ class _PianoRisparmioVistaState extends State<PianoRisparmioVista> {
         final piani = s.data;
         if (piani == null) return const Center(child: CircularProgressIndicator());
         if (!piani.datiSufficienti) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Per il piano servono almeno un mese intero di entrate e spese.\n'
-                'Importa l\'estratto conto o collega la banca e torna qui.',
-                textAlign: TextAlign.center,
+          return ListView(
+            children: const [
+              StatoVuoto(
+                icona: Icons.savings_outlined,
+                testo: 'Per il piano serve un mese intero di entrate e spese',
+                spiegazione: 'Importa l\'estratto conto o collega la banca e torna qui.',
               ),
-            ),
+            ],
           );
         }
         final p = piani.piano;

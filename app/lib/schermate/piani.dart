@@ -26,29 +26,92 @@ part 'piani/cruscotto.dart';
 final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
 String _maiuscola(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// Area "Pianifica": scadenze, piano di risparmio del mese, budget del mese
-/// per categoria, obiettivi di risparmio, quanto mettere da parte per le spese
-/// annuali e quelle previste, viaggi ed eventi.
+/// Area "Pianifica" a quattro schede: scadenze (elenco o calendario), budget
+/// del mese per categoria, risparmi (piano del mese, obiettivi, quanto mettere
+/// da parte per le spese annuali e quelle previste), viaggi ed eventi.
 class Piani extends StatelessWidget {
   const Piani({super.key});
 
   @override
   Widget build(BuildContext context) {
     return const DefaultTabController(
-      length: 6,
+      length: 4,
       child: Scaffold(
         appBar: _Barra(),
         body: TabBarView(
           children: [
             Scadenze(incorporata: true),
-            PianoRisparmioVista(),
             _Budget(),
-            _Obiettivi(),
-            DaMettereDaParte(),
+            _Risparmi(),
             PaginaViaggi(),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// I tre modi di guardare i risparmi, dentro la stessa scheda.
+enum _VistaRisparmi {
+  piano('Piano'),
+  obiettivi('Obiettivi'),
+  daParte('Da parte');
+
+  const _VistaRisparmi(this.nome);
+  final String nome;
+}
+
+/// Scheda "Risparmi": il piano del mese, gli obiettivi e quanto mettere da
+/// parte per le spese che arrivano, uno alla volta con la scelta in alto.
+class _Risparmi extends StatefulWidget {
+  const _Risparmi();
+
+  @override
+  State<_Risparmi> createState() => _RisparmiState();
+}
+
+class _RisparmiState extends State<_Risparmi> {
+  var _vista = _VistaRisparmi.piano;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SegmentedButton<_VistaRisparmi>(
+              showSelectedIcon: false,
+              segments: [
+                for (final v in _VistaRisparmi.values)
+                  ButtonSegment(
+                    value: v,
+                    label: Text(v.nome, maxLines: 1),
+                    tooltip: switch (v) {
+                      _VistaRisparmi.piano => 'Piano di risparmio del mese',
+                      _VistaRisparmi.obiettivi => 'Obiettivi di risparmio',
+                      _VistaRisparmi.daParte => 'Da mettere da parte per le spese che arrivano',
+                    },
+                  ),
+              ],
+              selected: {_vista},
+              onSelectionChanged: (x) => setState(() => _vista = x.first),
+            ),
+          ),
+        ),
+        Expanded(
+          child: KeyedSubtree(
+            key: ValueKey(_vista),
+            child: switch (_vista) {
+              _VistaRisparmi.piano => const PianoRisparmioVista(),
+              _VistaRisparmi.obiettivi => const _Obiettivi(),
+              _VistaRisparmi.daParte => const DaMettereDaParte(),
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -64,13 +127,13 @@ class _Barra extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       title: const Text('Pianifica'),
       bottom: const BarraSchede(
+        // quattro schede corte: con un po' meno spazio stanno tutte sul telefono
+        spazio: EdgeInsets.symmetric(horizontal: 12),
         schede: [
           Tab(text: 'Scadenze'),
-          Tab(text: 'Piano di risparmio'),
-          Tab(text: 'Budget del mese'),
-          Tab(text: 'Obiettivi di risparmio'),
-          Tab(text: 'Da mettere da parte'),
-          Tab(text: 'Viaggi ed eventi'),
+          Tab(text: 'Budget'),
+          Tab(text: 'Risparmi'),
+          Tab(text: 'Viaggi'),
         ],
       ),
     );

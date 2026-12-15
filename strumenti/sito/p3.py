@@ -11,6 +11,11 @@ NOVITA = '''
   <li><strong>Colori con un significato</strong>: icone in un solo tono; il rosso resta per le spese, il verde per le entrate, l'ambra per gli avvisi.</li>
   <li><strong>Elenchi raggruppati</strong>: conti, scadenze, budget e impostazioni in un riquadro unico, con le righe divise da una linea.</li>
   <li><strong>Movimenti più ordinati</strong>: filtri dentro la casella di ricerca, Tutto/Personale/Coppia nella pastiglia in alto, Banca, Importa, Amici e Garanzie nel menu ⋮ con le scritte.</li>
+  <li><strong>Movimenti a giorni</strong>: righe più basse, la data resta ferma in alto mentre scorri, con il totale del giorno.</li>
+  <li><strong>PC a due colonne</strong>: in Movimenti il dettaglio del movimento scelto si apre a destra dell'elenco; elenchi e moduli non si allargano più del necessario.</li>
+  <li><strong>Pianifica a quattro schede</strong>: Scadenze, Budget, Risparmi (piano, obiettivi e da mettere da parte) e Viaggi; il calendario delle scadenze è un interruttore Elenco/Calendario.</li>
+  <li><strong>Profilo più calmo</strong>: in cima solo email e stato della sincronizzazione; password, uscita ed eliminazione dell'account nella pagina Account, con Elimina in fondo e in rosso.</li>
+  <li><strong>Pagine vuote più chiare</strong>: un'icona, una frase e il bottone per cominciare, uguali in tutta l'app.</li>
 </ul>
 
 <h3>14–15 dicembre 2026 <span class="etichetta">fino alla versione 134</span></h3>
@@ -108,7 +113,7 @@ ASSISTENZA = '''
 <h2>Account e dati</h2>
 <ul>
   <li><strong>Password dimenticata</strong>: dalla pagina di accesso, "Password dimenticata" manda un codice via email.</li>
-  <li><strong>Cancellare l'account</strong>: Profilo, riquadro dell'account › Elimina account, oppure le <a href="cancellazione-account.html">istruzioni senza l'app</a>.</li>
+  <li><strong>Cancellare l'account</strong>: Profilo › riquadro con la tua email › Account › Elimina account, oppure le <a href="cancellazione-account.html">istruzioni senza l'app</a>.</li>
   <li><strong>Esportare i dati</strong>: Cruscotto › Tutti gli strumenti › Esporta e Profilo › Banca e dati › Crea un backup completo.</li>
 </ul>
 
@@ -159,7 +164,7 @@ PRIVACY = '''
 <ul>
   <li><strong>Vedere ed esportare</strong> i tuoi dati: dall'app, in Profilo › Backup ed Esporta (file CSV, Excel, PDF e backup completo).</li>
   <li><strong>Correggerli</strong>: tutto si modifica direttamente nell'app.</li>
-  <li><strong>Cancellarli</strong>: Profilo › Elimina account, oppure seguendo le <a href="cancellazione-account.html">istruzioni per la cancellazione dell'account</a>.</li>
+  <li><strong>Cancellarli</strong>: Profilo › Account › Elimina account, oppure seguendo le <a href="cancellazione-account.html">istruzioni per la cancellazione dell'account</a>.</li>
   <li><strong>Revocare il consenso</strong> al collegamento con la banca: Profilo › Banca › Scollega.</li>
   <li><strong>Reclamo</strong>: puoi rivolgerti al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it">garanteprivacy.it</a>).</li>
 </ul>
@@ -216,7 +221,8 @@ CANCELLAZIONE = '''
 <ol class="passi">
   <li>Apri l'app ed entra nel tuo account.</li>
   <li>Vai in <strong>Profilo</strong> (l'ultima voce in basso sul telefono, in fondo alla barra laterale sul PC).</li>
-  <li>Nel riquadro con il tuo indirizzo email tocca <strong>Elimina account</strong>.</li>
+  <li>Tocca il riquadro in alto con il tuo indirizzo email: si apre la pagina <strong>Account</strong>.</li>
+  <li>In fondo alla pagina tocca <strong>Elimina account</strong>.</li>
   <li>Leggi cosa viene cancellato, scrivi <strong>ELIMINA</strong> nel campo di conferma e tocca <strong>Elimina per sempre</strong>.</li>
 </ol>
 <div class="nota attenzione"><p>Vuoi tenere una copia? Prima della cancellazione esporta un backup da <strong>Profilo › Backup</strong>: dopo non si può più recuperare niente.</p></div>

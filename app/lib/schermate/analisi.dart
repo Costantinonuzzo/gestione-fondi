@@ -2,6 +2,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
@@ -187,7 +188,8 @@ class _MeseState extends State<_Mese> with AutomaticKeepAliveClientMixin {
                 style: testo.bodySmall,
               ),
               const SizedBox(height: 8),
-              if (c.categorie.isEmpty) const Text('Nessuna spesa in questo periodo.'),
+              if (c.categorie.isEmpty)
+                const StatoVuoto(icona: Icons.pie_chart_outline, testo: 'Nessuna spesa in questo periodo', compatto: true),
               for (final v in c.categorie)
                 if (v.valore.attualeCent != 0 || (v.valore.mediaCent ?? 0) != 0)
                   _RigaCategoria(v, dati: dati, mese: _mese),
@@ -548,7 +550,8 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
               const SizedBox(height: 16),
               Text('Spese dell\'anno per categoria', style: testo.titleMedium),
               const SizedBox(height: 8),
-              if (r.categorie.isEmpty) const Text('Nessuna spesa in questo anno.'),
+              if (r.categorie.isEmpty)
+                const StatoVuoto(icona: Icons.pie_chart_outline, testo: 'Nessuna spesa in questo anno', compatto: true),
               for (final v in r.categorie)
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 4),

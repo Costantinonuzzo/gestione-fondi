@@ -4,8 +4,12 @@ import 'package:material_ui/material_ui.dart';
 /// schermo (sul telefono non stanno tutte), il bordo sfuma e compare una
 /// freccina: cosi' si capisce che si puo' scorrere.
 class BarraSchede extends StatefulWidget implements PreferredSizeWidget {
-  const BarraSchede({super.key, required this.schede});
+  const BarraSchede({super.key, required this.schede, this.spazio});
   final List<Widget> schede;
+
+  /// Spazio ai lati di ogni scheda, se diverso da quello del tema (con poche
+  /// schede corte, un po' meno spazio le fa stare tutte sul telefono).
+  final EdgeInsetsGeometry? spazio;
 
   @override
   Size get preferredSize => const Size.fromHeight(kTextTabBarHeight);
@@ -69,6 +73,7 @@ class _BarraSchedeState extends State<BarraSchede> {
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               padding: const EdgeInsets.symmetric(horizontal: 8),
+              labelPadding: widget.spazio,
               tabs: widget.schede,
             ),
             if (_altrePrima) sfumatura(aDestra: false),

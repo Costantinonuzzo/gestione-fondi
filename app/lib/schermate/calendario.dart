@@ -2,6 +2,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../comune/sezione.dart';
 import '../dati/previsione.dart';
@@ -17,8 +18,11 @@ const mesiCalendario = 3;
 
 /// Calendario delle scadenze dei prossimi mesi con il saldo previsto giorno per giorno.
 class CalendarioScadenze extends StatefulWidget {
-  const CalendarioScadenze({super.key, required this.oggi});
+  const CalendarioScadenze({super.key, required this.oggi, this.incorporato = false});
   final DateTime oggi;
+
+  /// Dentro le Scadenze (interruttore Elenco/Calendario): senza barra del titolo.
+  final bool incorporato;
 
   @override
   State<CalendarioScadenze> createState() => _CalendarioScadenzeState();
@@ -49,9 +53,7 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
     final schema = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Calendario')),
-      body: StreamBuilder<PrevisioneSpazio?>(
+    final corpo = StreamBuilder<PrevisioneSpazio?>(
         stream: _dati,
         builder: (context, s) {
           if (s.connectionState == ConnectionState.waiting && !s.hasData) {
@@ -75,7 +77,8 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
           ];
           final minimo = p?.minimo;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            // ai lati poco margine: sul telefono ogni giorno resta un bersaglio da 48 punti
+            padding: EdgeInsets.fromLTRB(10, widget.incorporato ? 8 : 16, 10, widget.incorporato ? 96 : 16),
             children: [
               const SceltaSezione(padding: EdgeInsets.only(bottom: 8)),
               if (p != null && minimo != null)
@@ -128,14 +131,10 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
                   ),
                 ),
               if (giorniLista.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    _scelto == null
-                        ? 'Nessuna scadenza in questo mese.'
-                        : 'Nessuna scadenza in questo giorno.',
-                    textAlign: TextAlign.center,
-                  ),
+                StatoVuoto(
+                  icona: Icons.event_available_outlined,
+                  testo: _scelto == null ? 'Nessuna scadenza in questo mese' : 'Nessuna scadenza in questo giorno',
+                  compatto: true,
                 ),
               for (final g in giorniLista) ...[
                 Padding(
@@ -168,8 +167,9 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
             ],
           );
         },
-      ),
     );
+    if (widget.incorporato) return corpo;
+    return Scaffold(appBar: AppBar(title: const Text('Calendario')), body: corpo);
   }
 }
 
@@ -277,7 +277,8 @@ class _Cella extends StatelessWidget {
               Text(
                 '${giorno.day}',
                 style: testo.bodyMedium?.copyWith(
-                  color: passato ? schema.onSurfaceVariant.withValues(alpha: 0.5) : null,
+                  // i giorni passati piu' tenui, ma sempre leggibili
+                  color: passato ? schema.onSurfaceVariant : null,
                 ),
               ),
               const SizedBox(height: 2),

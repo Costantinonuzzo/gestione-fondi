@@ -140,7 +140,10 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> with Ascolti {
               children: [
                 Text('Spese per categoria', style: testo.titleMedium),
                 const SizedBox(height: 8),
-                if (voci.isEmpty) const Text('Nessuna spesa in questo mese.') else BarreOrdinate(voci: voci),
+                if (voci.isEmpty)
+                  const StatoVuoto(icona: Icons.pie_chart_outline, testo: 'Nessuna spesa in questo mese', compatto: true)
+                else
+                  BarreOrdinate(voci: voci),
               ],
             ),
           ),

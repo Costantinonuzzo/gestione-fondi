@@ -3,6 +3,7 @@ import 'dart:io' show ZLibEncoder;
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/errori.dart';
 import '../comune/formati.dart';
 import '../comune/sezione.dart';
@@ -279,22 +280,11 @@ class _Vuoto extends StatelessWidget {
   final int anno;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 8),
-    child: Column(
-      children: [
-        Icon(Icons.receipt_long_outlined, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
-        const SizedBox(height: 12),
-        Text('Nessuna spesa detraibile nel $anno', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Text(
-          'Qui finiscono da sole le spese con una categoria detraibile: farmacia, visite ed esami, '
-          'veterinario, scuola e università, sport dei ragazzi, asilo nido, abbonamento ai mezzi, '
-          'interessi del mutuo, assicurazioni vita e infortuni, donazioni.',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => StatoVuoto(
+    icona: Icons.receipt_long_outlined,
+    testo: 'Nessuna spesa detraibile nel $anno',
+    spiegazione: 'Qui finiscono da sole le spese con una categoria detraibile: farmacia, visite ed esami, '
+        'veterinario, scuola e università, sport dei ragazzi, asilo nido, abbonamento ai mezzi, '
+        'interessi del mutuo, assicurazioni vita e infortuni, donazioni.',
   );
 }

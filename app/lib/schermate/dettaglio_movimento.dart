@@ -33,10 +33,70 @@ Future<void> apriMovimento(BuildContext context, VoceMovimento m, AlberoCategori
   );
 }
 
+/// Il dettaglio di un movimento nel riquadro a destra dell'elenco (PC largo).
+/// Resta aperto: dopo un cambio mostra il movimento aggiornato.
+class PannelloMovimento extends StatelessWidget {
+  const PannelloMovimento({super.key, required this.m, required this.albero, required this.onChiudi});
+  final VoceMovimento m;
+  final AlberoCategorie? albero;
+  final VoidCallback onChiudi;
+
+  @override
+  Widget build(BuildContext context) => _NelPannello(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 8, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Dettaglio',
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+              ),
+              IconButton(tooltip: 'Chiudi il dettaglio', onPressed: onChiudi, icon: const Icon(Icons.close)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _Dettaglio(
+            // un altro movimento: da capo. Lo stesso aggiornato: resta (le sezioni
+            // sotto seguono il movimento da sole, e un cambio a meta' non si perde)
+            key: ValueKey(m.id),
+            m: m,
+            albero: albero,
+            // in fondo, spazio per il bottone Aggiungi che sta sopra il riquadro
+            spazioSotto: 96,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Segna che il dettaglio sta nel riquadro a destra e non in un foglio da chiudere.
+class _NelPannello extends InheritedWidget {
+  const _NelPannello({required super.child});
+
+  @override
+  bool updateShouldNotify(_NelPannello oldWidget) => false;
+}
+
+/// Come chiudere il dettaglio dopo un cambio: il foglio si chiude, il riquadro
+/// resta (si aggiorna da solo). Va preso prima delle attese.
+VoidCallback _chiusura(BuildContext context) {
+  if (context.getInheritedWidgetOfExactType<_NelPannello>() != null) return () {};
+  final navigatore = Navigator.of(context);
+  return () => navigatore.pop();
+}
+
 /// Trasferimenti col conto deposito o col salvadanaio legati a questo conto:
 /// un tocco crea l'altra gamba e insegna il testo per i prossimi.
 class _ConSottoconto extends StatefulWidget {
-  const _ConSottoconto({required this.m});
+  const _ConSottoconto({super.key, required this.m});
   final VoceMovimento m;
 
   @override
@@ -59,7 +119,7 @@ class _ConSottocontoState extends State<_ConSottoconto> {
   Future<void> _segna(Sottoconto s) async {
     final archivio = Servizi.of(context).archivio;
     final messaggi = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
+    _chiusura(context)();
     try {
       final altri = await archivio.sottoconti.segnaTrasferimento(widget.m, s);
       messaggi.showSnackBar(
@@ -105,9 +165,10 @@ class _ConSottocontoState extends State<_ConSottoconto> {
 }
 
 class _Dettaglio extends StatelessWidget {
-  const _Dettaglio({required this.m, required this.albero});
+  const _Dettaglio({super.key, required this.m, required this.albero, this.spazioSotto = 24});
   final VoceMovimento m;
   final AlberoCategorie? albero;
+  final double spazioSotto;
 
   static const _tipi = {
     'uscita': 'Uscita',
@@ -123,7 +184,7 @@ class _Dettaglio extends StatelessWidget {
     final categoria = m.categoryId == null || albero == null ? null : albero!.nomeCompleto(m.categoryId!);
     final scontrini = Servizi.of(context).scontrini;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, spazioSotto),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,14 +260,14 @@ class _Dettaglio extends StatelessWidget {
                 ),
               ),
             ),
-          if (m.tipo != 'rimborso') _ConSottoconto(m: m),
+          if (m.tipo != 'rimborso') _ConSottoconto(key: ValueKey('${m.tipo}|${m.girocontoId}'), m: m),
           if (m.manuale)
             Wrap(
               spacing: 8,
               children: [
                 OutlinedButton.icon(
                   onPressed: () {
-                    Navigator.of(context).pop();
+                    _chiusura(context)();
                     unawaited(apriModificaMovimento(context, m));
                   },
                   icon: const Icon(Icons.edit_outlined),
@@ -281,20 +342,21 @@ class _Dettaglio extends StatelessWidget {
 
   Future<void> _dividi(BuildContext context) async {
     final messaggi = ScaffoldMessenger.of(context);
-    final navigatore = Navigator.of(context);
+    final chiudi = _chiusura(context);
     final fatto = await apriDivisione(context, m, albero!);
     if (fatto != true) return;
-    navigatore.pop();
+    chiudi();
     messaggi.showSnackBar(const SnackBar(content: Text('Movimento diviso su più categorie')));
   }
 
   Future<void> _trasferimento(BuildContext context) async {
     final archivio = Servizi.of(context).archivio;
     final messaggi = ScaffoldMessenger.of(context);
+    final chiudi = _chiusura(context);
     final diventa = !m.giroconto;
     await archivio.segnaTrasferimento(m, trasferimento: diventa);
     if (!context.mounted) return;
-    Navigator.of(context).pop();
+    chiudi();
     messaggi.showSnackBar(
       SnackBar(
         content: Text(
@@ -309,7 +371,7 @@ class _Dettaglio extends StatelessWidget {
   Future<void> _cambia(BuildContext context) async {
     final archivio = Servizi.of(context).archivio;
     final messaggi = ScaffoldMessenger.of(context);
-    final navigatore = Navigator.of(context);
+    final chiudi = _chiusura(context);
     final scelta = await scegliCategoria(context, tipo: tipoCategoriaPer(m), attuale: m.categoryId);
     if (scelta == null || !context.mounted) return;
     try {
@@ -320,7 +382,7 @@ class _Dettaglio extends StatelessWidget {
     }
     if (!context.mounted) return;
     final testo = await _chiediSimili(context, archivio, scelta);
-    navigatore.pop();
+    chiudi();
     if (testo == null) {
       messaggi.showSnackBar(SnackBar(content: Text('Categoria: ${scelta.nome}')));
       return;

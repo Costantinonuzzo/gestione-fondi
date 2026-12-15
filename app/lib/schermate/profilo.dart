@@ -138,72 +138,6 @@ class _ProfiloState extends State<Profilo> with Ascolti {
     }
   }
 
-  Future<void> _esci() async {
-    final servizi = Servizi.of(context);
-    final inAttesa = await servizi.sinc.modificheInAttesa();
-    if (!mounted) return;
-    final conferma = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Uscire dall\'account?'),
-        content: Text(testoUscita(inAttesa)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(inAttesa > 0 ? 'Esci comunque' : 'Esci'),
-          ),
-        ],
-      ),
-    );
-    if (conferma != true || !mounted) return;
-    // i dati del dispositivo vengono cancellati: anche il blocco
-    await servizi.blocco?.togli();
-    await servizi.sinc.esci();
-  }
-
-  /// Cancellazione dell'account: spiega cosa sparisce, chiede di scrivere
-  /// ELIMINA, poi chiama il server e svuota il dispositivo.
-  Future<void> _eliminaAccount() async {
-    final conferma = await showDialog<bool>(context: context, builder: (_) => const _DialogoEliminaAccount());
-    if (conferma != true || !mounted) return;
-    final servizi = Servizi.of(context);
-    final messaggi = ScaffoldMessenger.of(context);
-    final navigatore = Navigator.of(context, rootNavigator: true);
-    const attesa = 'cancellazione-in-corso';
-    // toglie la finestra d'attesa se c'e' ancora, senza toccare le pagine sotto
-    void chiudiAttesa() {
-      if (navigatore.mounted) navigatore.popUntil((r) => r.settings.name != attesa);
-    }
-
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      routeSettings: const RouteSettings(name: attesa),
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(width: 16),
-              Expanded(child: Text('Cancellazione in corso…')),
-            ],
-          ),
-        ),
-      ),
-    );
-    try {
-      await servizi.blocco?.togli();
-      await servizi.sinc.eliminaAccount();
-      chiudiAttesa();
-      messaggi.showSnackBar(const SnackBar(content: Text('Account cancellato. Ci dispiace vederti andare.')));
-    } catch (e) {
-      chiudiAttesa();
-      messaggi.showSnackBar(SnackBar(content: Text(messaggioErrore(e))));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final servizi = Servizi.of(context);
@@ -213,12 +147,7 @@ class _ProfiloState extends State<Profilo> with Ascolti {
       body: ListView(
         padding: paddingImpostazioni(context),
         children: [
-          _Account(
-            email: sinc.email ?? '',
-            onCambiaPassword: () => cambiaPassword(context),
-            onEsci: _esci,
-            onElimina: _eliminaAccount,
-          ),
+          _Account(email: sinc.email ?? ''),
           // una modifica rifiutata va vista subito, anche se i dettagli stanno in Avanzate
           const _Rifiuto(),
           GruppoImpostazioni(

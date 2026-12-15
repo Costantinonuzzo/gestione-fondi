@@ -118,9 +118,12 @@ class _DettaglioViaggioState extends State<DettaglioViaggio> {
                     _DaAggiungere(v),
                     _Titolo('Spese (${riepilogo.spese.length})'),
                     if (riepilogo.spese.isEmpty)
-                      const Text(
-                        'Ancora nessuna spesa. Aggiungi quelle del periodo qui sopra, metti l\'etichetta del '
-                        'viaggio a un movimento o segna una spesa in contanti con il pulsante Spesa.',
+                      const StatoVuoto(
+                        icona: Icons.receipt_long_outlined,
+                        testo: 'Ancora nessuna spesa',
+                        spiegazione: 'Aggiungi quelle del periodo qui sopra, metti l\'etichetta del viaggio a un '
+                            'movimento o segna una spesa in contanti con il pulsante Spesa.',
+                        compatto: true,
                       ),
                     for (final s in riepilogo.spese) _RigaSpesa(v, s),
                   ],

@@ -489,14 +489,7 @@ Future<void> _schermate(
 
   await schermata('Pianifica', () => _vaiA(tester, 2), find.text('Scadenze'));
   final schedePiani = find.descendant(of: find.byType(Piani), matching: find.byType(TabBarView));
-  for (final (i, nome) in [
-    'Scadenze',
-    'Piano di risparmio',
-    'Budget del mese',
-    'Obiettivi',
-    'Da mettere da parte',
-    'Viaggi',
-  ].indexed) {
+  for (final (i, nome) in ['Scadenze', 'Budget', 'Risparmi', 'Viaggi'].indexed) {
     if (i == 0) continue;
     await schermata('Pianifica > $nome', () async {
       DefaultTabController.of(tester.element(schedePiani)).animateTo(i);
@@ -516,7 +509,7 @@ Future<void> _schermate(
     await _caricato(tester);
   }
 
-  await schermata('Profilo', () => _vaiA(tester, 4), find.text('Cambia password'));
+  await schermata('Profilo', () => _vaiA(tester, 4), find.text('Coppia e spazi'));
   await _vaiA(tester, 0);
   await _aspetta(tester, find.text('Saldo disponibile'), _limiteSchermata);
 

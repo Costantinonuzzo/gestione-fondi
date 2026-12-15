@@ -90,6 +90,10 @@ void main() {
     await attendi(tester);
     tester.widget<NavigationRail>(find.byType(NavigationRail)).onDestinationSelected!(4);
     await attendi(tester);
+    // in cima al profilo solo email e stato: le azioni stanno nella pagina Account
+    expect(find.text('Esci'), findsNothing);
+    await tester.tap(find.byIcon(Icons.chevron_right).first);
+    await aspetta(tester, find.text('Esci'));
     await tester.tap(find.text('Esci'));
     await attendi(tester);
     expect(find.text('Uscire dall\'account?'), findsOneWidget);

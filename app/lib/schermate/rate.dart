@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/rate.dart';
@@ -81,12 +82,10 @@ class _PaginaRateState extends State<PaginaRate> {
             padding: const EdgeInsets.all(16),
             children: [
               if (r.piani.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Nessun acquisto a rate in corso.\nDal dettaglio di un pagamento puoi segnare "È un acquisto a rate".',
-                    textAlign: TextAlign.center,
-                  ),
+                const StatoVuoto(
+                  icona: Icons.credit_score_outlined,
+                  testo: 'Nessun acquisto a rate in corso',
+                  spiegazione: 'Dal dettaglio di un pagamento puoi segnare "È un acquisto a rate".',
                 )
               else ...[
                 Card(

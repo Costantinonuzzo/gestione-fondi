@@ -193,13 +193,11 @@ class _ConsigliState extends State<Consigli> with Ascolti, _AscoltaConsigli {
               padding: const EdgeInsets.all(16),
               children: [
                 if (elenco.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Nessun consiglio per ora.\nServono almeno un mese completo di movimenti; '
-                      'con più mesi i confronti diventano più utili.',
-                      textAlign: TextAlign.center,
-                    ),
+                  const StatoVuoto(
+                    icona: Icons.lightbulb_outline,
+                    testo: 'Nessun consiglio per ora',
+                    spiegazione: 'Serve almeno un mese completo di movimenti; con più mesi i confronti '
+                        'diventano più utili.',
                   ),
                 for (final c in elenco)
                   _SchedaConsiglio(c, onNascondi: () => _nascondi(c), onAzione: () => _esegui(context, c)),

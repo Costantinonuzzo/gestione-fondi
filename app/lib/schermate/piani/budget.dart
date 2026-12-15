@@ -148,13 +148,13 @@ class _BudgetState extends State<_Budget> with Ascolti {
                       ),
               ),
               if (budget.righe.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Nessun limite ancora.\nDai un tetto mensile alle categorie che vuoi tenere d\'occhio '
-                    '(es. spesa, ristoranti, shopping): qui vedrai quanto ti resta e se stai andando troppo veloce.',
-                    textAlign: TextAlign.center,
-                  ),
+                StatoVuoto(
+                  icona: Icons.speed_outlined,
+                  testo: 'Nessun limite ancora',
+                  spiegazione: 'Dai un tetto mensile alle categorie da tenere d\'occhio (spesa, ristoranti, '
+                      'shopping): qui vedi quanto ti resta e se stai andando troppo veloce.',
+                  azione: 'Metti il primo limite',
+                  onAzione: () => _aggiungi(),
                 ),
               if (budget.righe.isNotEmpty) ...[
                 const TitoloGruppo('Limiti del mese'),
@@ -367,14 +367,9 @@ class _SenzaLimite extends StatelessWidget {
                     ? null
                     : Icon(iconaCategoria(albero!, c.id)),
                 title: Text(albero?.nomeCompleto(c.id) ?? c.nome),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(euro(speso)),
-                    const SizedBox(width: 8),
-                    TextButton(onPressed: () => onLimite(c, speso), child: const Text('Metti un limite')),
-                  ],
-                ),
+                // l'importo sotto il nome: sul telefono il nome non si spezza a meta' parola
+                subtitle: Text(euro(speso)),
+                trailing: TextButton(onPressed: () => onLimite(c, speso), child: const Text('Metti un limite')),
               ),
           ],
         ),

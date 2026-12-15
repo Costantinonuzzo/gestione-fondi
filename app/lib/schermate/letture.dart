@@ -2,6 +2,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/moduli.dart';
 import '../comune/errori.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
@@ -105,23 +106,12 @@ class _LettureContatoreState extends State<LettureContatore> {
     final u = nomeUnita(a.unita);
     if (a.letture.isEmpty) {
       return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 8),
-          child: Column(
-            children: [
-              Icon(Icons.speed_outlined, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
-              const SizedBox(height: 12),
-              Text('Nessuna lettura', style: testo.titleMedium),
-              const SizedBox(height: 8),
-              Text(
-                'Scrivi il numero del contatore quando arriva la bolletta, o una volta al mese. '
-                'Con due letture vedi quanto consumi; col tempo anche il prezzo per $u '
-                'e il confronto con l\'anno scorso.',
-                textAlign: TextAlign.center,
-                style: testo.bodySmall,
-              ),
-            ],
-          ),
+        StatoVuoto(
+          icona: Icons.speed_outlined,
+          testo: 'Nessuna lettura',
+          spiegazione: 'Scrivi il numero del contatore quando arriva la bolletta, o una volta al mese. '
+              'Con due letture vedi quanto consumi; col tempo anche il prezzo per $u '
+              'e il confronto con l\'anno scorso.',
         ),
       ];
     }
