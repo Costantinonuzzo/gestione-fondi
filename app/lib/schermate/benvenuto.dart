@@ -386,7 +386,7 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> with Ascolti {
             icona: Icons.edit_outlined,
             titolo: 'Inseriscili a mano',
             sottotitolo:
-                'Spese, entrate e trasferimenti con il bottone "Nuovo", anche dalla foto dello scontrino.',
+                'Spese, entrate e trasferimenti con il bottone +, anche dalla foto dello scontrino.',
             onTap: () => apriNuovoMovimento(context),
           ),
           RigaModulo(

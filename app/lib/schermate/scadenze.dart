@@ -23,6 +23,7 @@ import '../comune/fab.dart';
 
 part 'scadenze/editor.dart';
 part 'scadenze/elenchi.dart';
+part 'scadenze/cruscotto.dart';
 
 /// Abbonamenti, bollette, affitto, bollo: cosa sta per arrivare e quanto
 /// pesano ogni mese.

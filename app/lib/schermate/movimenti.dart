@@ -12,6 +12,7 @@ import '../dati/archivio.dart';
 import '../dati/interessi_deposito.dart' show ArchivioInteressiDeposito;
 import '../dati/ricerca.dart';
 import '../dati/servizi.dart';
+import 'aggiungi.dart';
 import 'amici.dart';
 import 'garanzie.dart';
 import 'banca.dart';
@@ -19,7 +20,6 @@ import 'dettaglio_movimento.dart';
 import 'etichette.dart';
 import 'filtri_movimenti.dart';
 import 'importa_estratto.dart';
-import 'nuovo_movimento.dart';
 import '../comune/fab.dart';
 
 /// Elenco dei movimenti della sezione scelta (tutti, personali o di coppia),
@@ -332,8 +332,8 @@ class _MovimentiState extends State<Movimenti> {
               ? null
               : BottoneNuovo(
                   heroTag: 'nuovo-dai-movimenti',
-                  onPressed: () => apriNuovoMovimento(context),
-                  testo: 'Nuovo movimento',
+                  onPressed: () => apriAggiungi(context),
+                  testo: 'Aggiungi',
                 ),
           appBar: _scelti.isNotEmpty ? _barraSelezione() : _barra(salvati.data ?? const []),
           body: StreamBuilder<AlberoCategorie>(

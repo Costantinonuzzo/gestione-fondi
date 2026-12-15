@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/ascolti.dart';
 import '../comune/categorie.dart';
 import '../comune/conti.dart';
 import '../comune/formati.dart';
@@ -14,15 +15,17 @@ import '../dati/servizi.dart';
 enum TipoInserimento { spesa, entrata, trasferimento }
 
 /// Apre la scheda per inserire a mano una spesa, un'entrata o un trasferimento.
-/// Con [contoId] parte da quel conto (es. dalla pagina dei contanti).
+/// Con [contoId] parte da quel conto (es. dalla pagina dei contanti); con
+/// [leggiScontrino] apre subito la fotocamera per lo scontrino.
 Future<void> apriNuovoMovimento(
   BuildContext context, {
   TipoInserimento tipo = TipoInserimento.spesa,
   String? contoId,
+  bool leggiScontrino = false,
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     fullscreenDialog: true,
-    builder: (_) => SchedaMovimento(tipo: tipo, contoId: contoId),
+    builder: (_) => SchedaMovimento(tipo: tipo, contoId: contoId, leggiScontrino: leggiScontrino),
   ),
 );
 
@@ -33,9 +36,18 @@ Future<void> apriModificaMovimento(BuildContext context, VoceMovimento m) =>
 
 /// Inserimento o modifica di un movimento a mano.
 class SchedaMovimento extends StatefulWidget {
-  const SchedaMovimento({super.key, this.tipo = TipoInserimento.spesa, this.modifica, this.contoId});
+  const SchedaMovimento({
+    super.key,
+    this.tipo = TipoInserimento.spesa,
+    this.modifica,
+    this.contoId,
+    this.leggiScontrino = false,
+  });
   final TipoInserimento tipo;
   final VoceMovimento? modifica;
+
+  /// Apre subito la fotocamera per leggere lo scontrino (dal foglio "Aggiungi").
+  final bool leggiScontrino;
 
   /// Conto da proporre al posto di quello predefinito.
   final String? contoId;
@@ -44,7 +56,7 @@ class SchedaMovimento extends StatefulWidget {
   State<SchedaMovimento> createState() => _SchedaMovimentoState();
 }
 
-class _SchedaMovimentoState extends State<SchedaMovimento> {
+class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
   late TipoInserimento _tipo = widget.modifica == null
       ? widget.tipo
       : widget.modifica!.giroconto
@@ -63,6 +75,10 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
   bool _salvataggio = false;
   Stream<List<Conto>>? _conti;
   List<Conto> _elencoConti = const [];
+
+  /// Le categorie usate di piu' (per spese e per entrate) e l'albero per i loro nomi.
+  final _frequenti = <bool, List<String>>{};
+  AlberoCategorie? _albero;
 
   /// Foto dello scontrino letto: si allega al movimento salvato.
   FotoScontrino? _foto;
@@ -138,9 +154,32 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
   bool get _modifica => widget.modifica != null;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.leggiScontrino && !_modifica) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final lettore = mounted ? Servizi.of(context).lettore : null;
+        if (lettore != null) unawaited(_leggiScontrino(lettore));
+      });
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _conti ??= Servizi.of(context).archivio.conti();
+    final archivio = Servizi.of(context).archivio;
+    _conti ??= archivio.conti();
+    if (!_modifica && _frequenti.isEmpty) {
+      ascolta('categorie', archivio.categorie, (a) => _albero = a);
+      for (final entrata in [false, true]) {
+        _frequenti[entrata] = const [];
+        unawaited(
+          archivio.categorieFrequenti(entrata: entrata).then((l) {
+            if (mounted) setState(() => _frequenti[entrata] = l);
+          }, onError: (Object _) {}),
+        );
+      }
+    }
   }
 
   @override
@@ -355,17 +394,96 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
     messaggi.showSnackBar(const SnackBar(content: Text('Movimento eliminato')));
   }
 
+  /// Cambia tra spesa, entrata e trasferimento: categoria e conti ripartono da capo.
+  void _cambiaTipo(TipoInserimento t, List<Conto> conti) => setState(() {
+    _tipo = t;
+    _categoria = null;
+    // i trasferimenti sono sempre in euro: la valuta scelta per una spesa non resta
+    if (_tipo == TipoInserimento.trasferimento) _valuta = null;
+    _conto = _predefinito(conti);
+    _verso = _tipo == TipoInserimento.trasferimento ? _predefinito(conti, diverso: _conto) : null;
+  });
+
+  String _testoData() {
+    final oggi = _oggi();
+    final giorni = oggi.difference(DateTime(_data.year, _data.month, _data.day)).inDays;
+    return switch (giorni) {
+      0 => 'Oggi · ${data(_data)}',
+      1 => 'Ieri · ${data(_data)}',
+      _ => data(_data),
+    };
+  }
+
+  /// Le categorie usate di piu' come pastiglie da toccare, piu' "Altre categorie".
+  Widget _pastiglieCategorie(BuildContext context) {
+    final schema = Theme.of(context).colorScheme;
+    final testo = Theme.of(context).textTheme;
+    final albero = _albero;
+    final entrata = _tipo == TipoInserimento.entrata;
+    final tipo = entrata ? 'entrata' : 'spesa';
+    final frequenti = [
+      for (final id in _frequenti[entrata] ?? const <String>[])
+        if (albero?.perId[id] case final c? when c.tipo == tipo) c,
+    ];
+    final scelta = _categoria;
+    final pastiglie = [
+      if (scelta != null && !frequenti.any((c) => c.id == scelta.id)) scelta,
+      ...frequenti,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Categoria', style: testo.labelLarge?.copyWith(color: schema.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final c in pastiglie)
+              ChoiceChip(
+                avatar: albero == null ? null : Icon(iconaCategoria(albero, c.id), size: 18),
+                label: Text(c.nome),
+                selected: scelta?.id == c.id,
+                onSelected: (si) => setState(() => _categoria = si ? c : null),
+              ),
+            ActionChip(
+              avatar: Icon(pastiglie.isEmpty ? Icons.label_outline : Icons.more_horiz, size: 18),
+              label: Text(pastiglie.isEmpty ? 'Scegli la categoria' : 'Altre categorie'),
+              onPressed: _scegliCategoria,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          scelta != null
+              ? (albero?.nomeCompleto(scelta.id) ?? scelta.nome)
+              : entrata
+              ? 'Senza categoria va in "Altre entrate".'
+              : 'Senza categoria va in "Da categorizzare": la puoi scegliere anche dopo.',
+          style: testo.bodySmall?.copyWith(color: schema.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_modifica ? 'Modifica movimento' : 'Nuovo movimento'),
+        // il titolo a sinistra e mai tagliato: si rimpicciolisce se il testo e' grande
+        centerTitle: false,
+        titleSpacing: 0,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(_modifica ? 'Modifica movimento' : 'Nuovo movimento'),
+        ),
         actions: [
           if (_modifica)
             IconButton(tooltip: 'Elimina', onPressed: _elimina, icon: const Icon(Icons.delete_outline)),
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.only(left: 8, right: 12),
             child: FilledButton(onPressed: _salvataggio ? null : _salva, child: const Text('Salva')),
           ),
         ],
@@ -399,60 +517,41 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
               ],
             ),
           );
+          const spazio = SizedBox(height: 16);
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
+                  // 1. che cosa: tre pastiglie, con i nomi interi
                   if (!_modifica) ...[
-                    SegmentedButton<TipoInserimento>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: TipoInserimento.spesa,
-                          icon: Icon(Icons.arrow_upward),
-                          label: Text('Spesa'),
-                        ),
-                        ButtonSegment(
-                          value: TipoInserimento.entrata,
-                          icon: Icon(Icons.arrow_downward),
-                          label: Text('Entrata'),
-                        ),
-                        ButtonSegment(
-                          value: TipoInserimento.trasferimento,
-                          icon: Icon(Icons.swap_horiz),
-                          label: Text('Trasferimento'),
-                        ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        // senza icone: le tre pastiglie stanno in una riga anche sul telefono
+                        for (final (t, nome) in const [
+                          (TipoInserimento.spesa, 'Spesa'),
+                          (TipoInserimento.entrata, 'Entrata'),
+                          (TipoInserimento.trasferimento, 'Trasferimento'),
+                        ])
+                          ChoiceChip(
+                            showCheckmark: false,
+                            label: Text(nome),
+                            selected: _tipo == t,
+                            onSelected: (_) => _tipo == t ? null : _cambiaTipo(t, conti),
+                          ),
                       ],
-                      selected: {_tipo},
-                      onSelectionChanged: (v) => setState(() {
-                        _tipo = v.first;
-                        _categoria = null;
-                        // i trasferimenti sono sempre in euro: la valuta scelta per una spesa non resta
-                        if (_tipo == TipoInserimento.trasferimento) _valuta = null;
-                        _conto = _predefinito(conti);
-                        _verso = _tipo == TipoInserimento.trasferimento
-                            ? _predefinito(conti, diverso: _conto)
-                            : null;
-                      }),
                     ),
-                    const SizedBox(height: 16),
-                    if (lettore != null && _tipo == TipoInserimento.spesa) ...[
-                      _LeggiScontrino(
-                        foto: _foto,
-                        lettura: _lettura,
-                        fotografa: () => _leggiScontrino(lettore),
-                        galleria: () => _leggiScontrino(lettore, galleria: true),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
+                    spazio,
                   ],
+                  // 2. quanto: l'importo grande, in alto
                   TextField(
                     controller: _importo,
-                    autofocus: !_modifica,
+                    autofocus: !_modifica && !widget.leggiScontrino,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: testo.headlineSmall,
+                    style: testo.headlineLarge?.copyWith(fontWeight: FontWeight.w600),
                     decoration: InputDecoration(
                       labelText: 'Importo',
                       suffixText: _valuta ?? '€',
@@ -500,20 +599,29 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                         child: Text(_testoConversione(), style: testo.bodySmall),
                       ),
                     ],
-                  const SizedBox(height: 12),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.event_outlined),
-                    title: const Text('Data'),
-                    subtitle: Text(data(_data)),
-                    trailing: TextButton(onPressed: _scegliData, child: const Text('Cambia')),
-                  ),
+                  if (!_modifica && lettore != null && _tipo == TipoInserimento.spesa) ...[
+                    const SizedBox(height: 8),
+                    _LeggiScontrino(
+                      foto: _foto,
+                      lettura: _lettura,
+                      fotografa: () => _leggiScontrino(lettore),
+                      galleria: () => _leggiScontrino(lettore, galleria: true),
+                    ),
+                  ],
+                  // 3. per cosa: le categorie che usi di piu'
+                  if (!_modifica && _tipo != TipoInserimento.trasferimento) ...[
+                    spazio,
+                    _pastiglieCategorie(context),
+                  ],
+                  spazio,
+                  // 4. conto, data e descrizione: tutti campi dello stesso stile
                   if (_modifica)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.account_balance_wallet_outlined),
-                      title: const Text('Conto'),
-                      subtitle: Text(widget.modifica!.conto),
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Conto',
+                        prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                      ),
+                      child: Text(widget.modifica!.conto),
                     )
                   else ...[
                     DropdownButtonFormField<String>(
@@ -551,6 +659,22 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                     ],
                   ],
                   const SizedBox(height: 12),
+                  Semantics(
+                    button: true,
+                    hint: 'Tocca per cambiare la data',
+                    child: InkWell(
+                      onTap: _scegliData,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Data',
+                          suffixIcon: Icon(Icons.event_outlined),
+                        ),
+                        child: Text(_testoData()),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: _descrizione,
                     textCapitalization: TextCapitalization.sentences,
@@ -563,20 +687,6 @@ class _SchedaMovimentoState extends State<SchedaMovimento> {
                       },
                     ),
                   ),
-                  if (!_modifica && _tipo != TipoInserimento.trasferimento) ...[
-                    const SizedBox(height: 12),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.label_outline),
-                      title: Text(_categoria?.nome ?? 'Categoria'),
-                      subtitle: Text(
-                        _categoria == null
-                            ? (_tipo == TipoInserimento.entrata ? 'Altre entrate' : 'Da categorizzare')
-                            : 'Tocca Scegli per cambiarla',
-                      ),
-                      trailing: FilledButton.tonal(onPressed: _scegliCategoria, child: const Text('Scegli')),
-                    ),
-                  ],
                   if (_tipo != TipoInserimento.trasferimento) ...[
                     const SizedBox(height: 12),
                     TextField(

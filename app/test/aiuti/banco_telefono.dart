@@ -146,10 +146,22 @@ Future<void> giroPagine(WidgetTester tester, Fotografo foto) async {
   await _aspetta(tester, find.text('Saldo disponibile'));
   NavigatorState navigatore() => tester.state<NavigatorState>(find.byType(Navigator).first);
 
+  /// Aspetta che la pagina appena chiusa sia uscita del tutto: finche' scorre via
+  /// e' ancora nell'albero, e il primo elenco trovato sarebbe il suo.
+  Future<void> ferma() async {
+    for (var i = 0; i < 20; i++) {
+      final elenchi = find.byType(Scrollable);
+      if (elenchi.evaluate().isEmpty || (ModalRoute.of(tester.element(elenchi.first))?.isCurrent ?? true)) return;
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
   /// Apre una pagina toccando [apri], la fotografa e torna indietro.
   /// Se [apri] non si trova (una ListView costruisce solo quello che si vede),
   /// riparte dall'inizio della pagina e scorre finche' non compare.
-  Future<void> pagina(String nome, Finder apri, {Finder? attesa}) async {
+  /// Con [poi] tocca anche una voce della pagina aperta (es. "Spesa" nel foglio
+  /// "Aggiungi"); con [dentro] fa altre pagine prima di tornare indietro.
+  Future<void> pagina(String nome, Finder apri, {Finder? attesa, Finder? poi, Future<void> Function()? dentro}) async {
     // la pagina sotto puo' essere ancora in caricamento (sotto carico): fino a tre tentativi
     for (var tentativo = 0; tentativo < 3 && !_trovato(apri); tentativo++) {
       if (tentativo > 0) await _caricato(tester);
@@ -163,6 +175,9 @@ Future<void> giroPagine(WidgetTester tester, Fotografo foto) async {
         await tester.drag(elenco, const Offset(0, -300));
         await tester.pump();
       }
+      // trovata al margine di quello che l'elenco ha costruito: si porta in vista
+      // subito, prima che un modulo sopra finisca di caricare e la spinga fuori
+      if (_trovato(apri)) await tester.ensureVisible(apri);
       await _attendi(tester);
     }
     if (!_trovato(apri)) {
@@ -175,24 +190,50 @@ Future<void> giroPagine(WidgetTester tester, Fotografo foto) async {
     // la transizione tra pagine dura fino a 800 ms: finita quella, la pagina e' opaca
     await tester.pump(const Duration(milliseconds: 900));
     await _attendi(tester);
+    if (poi != null) {
+      if (!_trovato(poi)) {
+        foto.problemi.add('$nome: non trovato dove toccare dopo l\'apertura');
+        navigatore().pop();
+        await _attendi(tester);
+        return;
+      }
+      await tester.tap(poi, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 900));
+      await _attendi(tester);
+    }
     // aspetta il contenuto della pagina, se compare: col testo grande puo' stare
     // piu' in basso, in una lista che costruisce solo quello che si vede
     if (attesa != null) await _aspetta(tester, attesa, obbligatorio: false);
     await foto.scatta('10-$nome');
     await foto.intera('10-$nome-intera');
+    if (dentro != null) await dentro();
     navigatore().pop();
+    await ferma();
     await _attendi(tester);
   }
 
   Finder scorciatoia(String nome) => find.descendant(of: find.byType(GrigliaScorciatoie), matching: find.text(nome));
+  // i quattro preferiti di partenza stanno nel cruscotto, gli altri in "Tutti gli strumenti"
   await pagina('patrimonio', scorciatoia('Patrimonio'));
   await pagina('salute', scorciatoia('Salute'));
   await pagina('e-se', scorciatoia('E se…'));
-  await pagina('spese-730', scorciatoia('Spese 730'));
-  await pagina('isee-e-bollo', scorciatoia('ISEE e bollo'));
-  await pagina('garanzie', scorciatoia('Garanzie'));
-  await pagina('amici', scorciatoia('Amici'));
   await pagina('coppia', scorciatoia('Coppia'));
+  await pagina(
+    'strumenti',
+    scorciatoia('Tutti gli strumenti'),
+    attesa: find.text('Simulazioni'),
+    dentro: () async {
+      for (final (file, nome) in [
+        ('spese-730', 'Spese 730'),
+        ('isee-e-bollo', 'ISEE e bollo'),
+        ('garanzie', 'Garanzie'),
+        ('amici', 'Amici'),
+      ]) {
+        await pagina(file, find.text(nome).first);
+      }
+    },
+  );
+  await pagina('personalizza', find.text('Personalizza il cruscotto').first, attesa: find.text('Patrimonio'));
   await pagina('anno-in-breve', find.textContaining('in breve').first);
   await pagina('conto-deposito', find.text('Deposito Revolut').first, attesa: find.textContaining('anni'));
   await pagina('salvadanaio', find.text('Salvadanaio viaggio').first);
@@ -211,7 +252,13 @@ Future<void> giroPagine(WidgetTester tester, Fotografo foto) async {
   await tester.tap(find.text('Movimenti').first);
   await _aspetta(tester, find.text('Farmacia'));
   await pagina('dettaglio-movimento', find.text('Farmacia').first, attesa: find.textContaining('18,50'));
-  await pagina('nuovo-movimento', find.byType(FloatingActionButton).first, attesa: find.text('Importo'));
+  await pagina('aggiungi', find.byType(FloatingActionButton).first, attesa: find.text('Scadenza'));
+  await pagina(
+    'nuovo-movimento',
+    find.byType(FloatingActionButton).first,
+    poi: find.descendant(of: find.byType(BottomSheet), matching: find.text('Spesa')),
+    attesa: find.text('Importo'),
+  );
 
   // scadenze: l'editor
   await tester.tap(find.text('Pianifica').first);

@@ -372,7 +372,7 @@ void main() {
     await dalMenu(tester, 'Amici e rimborsi');
     await aspetta(tester, find.textContaining('Nessun conto in sospeso'));
 
-    await tester.tap(find.text('Aggiungi'));
+    await tester.tap(find.text('Aggiungi').last);
     await aspetta(tester, find.text('Soldi con un amico'));
     await tester.enterText(find.widgetWithText(TextField, 'Chi'), 'Luca');
     await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '40');
@@ -438,7 +438,7 @@ void main() {
       await dalMenu(tester, 'Garanzie');
       await aspetta(tester, find.textContaining('Nessuna garanzia segnata'));
 
-      await tester.tap(find.text('Aggiungi'));
+      await tester.tap(find.text('Aggiungi').last);
       await aspetta(tester, find.text('Nuova garanzia'));
       await tester.enterText(find.widgetWithText(TextField, 'Prodotto'), 'Telefono');
       await tester.enterText(find.widgetWithText(TextField, 'Negozio o venditore'), 'Negozio Esempio');

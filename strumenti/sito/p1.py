@@ -102,7 +102,9 @@ FUNZIONI = '''
   <li><strong>Quanto posso spendere</strong>: oggi e al giorno fino al prossimo stipendio, tolte le scadenze in arrivo e la quota del piano di risparmio. Dice se sei "in rosso" rispetto al solito.</li>
   <li><strong>Previsione di fine mese</strong> con la fascia di incertezza, corretta con la stagionalità del tuo anno, e la card "Com'è andata" che confronta la previsione del mese scorso con la realtà.</li>
   <li><strong>Punti di attenzione</strong>: scadenze vicine, budget all'80% o superati, rincari, possibili addebiti doppi, consigli del momento.</li>
-  <li><strong>Strumenti</strong>: Patrimonio, Salute, Coppia o Consigli, Amici, Garanzie, Viaggi, Spese per il 730, Esporta.</li>
+  <li><strong>Cruscotto su misura</strong>: scegli quali moduli vedere e in che ordine (saldo, avvisi, strumenti, prossime scadenze, conti, il mese, budget, obiettivi, patrimonio). La scelta resta sul dispositivo: telefono e PC possono essere diversi.</li>
+  <li><strong>Strumenti preferiti</strong>: nel Cruscotto i 4 che usi di più; gli altri in "Tutti gli strumenti", divisi in gruppi (Patrimonio, Salute, Consigli, Viaggi, Coppia, Amici, Spese per il 730, ISEE e bollo, Garanzie, Esporta, Simulatore, Previsione).</li>
+  <li><strong>Bottone +</strong>: spesa, entrata, trasferimento, scontrino da fotografare o scadenza, da un foglio unico. Nella nuova spesa le categorie che usi di più sono già lì da toccare.</li>
   <li><strong>Sezioni</strong> Tutto · Personale · Coppia, nella pastiglia in alto a destra (anche in Movimenti e Analisi), per guardare tutti i conti, solo i tuoi o solo quelli in comune.</li>
   <li>Sul telefono, il <strong>widget</strong> "Saldo e spese" per la schermata iniziale: un tocco e scrivi un nuovo movimento.</li>
 </ul>

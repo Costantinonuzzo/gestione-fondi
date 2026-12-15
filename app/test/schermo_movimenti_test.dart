@@ -66,8 +66,8 @@ void main() {
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
-      await aspetta(tester, find.text('Nuovo movimento'));
-      await tester.tap(find.text('Nuovo movimento'));
+      await aspetta(tester, find.text('Aggiungi'));
+      await aggiungi(tester, 'Spesa');
       await aspetta(tester, find.text('Importo'));
       // per una spesa propone i contanti
       expect(find.textContaining('Contanti ·'), findsOneWidget);
@@ -120,8 +120,8 @@ void main() {
     await tester.pumpWidget(app(scontrini: scontrini, lettore: lettore));
     await attendi(tester);
     await tester.tap(find.text('Movimenti').first);
-    await aspetta(tester, find.text('Nuovo movimento'));
-    await tester.tap(find.text('Nuovo movimento'));
+    await aspetta(tester, find.text('Aggiungi'));
+    await aggiungi(tester, 'Spesa');
     await aspetta(tester, find.text('Leggi lo scontrino'));
     await tester.tap(find.text('Leggi lo scontrino'));
     await aspetta(tester, find.textContaining('Letto dallo scontrino'));
@@ -763,8 +763,8 @@ void main() {
     await tester.pumpWidget(app());
     await attendi(tester);
     await tester.tap(find.text('Movimenti').first);
-    await aspetta(tester, find.text('Nuovo movimento'));
-    await tester.tap(find.text('Nuovo movimento'));
+    await aspetta(tester, find.text('Aggiungi'));
+    await aggiungi(tester, 'Spesa');
     await aspetta(tester, find.text('Importo'));
     await tester.tap(find.text('Pagato in un\'altra valuta?'));
     // i cambi salvati arrivano subito: dollari proposti, sterline nell'elenco
@@ -783,8 +783,7 @@ void main() {
     // un trasferimento e' sempre in euro: passando a Trasferimento la valuta scelta sparisce
     await tester.pump(const Duration(seconds: 5)); // via lo snackbar
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Nuovo movimento').last);
-    await tester.tap(find.text('Nuovo movimento').last);
+    await aggiungi(tester, 'Spesa');
     await aspetta(tester, find.text('Pagato in un\'altra valuta?'));
     await tester.tap(find.text('Pagato in un\'altra valuta?'));
     await aspetta(tester, find.text('USD · Dollaro statunitense'));

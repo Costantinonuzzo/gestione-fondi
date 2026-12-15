@@ -11,35 +11,36 @@ import '../comune/conti.dart';
 import '../comune/errori.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
+import '../comune/intestazione.dart';
 import '../comune/moduli.dart';
 import '../comune/sezione.dart';
 import '../comune/tema.dart';
 import '../configurazione.dart';
 import '../dati/archivio.dart';
+import '../dati/cruscotto.dart';
 import '../dati/servizi.dart';
 import '../dati/sottoconti.dart' show ArchivioSottoconti;
+import 'aggiungi.dart';
 import 'amici.dart';
 import 'benvenuto.dart';
 import 'contanti.dart';
 import 'anno_in_breve.dart';
 import 'garanzie.dart';
-import 'giacenze.dart';
 import 'consigli.dart';
 import 'conto_deposito.dart';
 import 'investimenti.dart';
 import 'mutuo.dart';
 import 'coppia.dart';
-import 'detraibili.dart';
 import 'dettaglio_categoria.dart';
-import 'esporta.dart';
-import 'nuovo_movimento.dart';
 import 'patrimonio.dart';
+import 'personalizza_cruscotto.dart';
+import 'piani.dart';
+import 'scadenze.dart';
+import 'strumenti.dart';
 import 'piano_risparmio.dart';
-import 'simulatore.dart';
 import 'previsione.dart';
 import 'salute.dart';
 import 'spendibile.dart';
-import 'viaggi.dart';
 import '../comune/fab.dart';
 
 part 'cruscotto/panoramica.dart';
@@ -58,6 +59,7 @@ class Cruscotto extends StatefulWidget {
 class _CruscottoState extends State<Cruscotto> {
   Stream<List<Spazio>>? _spazi;
   Stream<List<Conto>>? _conti;
+  Stream<DisposizioneCruscotto>? _disposizione;
   bool _guidaProposta = false;
 
   @override
@@ -66,6 +68,7 @@ class _CruscottoState extends State<Cruscotto> {
     final archivio = Servizi.of(context).archivio;
     _spazi ??= archivio.spazi();
     _conti ??= archivio.conti();
+    _disposizione ??= archivio.cruscotto.disposizione();
   }
 
   /// Al primo avvio (spazio personale senza conti) apre la guida in quattro
@@ -88,21 +91,38 @@ class _CruscottoState extends State<Cruscotto> {
             ? null
             : FloatingActionButton(
                 heroTag: 'nuovo-dal-cruscotto',
-                tooltip: 'Nuovo movimento',
-                onPressed: () => apriNuovoMovimento(context),
+                tooltip: 'Aggiungi',
+                onPressed: () => apriAggiungi(context),
                 child: const Icon(Icons.add),
               ),
-        // l'esportazione sta tra gli strumenti: in alto solo la scelta della sezione
-        appBar: AppBar(title: const Text('Cruscotto'), actions: const [SceltaSezioneCompatta(), SizedBox(width: 8)]),
+        // l'esportazione sta tra gli strumenti: in alto la sezione e il menu
+        appBar: AppBar(
+          title: const Text('Cruscotto'),
+          actions: [
+            AzioniPagina(
+              prima: const [SceltaSezioneCompatta()],
+              altre: [
+                AzionePagina(
+                  'Personalizza il cruscotto',
+                  Icons.tune_rounded,
+                  () => apriPersonalizzaCruscotto(context),
+                ),
+              ],
+            ),
+          ],
+        ),
         body: StreamBuilder<List<Spazio>>(
           stream: _spazi,
           builder: (context, s) => StreamBuilder<List<Conto>>(
             stream: _conti,
-            builder: (context, c) {
-              if (!s.hasData || !c.hasData) return const Center(child: CircularProgressIndicator());
-              _proponiGuida(s.data!, c.data!);
-              return _Contenuto(spazi: s.data!, conti: c.data!);
-            },
+            builder: (context, c) => StreamBuilder<DisposizioneCruscotto>(
+              stream: _disposizione,
+              builder: (context, d) {
+                if (!s.hasData || !c.hasData || !d.hasData) return const Center(child: CircularProgressIndicator());
+                _proponiGuida(s.data!, c.data!);
+                return _Contenuto(spazi: s.data!, conti: c.data!, disposizione: d.data!);
+              },
+            ),
           ),
         ),
       ),
@@ -110,13 +130,15 @@ class _CruscottoState extends State<Cruscotto> {
   }
 }
 
-/// Il cruscotto a moduli: in alto saldo e mese, poi quello che chiede
-/// attenzione, le scorciatoie, i riquadri in evidenza, i conti e i grafici.
-/// Su schermi larghi i moduli si dividono in due colonne.
+/// Il cruscotto a moduli: in cima l'avvio (finche' serve), poi i moduli
+/// scelti in Personalizza il cruscotto, nell'ordine scelto. Su schermi
+/// larghi i moduli grandi (saldo, il mese, grafici) stanno a sinistra e gli
+/// altri a destra, sempre nell'ordine scelto.
 class _Contenuto extends StatelessWidget {
-  const _Contenuto({required this.spazi, required this.conti});
+  const _Contenuto({required this.spazi, required this.conti, required this.disposizione});
   final List<Spazio> spazi;
   final List<Conto> conti;
+  final DisposizioneCruscotto disposizione;
 
   @override
   Widget build(BuildContext context) {
@@ -135,44 +157,65 @@ class _Contenuto extends StatelessWidget {
         _ContiPersonali(personale: personale),
       if (condiviso == null) _PrimoAvvio(dopoIlPersonale: !senzaPersonale),
     ];
-    final principali = <Widget>[
-      if (ciSonoConti) ...[
-        const _Panoramica(),
-        // su tutti i conti e col piano di risparmio: solo nella vista d'insieme
-        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSpendibile()),
+
+    List<Widget> modulo(ModuloCruscotto m) => switch (m) {
+      ModuloCruscotto.saldo => [
+        if (ciSonoConti) ...[
+          const _Panoramica(),
+          // su tutti i conti e col piano di risparmio: solo nella vista d'insieme
+          const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSpendibile()),
+        ],
       ],
-      const PuntiDiAttenzione(),
-    ];
-    final strumenti = <Widget>[const TitoloGruppo('Strumenti'), _Strumenti(coppia: condiviso != null)];
-    // le voci in evidenza in un solo riquadro, una riga ciascuna
-    final evidenza = <Widget>[
-      if (ciSonoConti) ...[
-        const TitoloGruppo('In evidenza'),
-        ElencoRaggruppato(
-          children: [
-            const RiquadroPrevisione(),
-            // calcolati su tutti i conti: solo nella vista d'insieme
-            const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroIlTuoAnno()),
-            const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroPianoRisparmio()),
-            const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
-            if (condiviso != null)
-              const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
-            const RiquadroAmici(),
-            const RiquadroGaranzie(),
-          ],
+      ModuloCruscotto.attenzione => const [PuntiDiAttenzione()],
+      ModuloCruscotto.strumenti => [
+        const TitoloGruppo('Strumenti'),
+        StrumentiPreferiti(coppia: condiviso != null),
+      ],
+      ModuloCruscotto.scadenze => [if (ciSonoConti) const ProssimeScadenze()],
+      // le voci in evidenza in un solo riquadro, una riga ciascuna
+      ModuloCruscotto.evidenza => [
+        if (ciSonoConti) ...[
+          const TitoloGruppo('In evidenza'),
+          ElencoRaggruppato(
+            children: [
+              const RiquadroPrevisione(),
+              // calcolati su tutti i conti: solo nella vista d'insieme
+              const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroIlTuoAnno()),
+              const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroPianoRisparmio()),
+              const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
+              if (condiviso != null)
+                const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
+              const RiquadroAmici(),
+              const RiquadroGaranzie(),
+            ],
+          ),
+        ] else ...[
+          if (condiviso != null)
+            const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
+          const RiquadroAmici(),
+          const RiquadroGaranzie(),
+        ],
+      ],
+      ModuloCruscotto.conti => [const SizedBox(height: 8), _ElencoConti(spazi: spazi)],
+      ModuloCruscotto.mese => const [_RiepilogoMese()],
+      ModuloCruscotto.budget => [if (ciSonoConti) const RiquadroBudget()],
+      ModuloCruscotto.obiettivi => [if (ciSonoConti) const RiquadroObiettivi()],
+      ModuloCruscotto.patrimonio => [
+        if (ciSonoConti) ...[const TitoloGruppo('Patrimonio'), const RiquadroPatrimonio()],
+      ],
+    };
+
+    final visibili = disposizione.visibili;
+    final personalizza = Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Center(
+        child: TextButton.icon(
+          onPressed: () => apriPersonalizzaCruscotto(context),
+          icon: const Icon(Icons.tune_rounded),
+          label: const Text('Personalizza il cruscotto'),
         ),
-      ] else ...[
-        if (condiviso != null)
-          const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
-        const RiquadroAmici(),
-        const RiquadroGaranzie(),
-      ],
-    ];
-    final contiEMese = <Widget>[_ElencoConti(spazi: spazi)];
-    final grafici = <Widget>[
-      const _RiepilogoMese(),
-      if (ciSonoConti) ...[const TitoloGruppo('Patrimonio'), const RiquadroPatrimonio()],
-    ];
+      ),
+    );
     return LayoutBuilder(
       builder: (context, vincoli) {
         if (vincoli.maxWidth >= 1000) {
@@ -190,7 +233,10 @@ class _Contenuto extends StatelessWidget {
                         flex: 3,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [...principali, ...grafici],
+                          children: [
+                            for (final m in visibili)
+                              if (m.grande) ...modulo(m),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 24),
@@ -198,11 +244,15 @@ class _Contenuto extends StatelessWidget {
                         flex: 2,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [...strumenti, ...evidenza, const SizedBox(height: 8), ...contiEMese],
+                          children: [
+                            for (final m in visibili)
+                              if (!m.grande) ...modulo(m),
+                          ],
                         ),
                       ),
                     ],
                   ),
+                  personalizza,
                 ],
               ),
             ),
@@ -212,12 +262,8 @@ class _Contenuto extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           children: [
             ...avvio,
-            ...principali,
-            ...strumenti,
-            ...evidenza,
-            const SizedBox(height: 8),
-            ...contiEMese,
-            ...grafici,
+            for (final m in visibili) ...modulo(m),
+            personalizza,
           ],
         );
       },

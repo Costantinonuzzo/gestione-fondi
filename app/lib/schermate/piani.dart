@@ -8,6 +8,7 @@ import '../comune/ascolti.dart';
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
 import '../comune/moduli.dart';
+import '../comune/tema.dart';
 import '../dati/archivio.dart';
 import '../dati/piani.dart';
 import '../dati/servizi.dart';
@@ -20,6 +21,7 @@ import '../comune/schede.dart';
 
 part 'piani/budget.dart';
 part 'piani/obiettivi.dart';
+part 'piani/cruscotto.dart';
 
 final _meseAnno = DateFormat('MMMM yyyy', 'it_IT');
 String _maiuscola(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);

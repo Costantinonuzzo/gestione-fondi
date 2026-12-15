@@ -140,6 +140,15 @@ Future<void> dalMenu(WidgetTester tester, String voce) async {
   await attendi(tester);
 }
 
+/// Apre il foglio "Aggiungi" dal bottone + della pagina in vista e sceglie
+/// [voce] (Spesa, Entrata, Trasferimento, Scontrino o Scadenza).
+Future<void> aggiungi(WidgetTester tester, String voce) async {
+  await tester.tap(find.byType(FloatingActionButton).last);
+  await _animazione(tester);
+  await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text(voce)));
+  await attendi(tester);
+}
+
 /// Lascia finire l'apertura o la chiusura di un menu (300 ms circa).
 Future<void> _animazione(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
