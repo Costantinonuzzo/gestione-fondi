@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../comune/moduli.dart';
-import '../comune/tema.dart';
 
 /// Apre la guida "Come iniziare".
 Future<void> apriComeIniziare(BuildContext context) =>
@@ -24,7 +23,8 @@ const guidaComeIniziare = <VoceGuida>[
     'Ogni dato sta in uno spazio. Lo spazio Personale lo vedi solo tu; lo spazio di coppia lo '
         'vedete in due e ci vanno i conti e le spese in comune.',
     [
-      'In alto nel Cruscotto e nei Movimenti scegli cosa guardare: Tutto, Personale o la coppia.',
+      'In alto a destra nel Cruscotto, nei Movimenti e in Analisi scegli cosa guardare: Tutto, Personale '
+          'o la coppia.',
       'Lo spazio di coppia lo crea una persona sola e invita l\'altra dal Profilo con un codice.',
       'I conti personali non arrivano mai sul dispositivo dell\'altra persona.',
     ],
@@ -48,11 +48,11 @@ const guidaComeIniziare = <VoceGuida>[
     'Spese, entrate e trasferimenti. Arrivano in tre modi, anche insieme.',
     [
       'Estratto conto: dalla tua banca esporta i movimenti (Revolut: conto > Estratto conto > Excel o '
-          'CSV), poi Movimenti > "Importa estratto conto". Quelli già presenti non si duplicano.',
+          'CSV), poi Movimenti > menu ⋮ > "Importa estratto conto". Quelli già presenti non si duplicano.',
       'A mano: il bottone "Nuovo" per una spesa, un\'entrata o un trasferimento tra conti; anche con '
           'la foto dello scontrino.',
       'Banca collegata: movimenti automatici in sola lettura. Se per il tuo conto non è ancora '
-          'abilitato, da Movimenti > Banca puoi usare la tua applicazione Enable Banking (gratuita per '
+          'abilitato, da Movimenti > menu ⋮ > Banca puoi usare la tua applicazione Enable Banking (gratuita per '
           'i propri conti, con i passi guidati) oppure chiedere l\'abilitazione con un tocco.',
       'Le categorie si assegnano da sole dalle descrizioni; quelle "da smistare" le confermi tu una '
           'volta e l\'app impara.',
@@ -135,7 +135,6 @@ class PaginaComeIniziare extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
-    final accenti = ColoriApp.of(context).accenti;
     return Scaffold(
       appBar: AppBar(title: const Text('Come iniziare')),
       body: Larghezza(
@@ -150,7 +149,7 @@ class PaginaComeIniziare extends StatelessWidget {
               style: testo.bodyLarge,
             ),
             const SizedBox(height: 12),
-            for (final (i, v) in guidaComeIniziare.indexed)
+            for (final v in guidaComeIniziare)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -159,7 +158,7 @@ class PaginaComeIniziare extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          IconaModulo(v.icona, colore: accenti[i % accenti.length]),
+                          IconaModulo(v.icona),
                           const SizedBox(width: 12),
                           Expanded(child: Text(v.titolo, style: testo.titleMedium)),
                         ],

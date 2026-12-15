@@ -369,7 +369,7 @@ void main() {
     await attendi(tester);
     await tester.tap(find.text('Movimenti').first);
     await attendi(tester);
-    await tester.tap(find.byTooltip('Amici e rimborsi'));
+    await dalMenu(tester, 'Amici e rimborsi');
     await aspetta(tester, find.textContaining('Nessun conto in sospeso'));
 
     await tester.tap(find.text('Aggiungi'));
@@ -435,7 +435,7 @@ void main() {
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
       await attendi(tester);
-      await tester.tap(find.byTooltip('Garanzie'));
+      await dalMenu(tester, 'Garanzie');
       await aspetta(tester, find.textContaining('Nessuna garanzia segnata'));
 
       await tester.tap(find.text('Aggiungi'));

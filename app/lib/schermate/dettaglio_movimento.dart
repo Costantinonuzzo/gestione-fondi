@@ -16,6 +16,7 @@ import 'movimenti.dart' show testoInAttesa;
 import 'nuovo_movimento.dart';
 import 'rate.dart';
 import 'scontrini.dart';
+import '../comune/blocchi.dart';
 
 /// Tipo di categoria adatto al movimento: le uscite e i rimborsi sono spese.
 String tipoCategoriaPer(VoceMovimento m) =>
@@ -132,9 +133,7 @@ class _Dettaglio extends StatelessWidget {
           Text(
             euro(m.importoCent),
             style: testo.headlineSmall?.copyWith(
-              color: m.giroconto
-                  ? schema.onSurfaceVariant
-                  : (m.importoCent < 0 ? schema.error : schema.primary),
+              color: coloreImporto(context, m.importoCent, neutro: m.giroconto),
             ),
           ),
           if (m.inAttesa) ...[
@@ -173,10 +172,7 @@ class _Dettaglio extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: albero == null
                   ? const Icon(Icons.label_outline)
-                  : Icon(
-                      iconaCategoria(albero!, m.categoryId),
-                      color: coloreCategoria(albero!, m.categoryId),
-                    ),
+                  : Icon(iconaCategoria(albero!, m.categoryId)),
               title: Text(categoria ?? (m.categorie.isEmpty ? 'Da categorizzare' : m.categorie)),
               subtitle: m.daCategorizzare ? const Text('Da rivedere') : null,
               trailing: FilledButton.tonal(onPressed: () => _cambia(context), child: const Text('Cambia')),
@@ -226,7 +222,7 @@ class _Dettaglio extends StatelessWidget {
                   final messaggi = ScaffoldMessenger.of(context);
                   if (await apriNuovoPrestito(context, movimento: m)) {
                     messaggi.showSnackBar(
-                      const SnackBar(content: Text('Segnato in Movimenti > Amici e rimborsi')),
+                      const SnackBar(content: Text('Segnato in Amici e rimborsi')),
                     );
                   }
                 },
@@ -242,7 +238,7 @@ class _Dettaglio extends StatelessWidget {
                   final messaggi = ScaffoldMessenger.of(context);
                   if (await apriNuovoPrestito(context, movimento: m, rimborso: true)) {
                     messaggi.showSnackBar(
-                      const SnackBar(content: Text('Segnato in Movimenti > Amici e rimborsi')),
+                      const SnackBar(content: Text('Segnato in Amici e rimborsi')),
                     );
                   }
                 },

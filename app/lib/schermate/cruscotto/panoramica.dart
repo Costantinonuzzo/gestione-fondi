@@ -106,7 +106,7 @@ class _PanoramicaState extends State<_Panoramica> with Ascolti {
               const SizedBox(width: 8),
               Expanded(child: _CifraVelo('Uscite', t.usciteCent, Icons.north_east_rounded, schema.error)),
               const SizedBox(width: 8),
-              Expanded(child: _CifraVelo('Risparmio', t.risparmioCent, Icons.savings_outlined, colori.viola)),
+              Expanded(child: _CifraVelo('Risparmio', t.risparmioCent, Icons.savings_outlined, inchiostro)),
             ],
           ),
           if (t.accantonatoCent > 0) ...[
@@ -179,14 +179,12 @@ class _Strumenti extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ColoriApp.of(context);
     return GrigliaScorciatoie(
       voci: [
-        Scorciatoia('Patrimonio', Icons.trending_up_rounded, c.blu, () => apriPatrimonio(context)),
+        Scorciatoia('Patrimonio', Icons.trending_up_rounded, () => apriPatrimonio(context)),
         Scorciatoia(
           'Salute',
           Icons.monitor_heart_outlined,
-          c.menta,
           () => apriSalute(context),
           spiegazione: 'Salute finanziaria: fondo di emergenza e risparmio',
         ),
@@ -194,58 +192,50 @@ class _Strumenti extends StatelessWidget {
           Scorciatoia(
             'Coppia',
             Icons.balance_rounded,
-            c.viola,
             () => apriCoppia(context),
             spiegazione: 'Spese di coppia: chi ha messo quanto',
           )
         else
-          Scorciatoia('Consigli', Icons.lightbulb_outline, c.viola, () => apriConsigli(context)),
+          Scorciatoia('Consigli', Icons.lightbulb_outline, () => apriConsigli(context)),
         Scorciatoia(
           'E se…',
           Icons.alt_route_rounded,
-          c.blu,
           () => apriSimulatore(context),
           spiegazione: 'Simulatore: un aumento, un affitto, una rata o una spesa grande',
         ),
         Scorciatoia(
           'Amici',
           Icons.people_alt_outlined,
-          c.pesca,
           () => apriAmici(context),
           spiegazione: 'Soldi con gli amici e rimborsi attesi',
         ),
         Scorciatoia(
           'Garanzie',
           Icons.verified_user_outlined,
-          c.menta,
           () => apriGaranzie(context),
           spiegazione: 'Garanzie dei prodotti comprati',
         ),
         Scorciatoia(
           'Viaggi',
           Icons.flight_takeoff_rounded,
-          c.rosa,
           () => apriViaggi(context),
           spiegazione: 'Viaggi ed eventi con budget',
         ),
         Scorciatoia(
           'Spese 730',
           Icons.receipt_long_outlined,
-          c.ambra,
           () => apriDetraibili(context),
           spiegazione: 'Spese detraibili per il 730',
         ),
         Scorciatoia(
           'ISEE e bollo',
           Icons.account_balance_outlined,
-          c.viola,
           () => apriGiacenze(context),
           spiegazione: 'Giacenza media, saldo al 31/12, imposta di bollo e interessi',
         ),
         Scorciatoia(
           'Esporta',
           Icons.file_download_outlined,
-          c.blu,
           () => apriEsportazione(context),
           spiegazione: 'Resoconto in Excel o PDF',
         ),

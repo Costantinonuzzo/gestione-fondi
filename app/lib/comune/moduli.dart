@@ -1,7 +1,8 @@
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Pezzi comuni per costruire le schermate a moduli: titoli dei gruppi,
-/// icone colorate, scorciatoie e gruppi di impostazioni.
+/// icone, scorciatoie, elenchi raggruppati e gruppi di impostazioni.
 
 /// Titolo di un gruppo di riquadri, con un'eventuale azione a destra.
 class TitoloGruppo extends StatelessWidget {
@@ -43,10 +44,15 @@ class TitoloGruppo extends StatelessWidget {
   }
 }
 
-/// Icona dentro un quadratino arrotondato del suo colore, attenuato.
+/// Icona dentro un quadratino arrotondato. Di norma in un solo tono (il blu
+/// tenue del tema): il colore si passa solo quando ha un significato, cioe'
+/// rosso per un problema o una spesa, verde per un'entrata o un traguardo,
+/// ambra per un avviso. Così il colore torna a dire qualcosa.
 class IconaModulo extends StatelessWidget {
   const IconaModulo(this.icona, {super.key, this.colore, this.dimensione = 40});
   final IconData icona;
+
+  /// Solo un colore con un significato (vedi sopra); null = tono unico.
   final Color? colore;
   final double dimensione;
 
@@ -58,7 +64,7 @@ class IconaModulo extends StatelessWidget {
       width: dimensione,
       height: dimensione,
       decoration: BoxDecoration(
-        color: c.withValues(alpha: scuro ? 0.2 : 0.12),
+        color: c.withValues(alpha: scuro ? 0.18 : 0.1),
         borderRadius: BorderRadius.circular(dimensione * 0.32),
       ),
       child: Icon(icona, color: c, size: dimensione * 0.55),
@@ -66,7 +72,8 @@ class IconaModulo extends StatelessWidget {
   }
 }
 
-/// Riga di un modulo del cruscotto: icona colorata, titolo, dettaglio e freccia.
+/// Riga di un modulo del cruscotto: icona, titolo, dettaglio e freccia. Da sola
+/// e' un riquadro; dentro un [ElencoRaggruppato] diventa una riga dell'elenco.
 class RigaModulo extends StatelessWidget {
   const RigaModulo({
     super.key,
@@ -107,12 +114,11 @@ class RigaModulo extends StatelessWidget {
   }
 }
 
-/// Una scorciatoia: icona colorata e nome sotto, in una griglia.
+/// Una scorciatoia: icona e nome sotto, in una griglia.
 class Scorciatoia {
-  const Scorciatoia(this.nome, this.icona, this.colore, this.apri, {this.spiegazione});
+  const Scorciatoia(this.nome, this.icona, this.apri, {this.spiegazione});
   final String nome;
   final IconData icona;
-  final Color colore;
   final VoidCallback apri;
   final String? spiegazione;
 }
@@ -146,7 +152,7 @@ class GrigliaScorciatoie extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
                           child: Column(
                             children: [
-                              IconaModulo(v.icona, colore: v.colore, dimensione: 46),
+                              IconaModulo(v.icona, dimensione: 46),
                               const SizedBox(height: 6),
                               Text(
                                 v.nome,
@@ -170,7 +176,8 @@ class GrigliaScorciatoie extends StatelessWidget {
   }
 }
 
-/// Gruppo di impostazioni: un titolo piccolo colorato e le sue schede.
+/// Gruppo di impostazioni: un titolo piccolo e le sue voci, tutte in un unico
+/// riquadro con le righe divise da una linea ([ElencoRaggruppato]).
 class GruppoImpostazioni extends StatelessWidget {
   const GruppoImpostazioni({super.key, required this.titolo, required this.children, this.icona});
   final String titolo;
@@ -189,13 +196,129 @@ class GruppoImpostazioni extends StatelessWidget {
           child: Row(
             children: [
               if (icona != null) ...[Icon(icona, size: 18, color: schema.primary), const SizedBox(width: 8)],
-              Text(titolo, style: testo.titleSmall?.copyWith(color: schema.primary)),
+              Semantics(
+                header: true,
+                child: Text(titolo, style: testo.titleSmall?.copyWith(color: schema.primary)),
+              ),
             ],
           ),
         ),
-        ...children,
+        ElencoRaggruppato(children: children),
       ],
     );
+  }
+}
+
+/// Elenco raggruppato: voci simili (conti, scadenze, impostazioni) in un solo
+/// riquadro, con le righe divise da una linea sottile invece di un riquadro
+/// per voce.
+///
+/// Le righe sono [Card] (come le voci da sole): qui dentro diventano piatte,
+/// senza margini e con la linea in alto. Una riga che decide di non mostrarsi
+/// (un [SizedBox.shrink]) non lascia linee doppie, e la linea della prima riga
+/// resta nascosta sotto il bordo del riquadro.
+class ElencoRaggruppato extends StatelessWidget {
+  const ElencoRaggruppato({super.key, required this.children, this.titolo, this.dettaglio, this.margine});
+
+  /// Le righe, di solito `Card(child: ListTile(...))`.
+  final List<Widget> children;
+
+  /// Titolo piccolo sopra il riquadro, letto come intestazione.
+  final String? titolo;
+
+  /// Testo a destra del titolo, per esempio un totale.
+  final String? dettaglio;
+
+  final EdgeInsetsGeometry? margine;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final schema = tema.colorScheme;
+    final testo = tema.textTheme;
+    final linea = tema.dividerTheme.color ?? schema.outlineVariant;
+    final riga = tema.cardTheme.copyWith(
+      margin: EdgeInsets.zero,
+      color: Colors.transparent,
+      elevation: 0,
+      shape: Border(top: BorderSide(color: linea)),
+    );
+    final interno = tema.copyWith(
+      cardTheme: riga,
+      // l'evidenziazione del tocco segue la riga, gli angoli li taglia il riquadro
+      listTileTheme: tema.listTileTheme.copyWith(shape: const RoundedRectangleBorder()),
+    );
+    final riquadro = Padding(
+      padding: margine ?? const EdgeInsets.symmetric(vertical: 5),
+      // se tutte le righe hanno deciso di non mostrarsi, niente riquadro vuoto
+      child: _NienteSeVuoto(
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Theme(
+            data: interno,
+            child: Transform.translate(
+              // la linea della prima riga finisce sotto il bordo del riquadro
+              offset: const Offset(0, -1),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (titolo == null) return riquadro;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(titolo!, style: testo.labelLarge?.copyWith(color: schema.onSurfaceVariant)),
+                ),
+              ),
+              if (dettaglio != null)
+                Text(
+                  dettaglio!,
+                  style: testo.labelLarge?.copyWith(
+                    color: schema.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        riquadro,
+      ],
+    );
+  }
+}
+
+/// Non disegna niente se il figlio non ha altezza (un riquadro senza righe).
+class _NienteSeVuoto extends SingleChildRenderObjectWidget {
+  const _NienteSeVuoto({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNienteSeVuoto();
+}
+
+class _RenderNienteSeVuoto extends RenderProxyBox {
+  bool get _vuoto => size.height < 1;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_vuoto) super.paint(context, offset);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      !_vuoto && super.hitTest(result, position: position);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (!_vuoto) super.visitChildrenForSemantics(visitor);
   }
 }
 

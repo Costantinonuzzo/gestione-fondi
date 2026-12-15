@@ -10,7 +10,6 @@ import 'dati/scontrini.dart';
 import 'dati/segnalazioni.dart';
 import 'dati/servizi.dart';
 import 'dati/widget_home.dart';
-import 'comune/tema.dart';
 import 'schermate/aggiornamento.dart';
 import 'schermate/analisi.dart';
 import 'schermate/cruscotto.dart';
@@ -255,7 +254,6 @@ class _Marchio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colori = ColoriApp.of(context);
     final schema = Theme.of(context).colorScheme;
     final logo = Container(
       width: 44,
@@ -287,7 +285,7 @@ class _Marchio extends StatelessWidget {
                 ),
                 Text(
                   'I soldi di casa, in ordine',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colori.viola),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: schema.onSurfaceVariant),
                 ),
               ],
             ),

@@ -10,8 +10,8 @@ fs.mkdirSync(cartella, { recursive: true });
 (async () => {
   const browser = await chromium.launch();
   const base = 'file://' + path.resolve(__dirname, '..', '..', 'docs') + '/';
-  const pagine = ['index.html', 'funzioni.html', 'scarica.html', 'come-iniziare.html', 'calcoli.html', 'domande.html',
-    'collegamento-banca.html', 'novita.html', 'assistenza.html', 'privacy.html'];
+  const pagine = ['index.html', 'funzioni.html', 'come-iniziare.html', 'collegamento-banca.html', 'calcoli.html',
+    'scarica.html', 'assistenza.html', 'privacy.html', 'termini.html', 'cancellazione-account.html'];
   let problemi = 0;
   for (const [nome, larghezza] of [['telefono', 390], ['pc', 1280]]) {
     const ctx = await browser.newContext({ viewport: { width: larghezza, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
@@ -74,6 +74,16 @@ fs.mkdirSync(cartella, { recursive: true });
         return (await page.getAttribute('.laterale a[href="#analisi"]', 'aria-current')) === 'true';
       });
       await page.goto(base + 'domande.html');
+      await prova('rimando delle vecchie domande', async () => {
+        await page.waitForURL(/assistenza\.html#domande$/, { timeout: 4000 });
+        return true;
+      });
+      await page.goto(base + 'novita.html#qualcosa');
+      await prova('rimando delle novita (con ancora)', async () => {
+        await page.waitForURL(/scarica\.html#qualcosa$/, { timeout: 4000 });
+        return true;
+      });
+      await page.goto(base + 'assistenza.html');
       await prova('domande: apri tutte', async () => {
         await page.click('[data-apri-tutte]');
         const tot = await page.locator('details').count();
@@ -83,6 +93,16 @@ fs.mkdirSync(cartella, { recursive: true });
         await page.fill('input[data-filtro]', 'password');
         return (await page.locator('details:not(.nascosto)').count()) >= 1 && (await page.locator('details.nascosto').count()) > 5;
       });
+      await page.goto(base + 'collegamento-banca.html');
+      await prova('tre indirizzi per Enable Banking', async () => {
+        const n = await page.locator('.indirizzi [data-copia]').count();
+        await page.locator('.indirizzi [data-copia]').first().click();
+        await page.waitForTimeout(100);
+        const testo = await page.locator('.indirizzi [data-copia]').first().textContent();
+        return n === 3 && /Copiato|Selezionalo/.test(testo);
+      });
+      await prova('menu con sei voci e Banca attiva', async () => (await page.locator('nav.principale a').count()) === 6
+        && (await page.getAttribute('nav.principale a[href="collegamento-banca.html"]', 'aria-current')) === 'page');
       await page.goto(base + 'calcoli.html');
       await prova('rata del mutuo', async () => {
         await page.fill('#c-mutuo [name=importo]', '100000');

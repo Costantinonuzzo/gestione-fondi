@@ -287,6 +287,25 @@
     ultime.hidden = false;
   }).catch(() => { /* senza rete: niente elenco */ });
 
+  // ---------------------------------------------------------------- copia (indirizzi per Enable Banking)
+  $$('[data-copia]').forEach((b) => b.addEventListener('click', async () => {
+    const testo = b.dataset.copia;
+    let ok = false;
+    try { await navigator.clipboard.writeText(testo); ok = true; } catch (e) {
+      // senza permesso per gli appunti: copia con una casella nascosta
+      const t = document.createElement('textarea');
+      t.value = testo; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      t.remove();
+    }
+    clearTimeout(b._timer);
+    b.dataset.testo = b.dataset.testo || b.textContent;
+    b.textContent = ok ? 'Copiato' : 'Selezionalo e copialo';
+    b.classList.toggle('fatto', ok);
+    b._timer = setTimeout(() => { b.textContent = b.dataset.testo; b.classList.remove('fatto'); }, 2000);
+  }));
+
   // ---------------------------------------------------------------- calcolatori
   const num = (el) => { const v = parseFloat(String(el.value).replace(/\./g, '').replace(',', '.')); return Number.isFinite(v) ? v : 0; };
   const pct = (v) => v.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' %';

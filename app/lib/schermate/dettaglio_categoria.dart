@@ -95,7 +95,7 @@ class _DettaglioCategoriaState extends State<DettaglioCategoria> with Ascolti {
                             : (albero.perId[e.key]?.nome ?? 'Senza categoria'),
                         valoreCent: e.value,
                         icona: albero == null ? null : iconaCategoria(albero, e.key),
-                        coloreIcona: albero == null ? null : coloreCategoria(albero, e.key),
+                        colorePallino: albero == null ? null : coloreCategoria(albero, e.key),
                       ),
                   ],
                 ),

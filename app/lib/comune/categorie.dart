@@ -40,6 +40,8 @@ IconData iconaCategoria(AlberoCategorie albero, String? id) {
   return _icone[nome] ?? Icons.label_outline;
 }
 
+/// Colore della macro-categoria: solo per i grafici (il pallino accanto al
+/// nome), non per le icone degli elenchi, che restano in un solo tono.
 Color? coloreCategoria(AlberoCategorie albero, String? id) {
   if (id == null) return null;
   final percorso = albero.percorso(id);
@@ -153,7 +155,7 @@ class _SceltaCategoriaState extends State<_SceltaCategoria> {
       dense: true,
       selected: selezionata,
       contentPadding: EdgeInsets.only(left: conPercorso ? 16 : 32 + (c.livello - 2) * 16, right: 16),
-      leading: conPercorso ? Icon(iconaCategoria(albero, c.id), color: coloreCategoria(albero, c.id)) : null,
+      leading: conPercorso ? Icon(iconaCategoria(albero, c.id)) : null,
       title: Text(titolo ?? c.nome),
       subtitle: conPercorso && c.livello > 1
           ? Text(albero.percorso(c.id).take(albero.percorso(c.id).length - 1).map((p) => p.nome).join(' › '))
@@ -169,7 +171,7 @@ class _SceltaCategoriaState extends State<_SceltaCategoria> {
       children: [
         for (final macro in albero.radici(_tipo))
           ExpansionTile(
-            leading: Icon(iconaCategoria(albero, macro.id), color: coloreCategoria(albero, macro.id)),
+            leading: Icon(iconaCategoria(albero, macro.id)),
             title: Text(macro.nome),
             initiallyExpanded:
                 widget.attuale != null && albero.percorso(widget.attuale!).first.id == macro.id,

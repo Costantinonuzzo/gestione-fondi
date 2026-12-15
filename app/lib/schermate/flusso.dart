@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../comune/fab.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
-import '../comune/sezione.dart';
 import '../dati/flusso.dart';
 import '../dati/servizi.dart';
 import 'dettaglio_movimento.dart';
@@ -83,7 +82,6 @@ class _TabFlussoState extends State<TabFlusso> with AutomaticKeepAliveClientMixi
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const SceltaSezione(padding: EdgeInsets.only(bottom: 8)),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 12,
@@ -489,7 +487,6 @@ class _TabCalendarioState extends State<TabCalendario> with AutomaticKeepAliveCl
     return ListView(
       padding: EdgeInsets.fromLTRB(lato, 16, lato, 16),
       children: [
-        SceltaSezione(padding: interno.copyWith(bottom: 8)),
         Padding(
           padding: interno,
           child: Wrap(

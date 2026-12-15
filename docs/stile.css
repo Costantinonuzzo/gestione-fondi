@@ -76,6 +76,9 @@ footer.sito { border-top: 1px solid var(--bordo); color: var(--testo-tenue); fon
 footer.sito .contenitore { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: center; }
 footer.sito a { color: var(--testo-tenue); }
 footer.sito .riga { flex-basis: 100%; }
+footer.sito .colonne-piede { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1.25rem; margin-bottom: 1rem; }
+footer.sito .colonne-piede div { display: flex; flex-direction: column; gap: .4rem; }
+footer.sito .colonne-piede strong { color: var(--testo); font-size: .95rem; }
 .sopra { position: fixed; right: 1rem; bottom: 1rem; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--bordo); background: var(--sfondo); color: var(--blu); box-shadow: var(--ombra); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity var(--transizione), transform var(--transizione); z-index: 15; }
 .sopra.visibile { opacity: 1; transform: none; pointer-events: auto; }
 .sopra svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -150,6 +153,15 @@ footer.sito .riga { flex-basis: 100%; }
 .nota.attenzione { border-left-color: var(--ambra); }
 .nota.ok { border-left-color: var(--menta); }
 .nota p:last-child { margin-bottom: 0; }
+.indirizzi { background: var(--carta); border: 1px solid var(--bordo); border-radius: 14px; padding: 1.1rem 1.25rem; margin: 1.5rem 0 2rem; }
+.indirizzi h2 { margin-top: 0; }
+.indirizzi dl { margin: 1rem 0; display: grid; gap: .75rem; }
+.indirizzo { display: grid; grid-template-columns: 11rem minmax(0, 1fr) auto; gap: .35rem 1rem; align-items: center; padding-top: .75rem; border-top: 1px solid var(--bordo); }
+.indirizzo dt { font-weight: 600; }
+.indirizzo dd { display: contents; }
+.indirizzo code { overflow-wrap: anywhere; font-size: .9rem; }
+.bottone.fatto, .bottone.fatto:hover { background: light-dark(#23735a, #7fd6b6); border-color: transparent; color: var(--su-blu); }
+@media (max-width: 640px) { .indirizzo { grid-template-columns: minmax(0, 1fr) auto; } .indirizzo dt { grid-column: 1 / -1; } }
 .data { color: var(--testo-tenue); font-size: .95rem; margin-top: -.3rem; }
 .indice { background: var(--carta); border-radius: var(--raggio); padding: 1rem 1.25rem; margin: 1.25rem 0 2rem; }
 .indice ol { margin: .4rem 0 0; padding-left: 1.2rem; columns: 2; column-gap: 2rem; }

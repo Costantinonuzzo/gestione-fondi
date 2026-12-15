@@ -78,6 +78,123 @@ class _SceltaSezioneState extends State<SceltaSezione> {
   }
 }
 
+/// La stessa scelta in piccolo, per la barra in alto delle aree principali
+/// (Cruscotto, Movimenti, Analisi): una pastiglia con la sezione di adesso
+/// che apre un menu. Compare solo quando esiste uno spazio di coppia.
+class SceltaSezioneCompatta extends StatefulWidget {
+  const SceltaSezioneCompatta({super.key});
+
+  @override
+  State<SceltaSezioneCompatta> createState() => _SceltaSezioneCompattaState();
+}
+
+class _SceltaSezioneCompattaState extends State<SceltaSezioneCompatta> {
+  Stream<List<Spazio>>? _spazi;
+  Stream<Sezione>? _sezione;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final archivio = Servizi.of(context).archivio;
+    _spazi ??= archivio.spazi();
+    _sezione ??= archivio.sezione();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final archivio = Servizi.of(context).archivio;
+    return StreamBuilder<List<Spazio>>(
+      stream: _spazi,
+      builder: (context, spazi) => StreamBuilder<Sezione>(
+        stream: _sezione,
+        builder: (context, s) {
+          final sezione = s.data;
+          if (!spazi.hasData || sezione == null) return const SizedBox.shrink();
+          final coppia = spazi.data!.where((x) => x.condiviso).firstOrNull;
+          if (coppia == null) {
+            if (sezione == Sezione.coppia) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => archivio.scegliSezione(Sezione.tutto));
+            }
+            return const SizedBox.shrink();
+          }
+          final voci = <(Sezione, String, IconData, String)>[
+            (Sezione.tutto, 'Tutto', Icons.account_balance_wallet_outlined, 'Tutti i conti che vedi'),
+            (Sezione.personale, 'Personale', Icons.person_outline, 'Solo i tuoi conti: li vedi solo tu'),
+            (Sezione.coppia, coppia.nome, Icons.people_outline, 'Solo i conti condivisi'),
+          ];
+          final scelta = voci.firstWhere((v) => v.$1 == sezione);
+          final schema = Theme.of(context).colorScheme;
+          final testo = Theme.of(context).textTheme;
+          return PopupMenuButton<Sezione>(
+            tooltip: 'Quali conti guardare: ora ${scelta.$2}',
+            initialValue: sezione,
+            onSelected: archivio.scegliSezione,
+            position: PopupMenuPosition.under,
+            itemBuilder: (context) => [
+              for (final (valore, nome, icona, spiegazione) in voci)
+                PopupMenuItem<Sezione>(
+                  value: valore,
+                  child: Row(
+                    children: [
+                      Icon(icona, size: 20, color: schema.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(spiegazione, style: testo.bodySmall?.copyWith(color: schema.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                      if (valore == sezione) ...[
+                        const SizedBox(width: 8),
+                        Icon(Icons.check, size: 20, color: schema.primary),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+            // 48 punti da toccare, pastiglia da 36
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Center(
+                widthFactor: 1,
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.only(left: 12, right: 6),
+                  decoration: BoxDecoration(
+                    color: schema.secondaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(scelta.$3, size: 18, color: schema.onSecondaryContainer),
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                          scelta.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: testo.labelLarge?.copyWith(color: schema.onSecondaryContainer),
+                        ),
+                      ),
+                      Icon(Icons.arrow_drop_down, color: schema.onSecondaryContainer),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// Mostra [child] solo nelle [sezioni] indicate.
 class SoloInSezione extends StatefulWidget {
   const SoloInSezione({super.key, required this.sezioni, required this.child});

@@ -7,7 +7,6 @@ import '../comune/ascolti.dart';
 import '../comune/conti.dart' show tipiConto;
 import '../comune/errori.dart';
 import '../comune/moduli.dart';
-import '../comune/tema.dart';
 import '../dati/archivio.dart';
 import '../dati/servizi.dart';
 import 'banca.dart' show apriBanca;
@@ -364,7 +363,6 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> with Ascolti {
 
   List<Widget> _passoMovimenti(BuildContext context) {
     final testo = Theme.of(context).textTheme;
-    final colori = ColoriApp.of(context);
     return [
       Text('Come arrivano i movimenti?', style: testo.headlineSmall),
       const SizedBox(height: 8),
@@ -373,32 +371,33 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> with Ascolti {
         style: testo.bodyMedium,
       ),
       const SizedBox(height: 12),
-      RigaModulo(
-        icona: Icons.upload_file_outlined,
-        colore: colori.blu,
-        titolo: 'Importa l\'estratto conto',
-        sottotitolo:
-            'Il modo più veloce per partire con lo storico. Revolut: conto > Estratto conto > Excel o CSV. '
-            'Vanno bene anche i file di altre banche.',
-        onTap: () =>
-            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ImportaEstratto())),
-      ),
-      RigaModulo(
-        icona: Icons.edit_outlined,
-        colore: colori.viola,
-        titolo: 'Inseriscili a mano',
-        sottotitolo:
-            'Spese, entrate e trasferimenti con il bottone "Nuovo", anche dalla foto dello scontrino.',
-        onTap: () => apriNuovoMovimento(context),
-      ),
-      RigaModulo(
-        icona: Icons.account_balance_outlined,
-        colore: colori.menta,
-        titolo: 'Collega la banca',
-        sottotitolo:
-            'Movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, la pagina '
-            'Banca ti guida a usare la tua applicazione Enable Banking (gratuita) o a chiederlo.',
-        onTap: () => apriBanca(context),
+      ElencoRaggruppato(
+        children: [
+          RigaModulo(
+            icona: Icons.upload_file_outlined,
+            titolo: 'Importa l\'estratto conto',
+            sottotitolo:
+                'Il modo più veloce per partire con lo storico. Revolut: conto > Estratto conto > Excel o CSV. '
+                'Vanno bene anche i file di altre banche.',
+            onTap: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ImportaEstratto())),
+          ),
+          RigaModulo(
+            icona: Icons.edit_outlined,
+            titolo: 'Inseriscili a mano',
+            sottotitolo:
+                'Spese, entrate e trasferimenti con il bottone "Nuovo", anche dalla foto dello scontrino.',
+            onTap: () => apriNuovoMovimento(context),
+          ),
+          RigaModulo(
+            icona: Icons.account_balance_outlined,
+            titolo: 'Collega la banca',
+            sottotitolo:
+                'Movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, la pagina '
+                'Banca ti guida a usare la tua applicazione Enable Banking (gratuita) o a chiederlo.',
+            onTap: () => apriBanca(context),
+          ),
+        ],
       ),
       const SizedBox(height: 8),
       Text(
@@ -410,41 +409,39 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> with Ascolti {
 
   List<Widget> _passoDove(BuildContext context) {
     final testo = Theme.of(context).textTheme;
-    final colori = ColoriApp.of(context);
     return [
       Text('Dove trovi le cose', style: testo.headlineSmall),
       const SizedBox(height: 8),
       Text('Cinque aree, in basso sul telefono e a sinistra sul PC.', style: testo.bodyMedium),
       const SizedBox(height: 12),
-      RigaModulo(
-        icona: Icons.dashboard_outlined,
-        colore: colori.blu,
-        titolo: 'Cruscotto',
-        sottotitolo: 'Saldo disponibile, quanto puoi spendere oggi, conti, cose da guardare.',
-      ),
-      RigaModulo(
-        icona: Icons.receipt_long_outlined,
-        colore: colori.viola,
-        titolo: 'Movimenti',
-        sottotitolo: 'Tutte le spese e le entrate, l\'import dell\'estratto, la banca, la ricerca.',
-      ),
-      RigaModulo(
-        icona: Icons.event_note_outlined,
-        colore: colori.menta,
-        titolo: 'Pianifica',
-        sottotitolo: 'Scadenze e abbonamenti, budget, obiettivi, soldi da mettere da parte, viaggi.',
-      ),
-      RigaModulo(
-        icona: Icons.insights_outlined,
-        colore: colori.accenti[3],
-        titolo: 'Analisi',
-        sottotitolo: 'Il mese e l\'anno, previsione, salute finanziaria, patrimonio.',
-      ),
-      RigaModulo(
-        icona: Icons.person_outline,
-        colore: colori.accenti[4],
-        titolo: 'Profilo',
-        sottotitolo: 'Inviti per la coppia, avvisi, blocco con PIN, backup, aspetto e accessibilità.',
+      ElencoRaggruppato(
+        children: [
+          RigaModulo(
+            icona: Icons.dashboard_outlined,
+            titolo: 'Cruscotto',
+            sottotitolo: 'Saldo disponibile, quanto puoi spendere oggi, conti, cose da guardare.',
+          ),
+          RigaModulo(
+            icona: Icons.receipt_long_outlined,
+            titolo: 'Movimenti',
+            sottotitolo: 'Tutte le spese e le entrate, l\'import dell\'estratto, la banca, la ricerca.',
+          ),
+          RigaModulo(
+            icona: Icons.event_note_outlined,
+            titolo: 'Pianifica',
+            sottotitolo: 'Scadenze e abbonamenti, budget, obiettivi, soldi da mettere da parte, viaggi.',
+          ),
+          RigaModulo(
+            icona: Icons.insights_outlined,
+            titolo: 'Analisi',
+            sottotitolo: 'Il mese e l\'anno, previsione, salute finanziaria, patrimonio.',
+          ),
+          RigaModulo(
+            icona: Icons.person_outline,
+            titolo: 'Profilo',
+            sottotitolo: 'Inviti per la coppia, avvisi, blocco con PIN, backup, aspetto e accessibilità.',
+          ),
+        ],
       ),
       const SizedBox(height: 8),
       Align(

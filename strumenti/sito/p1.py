@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from p3 import NOVITA
 REL = 'https://github.com/Costantinonuzzo/gestione-fondi/releases'
 APK = REL + '/latest/download/GestioneFondi-Android.apk'
 EXE = REL + '/latest/download/GestioneFondi-Setup.exe'
@@ -12,7 +13,7 @@ INDEX = f'''
     <div class="bottoni">
       <a class="bottone chiaro" href="{APK}">Scarica per Android</a>
       <a class="bottone chiaro" href="{EXE}">Scarica per Windows</a>
-      <a class="bottone contorno" style="color:#fff;border-color:#fff" href="come-iniziare.html">Come iniziare</a>
+      <a class="bottone contorno" style="color:#fff;border-color:#fff" href="come-iniziare.html">Guida</a>
     </div>
     <p class="piccolo">Gratuita, senza pubblicità e senza tracciamento. È una versione di prova: le registrazioni possono essere momentaneamente chiuse. <a href="scarica.html" style="color:#fff">Istruzioni per installare</a>.</p>
   </div>
@@ -71,26 +72,20 @@ INDEX = f'''
   <div class="nota ok"><p><strong>I dati sono tuoi.</strong> Stanno sul tuo dispositivo e su un server nell'Unione Europea, visibili solo a te e alla persona con cui condividi lo spazio di coppia. Li esporti quando vuoi e li cancelli in un tocco. <a href="privacy.html">Informativa sulla privacy</a>.</p></div>
 </div>
 
+<h2 id="per-cominciare">Per cominciare</h2>
 <div class="griglia">
-  <div class="carta azione"><span class="icona">🧮</span><h3>Prova i calcoli dell'app, qui sul sito</h3><p>Regola 50/30/20, fondo di emergenza su misura, proiezione dei risparmi al netto dell'inflazione, rata del mutuo: stesse formule dell'app, senza installare niente.</p><div class="bottoni"><a class="bottone chiaro" href="calcoli.html">Apri i calcolatori</a></div></div>
+  <div class="carta azione"><span class="icona">🧭</span><h3>Leggi la guida</h3><p>I primi quattro passi e come si usa ogni area, dal primo conto alla coppia. La stessa guida è dentro l'app.</p><div class="bottoni"><a class="bottone chiaro" href="come-iniziare.html">Apri la guida</a></div></div>
+  <div class="carta azione"><span class="icona">🏦</span><h3>Collega la banca, se vuoi</h3><p>In sola lettura, con la tua applicazione Enable Banking gratuita: passi e indirizzi da copiare in una pagina.</p><div class="bottoni"><a class="bottone chiaro" href="collegamento-banca.html">Collegare la banca</a></div></div>
+  <div class="carta azione"><span class="icona">🧮</span><h3>Prova i calcoli qui sul sito</h3><p>Regola 50/30/20, fondo di emergenza su misura, proiezione dei risparmi, rata del mutuo: stesse formule dell'app.</p><div class="bottoni"><a class="bottone chiaro" href="calcoli.html">Apri i calcolatori</a></div></div>
 </div>
-
-<h2 id="domande">Domande frequenti</h2>
-<details><summary>Devo collegare la banca?</summary><p>No. Puoi importare l'estratto conto, scrivere i movimenti a mano o fotografare gli scontrini. Il collegamento diretto è facoltativo e, in questa fase, disponibile su richiesta. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
-<details><summary>Quanto costa?</summary><p>Niente. È un progetto personale, gratuito, senza pubblicità e senza abbonamenti.</p></details>
-<details><summary>Posso usarla sia sul telefono sia sul PC?</summary><p>Sì, con lo stesso account: i dati si sincronizzano da soli. Oggi è disponibile per Android e Windows.</p></details>
-<details><summary>Cosa vede l'altra persona della coppia?</summary><p>Solo lo spazio di coppia: conto in comune, spese condivise e regole di divisione. I tuoi conti personali non arrivano mai sul suo dispositivo.</p></details>
-<p><a href="domande.html">Tutte le domande →</a></p>
-
-<h2 id="assistenza">Assistenza</h2>
-<p>Qualcosa non va? Dall'app, in <strong>Profilo › App › Segnala un problema</strong>, racconti cosa è successo e la segnalazione arriva a chi sviluppa l'app, anche senza rete. Per tutto il resto c'è la pagina <a href="assistenza.html">Assistenza</a>.</p>
+<p class="data">Hai una domanda o qualcosa non va? Trovi le risposte e come segnalare un problema nella pagina <a href="assistenza.html">Aiuto</a>.</p>
 '''
 
 FUNZIONI = '''
 <h1>Tutte le funzioni</h1>
-<p class="data">Area per area, come le trovi nell'app. Le cinque aree sono Cruscotto, Movimenti, Pianifica, Analisi e Profilo.</p>
+<p class="data">Cosa fa l'app, area per area, come la trovi nelle cinque aree: Cruscotto, Movimenti, Pianifica, Analisi e Profilo. Come si usa ogni cosa è nella <a href="come-iniziare.html">Guida</a>.</p>
 <form class="filtro" role="search"><input type="search" data-filtro="elenco-funzioni" placeholder="Filtra le funzioni: mutuo, scontrino, coppia…" aria-label="Filtra le funzioni"><span class="conteggio" aria-live="polite"></span></form>
-<p class="vuoto vuoto-filtro nascosto">Nessuna funzione con queste parole. Prova con un termine più generico, o <a href="domande.html">cerca tra le domande</a>.</p>
+<p class="vuoto vuoto-filtro nascosto">Nessuna funzione con queste parole. Prova con un termine più generico, o <a href="assistenza.html#domande">cerca tra le domande</a>.</p>
 
 <div class="indice"><strong>In questa pagina</strong>
 <ol>
@@ -108,8 +103,8 @@ FUNZIONI = '''
   <li><strong>Previsione di fine mese</strong> con la fascia di incertezza, corretta con la stagionalità del tuo anno, e la card "Com'è andata" che confronta la previsione del mese scorso con la realtà.</li>
   <li><strong>Punti di attenzione</strong>: scadenze vicine, budget all'80% o superati, rincari, possibili addebiti doppi, consigli del momento.</li>
   <li><strong>Strumenti</strong>: Patrimonio, Salute, Coppia o Consigli, Amici, Garanzie, Viaggi, Spese per il 730, Esporta.</li>
-  <li><strong>Sezioni</strong> Tutto · Personale · Coppia in alto, per guardare tutti i conti, solo i tuoi o solo quelli in comune.</li>
-  <li>Sul telefono, un <strong>widget</strong> per la schermata iniziale con il saldo disponibile.</li>
+  <li><strong>Sezioni</strong> Tutto · Personale · Coppia, nella pastiglia in alto a destra (anche in Movimenti e Analisi), per guardare tutti i conti, solo i tuoi o solo quelli in comune.</li>
+  <li>Sul telefono, il <strong>widget</strong> "Saldo e spese" per la schermata iniziale: un tocco e scrivi un nuovo movimento.</li>
 </ul>
 
 <h2 id="movimenti">Movimenti</h2>
@@ -119,7 +114,7 @@ FUNZIONI = '''
   <li><strong>Categorie automatiche</strong> da 250 sottocategorie e dai fornitori italiani più comuni; quelle "da smistare" le confermi una volta e l'app impara.</li>
   <li><strong>Spese in valuta</strong>: scrivi l'importo in dollari, sterline o un'altra valuta e l'app lo converte in euro al cambio BCE del giorno, tenendo l'originale nelle note.</li>
   <li><strong>Trasferimenti</strong> tra conti, prelievi verso i Contanti, correzioni del saldo, movimenti in attesa dalla banca già scalati dal saldo come su Revolut, che rientrano se il pagamento non va a buon fine.</li>
-  <li><strong>Ricerca e filtri</strong> per periodo, conto, categoria, importo; etichette; esportazione in CSV, Excel e PDF per 1, 3, 6 o 12 mesi.</li>
+  <li><strong>Ricerca e filtri</strong> in una riga sola: i filtri (periodo, conto, categoria, importo, etichetta) stanno dentro la casella di ricerca, quelli attivi compaiono come pastiglie da togliere e le ricerche si salvano con il segnalibro. I movimenti da categorizzare si annunciano con una striscia solo quando ci sono. Esportazione in CSV, Excel e PDF per 1, 3, 6 o 12 mesi.</li>
   <li><strong>Spese detraibili</strong>: farmacia, visite, scuola e le altre voci utili per il 730, pronte da esportare.</li>
 </ul>
 
@@ -129,7 +124,7 @@ FUNZIONI = '''
   <li><strong>Rincari</strong>: avviso quando un abbonamento o una bolletta aumenta, confronto con lo stesso periodo dell'anno scorso, "Aggiorna" per allineare l'importo con un tocco.</li>
   <li><strong>Acquisti a rate</strong>: Klarna, Scalapay, PayPal in 3 rate, Revolut Pay later e gli altri riconosciuti dai movimenti; le rate che restano entrano nella previsione e nei debiti.</li>
   <li><strong>Doppioni</strong> di abbonamenti e addebiti ripetuti segnalati.</li>
-  <li><strong>Promemoria</strong> prima della scadenza, con le notifiche del telefono o del PC.</li>
+  <li><strong>Promemoria</strong> prima della scadenza: sul telefono anche ad app chiusa, sul PC quando l'app è aperta.</li>
 </ul>
 
 <h2 id="pianifica">Pianifica</h2>
@@ -190,14 +185,14 @@ FUNZIONI = '''
 <h2 id="banca">Banca e importazione</h2>
 <ul class="pulita">
   <li><strong>Estratto conto</strong> di qualunque banca in Excel o CSV, con il formato ricordato per la volta dopo.</li>
-  <li><strong>Collegamento diretto</strong> (PSD2, in sola lettura) tramite un intermediario autorizzato: movimenti automatici a ogni apertura e, sul telefono, anche ad app chiusa. In questa fase disponibile su richiesta. <a href="collegamento-banca.html">Dettagli</a>.</li>
+  <li><strong>Collegamento diretto</strong> (PSD2, in sola lettura) tramite un intermediario autorizzato: movimenti automatici a ogni apertura e, sul telefono, anche ad app chiusa. Gratuito con la tua applicazione Enable Banking, oppure su richiesta. <a href="collegamento-banca.html">Come si collega</a>.</li>
   <li><strong>Avvisi</strong>: movimenti nuovi, spese sopra una soglia, spese sul cointestato dell'altra persona, addebiti doppi, budget all'80% e superati, riepilogo del mese il primo del mese.</li>
 </ul>
 
 <h2 id="sicurezza">Sicurezza e dati</h2>
 <ul class="pulita">
   <li><strong>Blocco</strong> con PIN o impronta all'apertura.</li>
-  <li><strong>Backup</strong> completo in un file, manuale o automatico; esportazioni in CSV, Excel e PDF.</li>
+  <li><strong>Backup</strong> completo in un file quando vuoi, e sul PC anche automatico ogni settimana; esportazioni in CSV, Excel e PDF.</li>
   <li><strong>Dati in Europa</strong>: database su server nell'Unione Europea con regole di accesso applicate dal database stesso; copia completa sul dispositivo, cifrata con una chiave custodita dal sistema (Keystore, Keychain, Windows).</li>
   <li><strong>Senza connessione</strong>: tutto funziona offline e si sincronizza dopo; una riga di stato dice se ci sono modifiche in attesa.</li>
   <li><strong>Cancellazione dell'account</strong> dall'app, immediata; lo spazio di coppia passa all'altra persona.</li>
@@ -246,7 +241,7 @@ SCARICA = f'''
 <p>Preferisci non installare niente? La <a href="{ZIP}">versione portatile</a> è una cartella zip: estraila dove vuoi e avvia il programma dentro la cartella.</p>
 
 <h2 id="aggiornamenti">Aggiornamenti</h2>
-<p>Quando esce una versione nuova, nel <strong>Profilo</strong> compare un avviso con il link per scaricarla. Basta installarla sopra quella che hai: le impostazioni e i dati restano. Le novità di ogni versione sono nella pagina <a href="novita.html">Novità</a>.</p>
+<p>Quando esce una versione nuova, nel <strong>Profilo</strong> compare un avviso con il link per scaricarla. Basta installarla sopra quella che hai: le impostazioni e i dati restano. Le novità di ogni versione sono <a href="#novita">qui sotto</a>.</p>
 
 <h2 id="requisiti">Requisiti e note</h2>
 <table>
@@ -257,4 +252,8 @@ SCARICA = f'''
   <tr><th>Dove stanno i dati</th><td>Sul dispositivo e su un server nell'Unione Europea. <a href="privacy.html">Informativa sulla privacy</a>.</td></tr>
 </table>
 <p>Il codice dell'app è pubblico: ogni versione viene compilata e pubblicata automaticamente da <a href="https://github.com/Costantinonuzzo/gestione-fondi/actions">GitHub Actions</a>, così puoi verificare che il file che scarichi corrisponda al codice.</p>
-'''
+
+<h2 id="novita">Novità</h2>
+<p>Cosa è cambiato, versione dopo versione. Il numero della versione è in Profilo › App; l'elenco completo dei file è nella <a href="{REL}">pagina delle release</a>.</p>
+<div class="nota" id="ultime-release" hidden><p><strong>Ultime versioni pubblicate</strong> (da GitHub, in tempo reale)</p><ul></ul></div>
+''' + NOVITA

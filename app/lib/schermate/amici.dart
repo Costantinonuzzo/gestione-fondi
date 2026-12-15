@@ -42,7 +42,6 @@ class _RiquadroAmiciState extends State<RiquadroAmici> {
         if (situazione.vuota) return const SizedBox.shrink();
         return RigaModulo(
           icona: Icons.people_alt_outlined,
-          colore: ColoriApp.of(context).pesca,
           titolo: [
             if (situazione.tiDevonoCent > 0) 'Ti devono ${euro(situazione.tiDevonoCent)}',
             if (situazione.deviCent > 0) 'devi ${euro(situazione.deviCent)}',

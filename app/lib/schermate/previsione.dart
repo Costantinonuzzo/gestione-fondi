@@ -2,7 +2,6 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../comune/tema.dart';
 import '../comune/moduli.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
@@ -52,7 +51,7 @@ class _RiquadroPrevisioneState extends State<RiquadroPrevisione> {
         final v = tutti.previsione;
         return RigaModulo(
           icona: Icons.event_note_outlined,
-          colore: avvisi.isEmpty ? ColoriApp.of(context).blu : schema.error,
+          colore: avvisi.isEmpty ? null : schema.error,
           titolo: 'A fine ${_mese.format(v.al)}: ${euro(v.saldoFinaleCent)} previsti',
           sottotitolo: [
             if (v.conFascia) 'Di solito tra ${euro(v.saldoFinaleBassoCent)} e ${euro(v.saldoFinaleAltoCent)}',

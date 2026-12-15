@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'tema.dart';
+
 /// Cifre tutte larghe uguali, per gli importi in colonna.
 const cifreTabellari = [FontFeature.tabularFigures()];
 
@@ -33,35 +35,108 @@ class SchedaSezione extends StatelessWidget {
   }
 }
 
-/// Un numero in evidenza in una piccola scheda: titolo, valore (colorato se
-/// serve) e una nota sotto. Da 200 a 280 punti di larghezza, da mettere in un Wrap.
-class RiquadroDato extends StatelessWidget {
-  const RiquadroDato({super.key, required this.titolo, required this.valore, this.nota, this.colore});
+/// Colore di un importo: rosso per le uscite, verde per le entrate, neutro
+/// per lo zero e per quello che non e' ne' spesa ne' entrata ([neutro], per
+/// esempio un giroconto). E' uno dei pochi colori con un significato.
+Color coloreImporto(BuildContext context, int centesimi, {bool neutro = false}) {
+  final schema = Theme.of(context).colorScheme;
+  if (neutro || centesimi == 0) return schema.onSurfaceVariant;
+  return centesimi < 0 ? schema.error : ColoriApp.of(context).positivo;
+}
+
+/// Un numero chiave di una pagina: titolo piccolo, valore (colorato solo se
+/// ha un significato) e una nota facoltativa sotto.
+class Numero {
+  const Numero(this.titolo, this.valore, {this.nota, this.colore});
   final String titolo;
   final String valore;
   final String? nota;
   final Color? colore;
+}
+
+/// Riga di numeri chiave sotto l'intestazione di una pagina, al posto dei
+/// riquadri: i numeri stanno sullo sfondo, divisi da una linea sottile.
+/// Quando non stanno in una riga vanno a capo, in colonne della stessa
+/// larghezza (almeno [larghezzaMinima] punti l'una).
+class RigaNumeri extends StatelessWidget {
+  const RigaNumeri({super.key, required this.numeri, this.larghezzaMinima = 150, this.padding});
+  final List<Numero> numeri;
+  final double larghezzaMinima;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    if (numeri.isEmpty) return const SizedBox.shrink();
+    final tema = Theme.of(context);
+    final linea = tema.dividerTheme.color ?? tema.colorScheme.outlineVariant;
+    return Padding(
+      padding: padding ?? const EdgeInsets.symmetric(vertical: 8),
+      child: LayoutBuilder(
+        builder: (context, vincoli) {
+          final colonne = (vincoli.maxWidth / larghezzaMinima).floor().clamp(1, numeri.length);
+          final righe = <List<Numero>>[
+            for (var i = 0; i < numeri.length; i += colonne)
+              numeri.sublist(i, (i + colonne).clamp(0, numeri.length)),
+          ];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (r, riga) in righe.indexed) ...[
+                if (r > 0) Divider(height: 17, color: linea),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var c = 0; c < colonne; c++) ...[
+                        if (c > 0) VerticalDivider(width: 17, color: linea),
+                        Expanded(child: c < riga.length ? _Cifra(riga[c]) : const SizedBox.shrink()),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Cifra extends StatelessWidget {
+  const _Cifra(this.n);
+  final Numero n;
 
   @override
   Widget build(BuildContext context) {
     final testo = Theme.of(context).textTheme;
     final schema = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(titolo, style: testo.labelMedium?.copyWith(color: schema.onSurfaceVariant)),
-              const SizedBox(height: 4),
-              Text(valore, style: testo.titleMedium?.copyWith(fontFeatures: cifreTabellari, color: colore)),
-              if (nota != null && nota!.isNotEmpty) Text(nota!, style: testo.bodySmall),
-            ],
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            n.titolo,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: testo.labelMedium?.copyWith(color: schema.onSurfaceVariant),
           ),
-        ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              n.valore,
+              style: testo.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: cifreTabellari,
+                color: n.colore ?? schema.onSurface,
+              ),
+            ),
+          ),
+          if (n.nota != null && n.nota!.isNotEmpty)
+            Text(n.nota!, style: testo.bodySmall?.copyWith(color: schema.onSurfaceVariant)),
+        ],
       ),
     );
   }

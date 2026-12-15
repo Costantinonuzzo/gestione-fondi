@@ -228,10 +228,7 @@ class _ProfiloState extends State<Profilo> with Ascolti {
               for (final spazio in _spazi)
                 Card(
                   child: ListTile(
-                    leading: IconaModulo(
-                      spazio.condiviso ? Icons.group_outlined : Icons.person_outline,
-                      colore: spazio.condiviso ? ColoriApp.of(context).viola : ColoriApp.of(context).blu,
-                    ),
+                    leading: IconaModulo(spazio.condiviso ? Icons.group_outlined : Icons.person_outline),
                     title: Text(spazio.condiviso ? spazio.nome : 'Personale'),
                     subtitle: Text(spazio.condiviso ? 'Condiviso' : 'Visibile solo a te'),
                     trailing: spazio.condiviso && spazio.ownerId == sinc.utenteId
@@ -288,7 +285,7 @@ class _ProfiloState extends State<Profilo> with Ascolti {
               if (servizi.banca != null)
                 Card(
                   child: ListTile(
-                    leading: IconaModulo(Icons.account_balance_outlined, colore: ColoriApp.of(context).blu),
+                    leading: IconaModulo(Icons.account_balance_outlined),
                     title: const Text('Collegamento con la banca'),
                     subtitle: const Text('Movimenti automatici dai conti Revolut, in sola lettura'),
                     trailing: const Icon(Icons.chevron_right),
@@ -307,7 +304,7 @@ class _ProfiloState extends State<Profilo> with Ascolti {
                 if (servizi.avvisi != null)
                   Card(
                     child: ListTile(
-                      leading: IconaModulo(Icons.campaign_outlined, colore: ColoriApp.of(context).pesca),
+                      leading: IconaModulo(Icons.campaign_outlined),
                       title: const Text('Avvisi'),
                       subtitle: const Text(
                         'Spese grandi, budget, addebiti doppi, riepilogo della domenica, garanzie e altro',
@@ -327,7 +324,7 @@ class _ProfiloState extends State<Profilo> with Ascolti {
               SezioneVersione(controllo: servizi.aggiornamenti),
               Card(
                 child: ListTile(
-                  leading: IconaModulo(Icons.menu_book_outlined, colore: ColoriApp.of(context).menta),
+                  leading: IconaModulo(Icons.menu_book_outlined),
                   title: const Text('Come iniziare'),
                   subtitle: const Text('La guida all\'app: spazi, conti, movimenti, pianificazione, coppia'),
                   trailing: const Icon(Icons.chevron_right),
@@ -335,11 +332,11 @@ class _ProfiloState extends State<Profilo> with Ascolti {
                 ),
               ),
               RigaSegnalazione(
-                leading: IconaModulo(Icons.feedback_outlined, colore: ColoriApp.of(context).pesca),
+                leading: IconaModulo(Icons.feedback_outlined),
               ),
               Card(
                 child: ListTile(
-                  leading: IconaModulo(Icons.tune, colore: ColoriApp.of(context).viola),
+                  leading: IconaModulo(Icons.tune),
                   title: const Text('Avanzate'),
                   subtitle: const Text('Stato della sincronizzazione, registro degli errori, licenze'),
                   trailing: const Icon(Icons.chevron_right),
@@ -366,7 +363,7 @@ class _SceltaAspetto extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       child: Row(
         children: [
-          IconaModulo(Icons.palette_outlined, colore: ColoriApp.of(context).rosa),
+          IconaModulo(Icons.palette_outlined),
           const SizedBox(width: 16),
           Expanded(child: Text('Aspetto', style: Theme.of(context).textTheme.bodyLarge)),
           ValueListenableBuilder<ThemeMode>(
@@ -414,7 +411,7 @@ class _SceltaAccessibilita extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    IconaModulo(Icons.text_fields, colore: ColoriApp.of(context).menta),
+                    IconaModulo(Icons.text_fields),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text('Dimensione del testo', style: Theme.of(context).textTheme.bodyLarge),
@@ -436,7 +433,7 @@ class _SceltaAccessibilita extends StatelessWidget {
             ),
           ),
           SwitchListTile(
-            secondary: IconaModulo(Icons.contrast, colore: ColoriApp.of(context).blu),
+            secondary: IconaModulo(Icons.contrast),
             title: const Text('Contrasto alto'),
             subtitle: const Text(
               'Testi secondari e bordi più marcati. Si attiva anche quando lo chiede il sistema',
