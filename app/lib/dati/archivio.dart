@@ -23,6 +23,7 @@ import 'rate.dart';
 import 'saldi_banca.dart';
 import 'spendibile.dart';
 import 'condiviso.dart';
+import 'cruscotto.dart';
 import 'coppia.dart';
 import 'etichette.dart';
 import 'patrimonio.dart';
@@ -73,6 +74,7 @@ class Archivio {
   late final cambi = ArchivioCambi(this);
   late final stagionalita = ArchivioStagionalita(this);
   late final fondoEmergenza = ArchivioFondoEmergenza(this);
+  late final cruscotto = ArchivioCruscotto(db);
 
   // ---------------------------------------------------------------- sezione
 

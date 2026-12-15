@@ -13,6 +13,30 @@ extension MovimentiArchivio on Archivio {
     return (spaceId: r.single['space_id'] as String, personale: r.single['tipo'] == 'personale');
   }
 
+  /// Le categorie usate piu' spesso negli ultimi [giorni], per le pastiglie del
+  /// nuovo movimento: prima le piu' usate, a parita' le piu' recenti. Senza
+  /// "Da categorizzare" ed "Entrata varia", che non sono una scelta.
+  Future<List<String>> categorieFrequenti({required bool entrata, int quante = 6, int giorni = 120}) async {
+    final oggi = DateTime.now();
+    final r = await db.getAll(
+      '''
+      SELECT s.category_id AS id, COUNT(*) AS n, MAX(t.data) AS ultima
+      FROM transactions t
+      JOIN transaction_splits s ON s.transaction_id = t.id AND s.deleted_at IS NULL
+      WHERE t.deleted_at IS NULL AND t.tipo <> 'giroconto' AND t.data >= ?
+        AND ${entrata ? 't.importo_cent > 0' : 't.importo_cent < 0'} AND s.category_id IS NOT NULL
+      GROUP BY s.category_id
+      ORDER BY n DESC, ultima DESC
+      LIMIT ?
+    ''',
+      [_data(DateTime(oggi.year, oggi.month, oggi.day - giorni)), quante + categorieDaSmistare.length],
+    );
+    return [
+      for (final x in r)
+        if (!categorieDaSmistare.contains(x['id'])) x['id'] as String,
+    ].take(quante).toList();
+  }
+
   /// Spesa o entrata inserita a mano. [importoCent] e' sempre positivo: il segno
   /// lo decide [entrata]. Senza [categoryId] resta da categorizzare.
   Future<String> creaMovimento({

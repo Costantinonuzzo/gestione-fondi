@@ -45,7 +45,7 @@ COME_INIZIARE = '''
 <p>Spese, entrate e trasferimenti. Arrivano in tre modi, anche insieme.</p>
 <ul>
   <li><strong>Estratto conto:</strong> dalla tua banca esporta i movimenti (Revolut: conto › Estratto conto › Excel o CSV), poi Movimenti › ⋮ › "Importa estratto conto". Con un'altra banca indichi una volta quali colonne sono data, descrizione e importo; l'app se lo ricorda. Quelli già presenti non si duplicano.</li>
-  <li><strong>A mano:</strong> il bottone "Nuovo" per una spesa, un'entrata o un trasferimento tra conti; anche con la foto dello scontrino, che compila l'importo da sola.</li>
+  <li><strong>A mano:</strong> il bottone + apre il foglio "Aggiungi" con spesa, entrata, trasferimento tra conti, scontrino e scadenza. Nella scheda l'importo è in alto e sotto ci sono le categorie che usi di più; la foto dello scontrino compila importo, data e negozio da sola.</li>
   <li><strong>Banca collegata:</strong> movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, da Movimenti › ⋮ › Banca puoi usare la tua applicazione Enable Banking (gratuita, passi guidati) o chiedere l'abilitazione con un tocco. I passi e i tre indirizzi da copiare sono nella pagina <a href="collegamento-banca.html">Collegare la banca</a>.</li>
   <li>Le categorie si assegnano da sole dalle descrizioni; quelle "da smistare" le confermi tu una volta e l'app impara.</li>
   <li>Un prelievo al bancomat è un trasferimento verso i Contanti, non una spesa. Una spesa in valuta si scrive nella sua valuta: l'app la converte al cambio BCE del giorno.</li>
@@ -74,6 +74,8 @@ COME_INIZIARE = '''
 <h2 id="analisi">Analisi e Cruscotto</h2>
 <p>Il Cruscotto dice quanto puoi spendere oggi e come va il mese; l'Analisi guarda indietro e avanti.</p>
 <ul>
+  <li>Il Cruscotto lo componi tu: ⋮ › "Personalizza il cruscotto" (o il bottone in fondo) per accendere, spegnere e spostare i moduli, compresi Prossime scadenze, Budget del mese e Obiettivi di risparmio. "Ripristina" torna com'era all'inizio.</li>
+  <li>Strumenti: nel Cruscotto ne restano 4, quelli con la stella in "Tutti gli strumenti".</li>
   <li>"Quanto posso spendere": saldo disponibile meno le scadenze fino al prossimo stipendio e la quota del piano. Toccandolo vedi il dettaglio e la cifra al giorno.</li>
   <li>Previsione del saldo a fine mese con la fascia di incertezza e la stagionalità del tuo anno; "Com'è andata" confronta la previsione del mese scorso con la realtà.</li>
   <li>Salute finanziaria in 7 indicatori, con lo storico mese per mese e i consigli collegati: ogni consiglio ha un'azione (crea la scadenza, aggiorna l'importo, imposta il budget).</li>
@@ -100,9 +102,9 @@ COME_INIZIARE = '''
 
 <h2 id="esporta">Esportare, 730, garanzie</h2>
 <ul>
-  <li>Cruscotto › Esporta: movimenti in CSV o Excel e il resoconto in PDF per 1, 3, 6 o 12 mesi, per spazio.</li>
-  <li>Cruscotto › Spese 730: farmacia, visite, scuola, sport dei figli e le altre voci detraibili dell'anno, con gli scontrini allegati, da esportare per il commercialista.</li>
-  <li>Cruscotto › Garanzie: ogni acquisto con la scadenza della garanzia e lo scontrino; l'app avvisa prima che scada.</li>
+  <li>Cruscotto › Tutti gli strumenti › Esporta: movimenti in CSV o Excel e il resoconto in PDF per 1, 3, 6 o 12 mesi, per spazio.</li>
+  <li>Cruscotto › Tutti gli strumenti › Spese 730: farmacia, visite, scuola, sport dei figli e le altre voci detraibili dell'anno, con gli scontrini allegati, da esportare per il commercialista.</li>
+  <li>Cruscotto › Tutti gli strumenti › Garanzie: ogni acquisto con la scadenza della garanzia e lo scontrino; l'app avvisa prima che scada.</li>
 </ul>
 
 <h2 id="sicurezza">Sicurezza e dati</h2>
@@ -222,7 +224,7 @@ DOMANDE_ELENCO = '''
 
 <h3>I dati</h3>
 <details><summary>Dove stanno i miei dati?</summary><p>Sul tuo dispositivo e su un server nell'Unione Europea (Supabase), con regole di accesso applicate dal database stesso: ogni persona vede solo i propri spazi. Nessuno li vende, nessuno li analizza. <a href="privacy.html">Informativa sulla privacy</a>.</p></details>
-<details><summary>Posso esportare tutto?</summary><p>Sì: Cruscotto › Esporta per CSV, Excel e PDF; Profilo › Banca e dati › Crea un backup completo, che si reimporta su un dispositivo nuovo.</p></details>
+<details><summary>Posso esportare tutto?</summary><p>Sì: Cruscotto › Tutti gli strumenti › Esporta per CSV, Excel e PDF; Profilo › Banca e dati › Crea un backup completo, che si reimporta su un dispositivo nuovo.</p></details>
 <details><summary>Come cancello l'account?</summary><p>Profilo, riquadro dell'account › Elimina account: scrivi ELIMINA e confermi. È immediato e definitivo. <a href="cancellazione-account.html">Tutti i dettagli</a>.</p></details>
 <details><summary>La foto dello scontrino va su internet?</summary><p>Il testo viene letto sul dispositivo. La foto viene poi salvata nel tuo spazio sul server, per vederla dagli altri tuoi dispositivi; nessun altro la riceve.</p></details>
 
@@ -232,7 +234,7 @@ DOMANDE_ELENCO = '''
 <details><summary>Le categorie sono sbagliate.</summary><p>Correggile una volta: l'app impara la regola e la applica ai movimenti successivi con la stessa descrizione. Le voci "da smistare" sono quelle su cui non è sicura.</p></details>
 <details><summary>Un prelievo al bancomat conta come spesa?</summary><p>No: è un trasferimento verso il conto Contanti. Le spese vere le registri quando spendi i contanti, dalla pagina Contanti o con "Nuovo".</p></details>
 <details><summary>Il saldo del conto collegato non corrisponde a quello della banca.</summary><p>Apri Movimenti › ⋮ › Banca e tocca <strong>Aggiorna ora</strong>: l'app rilegge la banca, scala i pagamenti in attesa come fa Revolut e, se resta una differenza, si allinea da sola con una correzione visibile tra i movimenti. Se la differenza nasce da un movimento che hai scritto a mano dopo la lettura, tocca <strong>Allinea il saldo</strong>. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
-<details><summary>Posso registrare spese in un'altra valuta?</summary><p>Sì: in "Nuovo movimento" tocca "Pagato in un'altra valuta?". L'importo si converte in euro al cambio della Banca Centrale Europea del giorno e l'originale resta nelle note. Nei viaggi il cambio è già precompilato.</p></details>
+<details><summary>Posso registrare spese in un'altra valuta?</summary><p>Sì: bottone + › Spesa, poi tocca "Pagato in un'altra valuta?". L'importo si converte in euro al cambio della Banca Centrale Europea del giorno e l'originale resta nelle note. Nei viaggi il cambio è già precompilato.</p></details>
 
 <h3>In coppia</h3>
 <details><summary>Cosa vede l'altra persona?</summary><p>Solo lo spazio di coppia: conto in comune, spese condivise, regole di divisione. I tuoi conti personali e i loro movimenti non arrivano mai sul suo dispositivo.</p></details>

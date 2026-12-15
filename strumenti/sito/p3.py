@@ -3,6 +3,16 @@ from p2 import DOMANDE_ELENCO
 # Le novita' versione per versione: sezione in fondo a Scarica (scarica.html#novita)
 NOVITA = '''
 
+<h3>15 dicembre 2026 <span class="etichetta">interfaccia più pulita</span></h3>
+<ul>
+  <li><strong>Cruscotto su misura</strong>: ⋮ › "Personalizza il cruscotto" per scegliere quali moduli vedere e in che ordine. Nuovi moduli Prossime scadenze, Budget del mese e Obiettivi di risparmio.</li>
+  <li><strong>Strumenti preferiti</strong>: nel Cruscotto 4 strumenti scelti con la stella, tutti gli altri in "Tutti gli strumenti", divisi in gruppi.</li>
+  <li><strong>Bottone +</strong>: un foglio unico per spesa, entrata, trasferimento, scontrino e scadenza. La nuova spesa ha l'importo grande in alto e le categorie che usi di più da toccare.</li>
+  <li><strong>Colori con un significato</strong>: icone in un solo tono; il rosso resta per le spese, il verde per le entrate, l'ambra per gli avvisi.</li>
+  <li><strong>Elenchi raggruppati</strong>: conti, scadenze, budget e impostazioni in un riquadro unico, con le righe divise da una linea.</li>
+  <li><strong>Movimenti più ordinati</strong>: filtri dentro la casella di ricerca, Tutto/Personale/Coppia nella pastiglia in alto, Banca, Importa, Amici e Garanzie nel menu ⋮ con le scritte.</li>
+</ul>
+
 <h3>14–15 dicembre 2026 <span class="etichetta">fino alla versione 134</span></h3>
 <ul>
   <li><strong>Dati cifrati sul dispositivo</strong>: il database dell'app su telefono e PC è cifrato con una chiave custodita dal sistema; la conversione avviene da sola al primo avvio.</li>
@@ -99,7 +109,7 @@ ASSISTENZA = '''
 <ul>
   <li><strong>Password dimenticata</strong>: dalla pagina di accesso, "Password dimenticata" manda un codice via email.</li>
   <li><strong>Cancellare l'account</strong>: Profilo, riquadro dell'account › Elimina account, oppure le <a href="cancellazione-account.html">istruzioni senza l'app</a>.</li>
-  <li><strong>Esportare i dati</strong>: Cruscotto › Esporta e Profilo › Banca e dati › Crea un backup completo.</li>
+  <li><strong>Esportare i dati</strong>: Cruscotto › Tutti gli strumenti › Esporta e Profilo › Banca e dati › Crea un backup completo.</li>
 </ul>
 
 <h2>Se non riesci ad aprire l'app</h2>

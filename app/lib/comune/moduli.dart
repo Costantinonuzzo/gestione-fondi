@@ -35,7 +35,8 @@ class TitoloGruppo extends StatelessWidget {
           if (azione != null)
             TextButton(
               onPressed: onAzione,
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              // bersaglio da 48 punti anche dove la densita' e' compatta
+              style: TextButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
               child: Text(azione!),
             ),
         ],
@@ -124,9 +125,11 @@ class Scorciatoia {
 }
 
 /// Griglia di scorciatoie: quattro per riga sul telefono, di più su schermi larghi.
+/// Con [unaRiga] tutte le voci stanno in una riga sola (i preferiti del Cruscotto).
 class GrigliaScorciatoie extends StatelessWidget {
-  const GrigliaScorciatoie({super.key, required this.voci});
+  const GrigliaScorciatoie({super.key, required this.voci, this.unaRiga = false});
   final List<Scorciatoia> voci;
+  final bool unaRiga;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +139,7 @@ class GrigliaScorciatoie extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
         child: LayoutBuilder(
           builder: (context, vincoli) {
-            final perRiga = (vincoli.maxWidth / 78).floor().clamp(3, 8);
+            final perRiga = unaRiga ? voci.length : (vincoli.maxWidth / 78).floor().clamp(3, 8);
             final larghezza = vincoli.maxWidth / perRiga;
             return Wrap(
               children: [
@@ -154,13 +157,20 @@ class GrigliaScorciatoie extends StatelessWidget {
                             children: [
                               IconaModulo(v.icona, dimensione: 46),
                               const SizedBox(height: 6),
-                              Text(
-                                v.nome,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: testo.labelMedium?.copyWith(height: 1.2),
-                              ),
+                              // una parola sola non si spezza a meta' ("Patrimoni-o"): si rimpicciolisce
+                              if (v.nome.contains(' '))
+                                Text(
+                                  v.nome,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: testo.labelMedium?.copyWith(height: 1.2),
+                                )
+                              else
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(v.nome, maxLines: 1, style: testo.labelMedium?.copyWith(height: 1.2)),
+                                ),
                             ],
                           ),
                         ),

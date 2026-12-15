@@ -49,8 +49,8 @@ const guidaComeIniziare = <VoceGuida>[
     [
       'Estratto conto: dalla tua banca esporta i movimenti (Revolut: conto > Estratto conto > Excel o '
           'CSV), poi Movimenti > menu ⋮ > "Importa estratto conto". Quelli già presenti non si duplicano.',
-      'A mano: il bottone "Nuovo" per una spesa, un\'entrata o un trasferimento tra conti; anche con '
-          'la foto dello scontrino.',
+      'A mano: il bottone + apre "Aggiungi" con spesa, entrata, trasferimento tra conti, scontrino e '
+          'scadenza. Nella nuova spesa le categorie che usi di più sono già lì da toccare.',
       'Banca collegata: movimenti automatici in sola lettura. Se per il tuo conto non è ancora '
           'abilitato, da Movimenti > menu ⋮ > Banca puoi usare la tua applicazione Enable Banking (gratuita per '
           'i propri conti, con i passi guidati) oppure chiedere l\'abilitazione con un tocco.',
@@ -76,6 +76,8 @@ const guidaComeIniziare = <VoceGuida>[
     Icons.insights_outlined,
     'Il Cruscotto dice quanto puoi spendere oggi e come va il mese; l\'Analisi guarda indietro e avanti.',
     [
+      'Il Cruscotto lo componi tu: menu ⋮ > "Personalizza il cruscotto" per accendere, spegnere e '
+          'spostare i moduli. Gli strumenti nel Cruscotto sono 4: gli altri in "Tutti gli strumenti".',
       '"Quanto posso spendere": saldo disponibile meno le scadenze fino al prossimo stipendio e il piano.',
       'Previsione del saldo a fine mese con la fascia di incertezza e la stagionalità del tuo anno.',
       'Salute finanziaria in 7 indicatori, con lo storico mese per mese e i consigli.',
