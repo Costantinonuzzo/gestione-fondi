@@ -667,6 +667,7 @@ class SezioneAvvisi extends StatefulWidget {
 class _SezioneAvvisiState extends State<SezioneAvvisi> {
   SoglieAvvisi? _soglie;
   bool _sfondo = true;
+  Future<void> _salvataggio = Future.value();
 
   static const _grandi = [0, 5000, 10000, 15000, 20000, 30000, 50000];
   static const _cointestato = [0, 2000, 5000, 10000, 20000];
@@ -704,23 +705,26 @@ class _SezioneAvvisiState extends State<SezioneAvvisi> {
   }) async {
     final servizi = Servizi.of(context);
     final s = _soglie!;
-    await servizi.archivio.avvisi.impostaSoglie(
-      SoglieAvvisi(
-        nuoviMovimenti: nuovi ?? s.nuoviMovimenti,
-        spesaGrandeCent: grande ?? s.spesaGrandeCent,
-        cointestatoCent: cointestato ?? s.cointestatoCent,
-        addebitiDoppi: doppi ?? s.addebitiDoppi,
-        budget: budget ?? s.budget,
-        resocontoCoppia: coppia ?? s.resocontoCoppia,
-        riepilogoSettimana: settimana ?? s.riepilogoSettimana,
-        amici: amici ?? s.amici,
-        garanzie: garanzie ?? s.garanzie,
-        risparmi: risparmi ?? s.risparmi,
-        riepilogoMese: meseFinito ?? s.riepilogoMese,
-      ),
+    final nuove = SoglieAvvisi(
+      nuoviMovimenti: nuovi ?? s.nuoviMovimenti,
+      spesaGrandeCent: grande ?? s.spesaGrandeCent,
+      cointestatoCent: cointestato ?? s.cointestatoCent,
+      addebitiDoppi: doppi ?? s.addebitiDoppi,
+      budget: budget ?? s.budget,
+      resocontoCoppia: coppia ?? s.resocontoCoppia,
+      riepilogoSettimana: settimana ?? s.riepilogoSettimana,
+      amici: amici ?? s.amici,
+      garanzie: garanzie ?? s.garanzie,
+      risparmi: risparmi ?? s.risparmi,
+      riepilogoMese: meseFinito ?? s.riepilogoMese,
     );
+    // subito sullo schermo; i salvataggi vanno in fila, cosi' due tocchi
+    // ravvicinati non si sovrascrivono a vicenda
+    setState(() => _soglie = nuove);
+    final salvataggio = _salvataggio.then((_) => servizi.archivio.avvisi.impostaSoglie(nuove));
+    _salvataggio = salvataggio.catchError((Object _) {});
+    await salvataggio;
     await servizi.avvisi?.canale.chiediPermesso();
-    await _carica();
   }
 
   Future<void> _cambiaSfondo(bool attivo) async {

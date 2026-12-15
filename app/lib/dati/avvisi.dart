@@ -61,19 +61,26 @@ class ArchivioAvvisi {
     );
   }
 
-  Future<void> impostaSoglie(SoglieAvvisi s) async {
-    await _scrivi(_nuovi, s.nuoviMovimenti ? '1' : '0');
-    await _scrivi(_grande, '${s.spesaGrandeCent}');
-    await _scrivi(_cointestato, '${s.cointestatoCent}');
-    await _scrivi(_doppi, s.addebitiDoppi ? '1' : '0');
-    await _scrivi(_budget, s.budget ? '1' : '0');
-    await _scrivi(_coppia, s.resocontoCoppia ? '1' : '0');
-    await _scrivi(_settimana, s.riepilogoSettimana ? '1' : '0');
-    await _scrivi(_amici, s.amici ? '1' : '0');
-    await _scrivi(_garanzie, s.garanzie ? '1' : '0');
-    await _scrivi(_risparmi, s.risparmi ? '1' : '0');
-    await _scrivi(_meseFinito, s.riepilogoMese ? '1' : '0');
-  }
+  /// Tutte le soglie in una sola transazione: un cambio veloce dopo l'altro
+  /// non lascia mai le impostazioni a meta'.
+  Future<void> impostaSoglie(SoglieAvvisi s) => archivio.db.writeTransaction((tx) async {
+    for (final (chiave, valore) in [
+      (_nuovi, s.nuoviMovimenti ? '1' : '0'),
+      (_grande, '${s.spesaGrandeCent}'),
+      (_cointestato, '${s.cointestatoCent}'),
+      (_doppi, s.addebitiDoppi ? '1' : '0'),
+      (_budget, s.budget ? '1' : '0'),
+      (_coppia, s.resocontoCoppia ? '1' : '0'),
+      (_settimana, s.riepilogoSettimana ? '1' : '0'),
+      (_amici, s.amici ? '1' : '0'),
+      (_garanzie, s.garanzie ? '1' : '0'),
+      (_risparmi, s.risparmi ? '1' : '0'),
+      (_meseFinito, s.riepilogoMese ? '1' : '0'),
+    ]) {
+      await tx.execute('DELETE FROM impostazioni WHERE id = ?', [chiave]);
+      await tx.execute('INSERT INTO impostazioni (id, valore) VALUES (?, ?)', [chiave, valore]);
+    }
+  });
 
   /// Riepiloghi dei viaggi in corso o finiti da al massimo una settimana (per gli avvisi del budget).
   Future<List<RiepilogoViaggio>> viaggiDaControllare() async {
