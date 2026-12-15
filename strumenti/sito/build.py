@@ -7,13 +7,13 @@
 # Controllo della resa e delle interazioni (serve Playwright): node strumenti/sito/controlla.js
 import os, re, html, json, unicodedata
 from html.parser import HTMLParser
-from pagine import PAGINE
+from pagine import PAGINE, RIMANDI
 
 SITO = 'https://costantinonuzzo.github.io/gestione-fondi/'
-NAV = [('funzioni.html', 'Funzioni'), ('scarica.html', 'Scarica'), ('come-iniziare.html', 'Come iniziare'),
-       ('calcoli.html', 'Calcoli'), ('domande.html', 'Domande'), ('novita.html', 'Novità'), ('assistenza.html', 'Assistenza')]
+NAV = [('funzioni.html', 'Funzioni'), ('come-iniziare.html', 'Guida'), ('collegamento-banca.html', 'Banca'),
+       ('calcoli.html', 'Calcoli'), ('scarica.html', 'Scarica'), ('assistenza.html', 'Aiuto')]
 # pagine lunghe: l'indice delle sezioni sta a lato (sul PC) e segue la lettura
-CON_INDICE = {'funzioni.html', 'come-iniziare.html', 'collegamento-banca.html', 'domande.html',
+CON_INDICE = {'funzioni.html', 'come-iniziare.html', 'collegamento-banca.html',
               'privacy.html', 'termini.html', 'assistenza.html', 'scarica.html', 'calcoli.html'}
 
 ICONE = {
@@ -123,7 +123,7 @@ def json_ld(nome, titolo, descrizione, corpo):
             'downloadUrl': 'https://github.com/Costantinonuzzo/gestione-fondi/releases/latest',
         })
     domande = re.findall(r'<details[^>]*><summary>(.*?)</summary>(.*?)</details>', corpo, flags=re.S)
-    if nome == 'domande.html' and domande:
+    if nome == 'assistenza.html' and domande:
         dati.append({
             '@context': 'https://schema.org', '@type': 'FAQPage',
             'mainEntity': [{'@type': 'Question', 'name': solo_testo(q),
@@ -185,11 +185,11 @@ def pagina(nome, titolo, descrizione, corpo, largo=False):
 </main>
 <footer class="sito">
   <div class="contenitore">
-    <a href="privacy.html">Privacy</a>
-    <a href="termini.html">Termini di servizio</a>
-    <a href="cancellazione-account.html">Cancellazione dell'account</a>
-    <a href="collegamento-banca.html">Collegamento con la banca</a>
-    <a href="https://github.com/Costantinonuzzo/gestione-fondi">Codice su GitHub</a>
+    <nav class="colonne-piede" aria-label="Altre pagine">
+      <div><strong>App</strong><a href="funzioni.html">Funzioni</a><a href="come-iniziare.html">Guida</a><a href="scarica.html">Scarica</a><a href="scarica.html#novita">Novità</a><a href="calcoli.html">Calcoli</a></div>
+      <div><strong>Aiuto</strong><a href="assistenza.html#domande">Domande frequenti</a><a href="assistenza.html#segnala">Segnala un problema</a><a href="collegamento-banca.html">Collegare la banca</a><a href="https://github.com/Costantinonuzzo/gestione-fondi">Codice su GitHub</a></div>
+      <div><strong>Note legali</strong><a href="privacy.html">Privacy</a><a href="termini.html">Termini di servizio</a><a href="cancellazione-account.html">Cancellazione dell'account</a></div>
+    </nav>
     <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
   </div>
 </footer>
@@ -197,10 +197,29 @@ def pagina(nome, titolo, descrizione, corpo, largo=False):
 <dialog id="ricerca" class="ricerca" aria-label="Cerca nel sito">
   <div class="ricerca-testa">{ICONE['cerca']}<input type="search" placeholder="Cerca nel sito…" aria-label="Cerca nel sito" autocomplete="off"><kbd>Esc</kbd><button class="chiudi" type="button" aria-label="Chiudi">{ICONE['chiudi']}</button></div>
   <ol class="risultati" aria-live="polite"></ol>
-  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, domande e pagine.</span></div>
+  <div class="ricerca-piede"><span><kbd>↑</kbd> <kbd>↓</kbd> per scorrere</span><span><kbd>Invio</kbd> per aprire</span><span>Cerca tra funzioni, guida, banca, domande e pagine.</span></div>
 </dialog>
 {luce}
 <script src="sito.js" defer></script>
+</body>
+</html>
+'''
+
+def rimando(nome, titolo, dove, ancora):
+    """Pagina spostata: rimanda alla nuova posizione, portando dietro l'ancora se c'e'."""
+    return f'''<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(titolo)} · Gestione Fondi</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="{SITO}{dove}">
+<script>location.replace('{dove}' + (location.hash || '{ancora}'))</script>
+<meta http-equiv="refresh" content="0; url={dove}{ancora}">
+</head>
+<body>
+<p>Questa pagina si è spostata: <a href="{dove}{ancora}">continua qui</a>.</p>
 </body>
 </html>
 '''
@@ -215,6 +234,9 @@ if __name__ == '__main__':
         nomi.append(nome)
         if nome != '404.html':
             ricerca += voci_ricerca(nome, titolo, prepara(corpo))
+    for nome, titolo, dove, ancora in RIMANDI:
+        with open(os.path.join(out, nome), 'w', encoding='utf-8') as f:
+            f.write(rimando(nome, titolo, dove, ancora))
     with open(os.path.join(out, 'ricerca.js'), 'w', encoding='utf-8') as f:
         f.write('// Indice della ricerca interna, generato da strumenti/sito/build.py\n')
         f.write('window.RICERCA=' + json.dumps(ricerca, ensure_ascii=False, separators=(',', ':')) + ';\n')
@@ -232,4 +254,4 @@ if __name__ == '__main__':
         f.write('</urlset>\n')
     with open(os.path.join(out, 'robots.txt'), 'w', encoding='utf-8') as f:
         f.write(f'User-agent: *\nAllow: /\nSitemap: {SITO}sitemap.xml\n')
-    print('pagine:', ', '.join(nomi), '| voci di ricerca:', len(ricerca))
+    print('pagine:', ', '.join(nomi), '| rimandi:', ', '.join(r[0] for r in RIMANDI), '| voci di ricerca:', len(ricerca))

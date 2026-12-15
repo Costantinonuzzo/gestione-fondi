@@ -1,10 +1,19 @@
 # -*- coding: utf-8 -*-
+from p2 import DOMANDE_ELENCO
+# Le novita' versione per versione: sezione in fondo a Scarica (scarica.html#novita)
 NOVITA = '''
-<h1>Novità</h1>
-<p class="data">Cosa è cambiato, versione dopo versione. Il numero della versione è in Profilo › App; l'elenco completo dei file è nella <a href="https://github.com/Costantinonuzzo/gestione-fondi/releases">pagina delle release</a>.</p>
-<div class="nota" id="ultime-release" hidden><p><strong>Ultime versioni pubblicate</strong> (da GitHub, in tempo reale)</p><ul></ul></div>
 
-<h2>12 dicembre 2026 <span class="etichetta">versioni 98–106</span></h2>
+<h3>14–15 dicembre 2026 <span class="etichetta">fino alla versione 134</span></h3>
+<ul>
+  <li><strong>Dati cifrati sul dispositivo</strong>: il database dell'app su telefono e PC è cifrato con una chiave custodita dal sistema; la conversione avviene da sola al primo avvio.</li>
+  <li><strong>Cancellazione dell'account</strong> in un solo passaggio sul server, foto degli scontrini comprese.</li>
+  <li><strong>Avvisi</strong>: gli interruttori rispondono subito e non si annullano più toccandoli in fretta.</li>
+  <li><strong>Widget</strong> del telefono aggiornato alla nuova versione della sua libreria.</li>
+  <li>Controlli automatici più completi e due volte più veloci, codice delle schermate più ordinato.</li>
+  <li><strong>Sito</strong> riorganizzato: menu più corto, una pagina per la banca con i tre indirizzi da copiare, domande e assistenza in Aiuto.</li>
+</ul>
+
+<h3>12 dicembre 2026 <span class="etichetta">versioni 98–106</span></h3>
 <ul>
   <li><strong>Scollega</strong> può togliere anche i movimenti arrivati dalla banca, per quando il collegamento ha letto il conto sbagliato. La pagina della propria applicazione Enable Banking mostra i tre indirizzi da copiare (ritorno, privacy, termini).</li>
   <li><strong>Movimenti in attesa come su Revolut</strong>: un pagamento in attesa viene scalato subito dal saldo e compare tra i movimenti con la clessidra; quando la banca lo contabilizza diventa definitivo (categoria ed etichette restano), se non va a buon fine sparisce e i soldi rientrano. Il saldo dell'app è quello della carta, con le differenze corrette da sole a ogni lettura.</li>
@@ -14,7 +23,7 @@ NOVITA = '''
   <li><strong>Saldo della banca</strong>: l'app si allinea ai soli movimenti contabilizzati (le banche che danno il saldo disponibile avevano già tolto i pagamenti in attesa, che poi venivano tolti due volte), mostra "Saldo della banca" sotto ogni conto collegato, corregge da sola le differenze quando non ci sono voci in attesa e altrimenti le segnala nel Cruscotto con "Allinea il saldo".</li>
 </ul>
 
-<h2>11 dicembre 2026 <span class="etichetta">versioni 92–97</span></h2>
+<h3>11 dicembre 2026 <span class="etichetta">versioni 92–97</span></h3>
 <ul>
   <li><strong>Primo avvio guidato</strong> in quattro passi e guida "Come iniziare" nell'app e sul sito.</li>
   <li><strong>Prestazioni</strong> controllate con 2, 5 e 10 anni di movimenti: tutte le schermate sotto i due secondi, calcoli sotto il mezzo secondo. Corrette 24 interrogazioni lente.</li>
@@ -23,7 +32,7 @@ NOVITA = '''
   <li><strong>Revisione</strong> di tutto il lavoro del 10 dicembre: 17 correzioni, dalla cancellazione dell'account con spese condivise ai dettagli delle schermate.</li>
 </ul>
 
-<h2>10 dicembre 2026 <span class="etichetta">versioni 71–91</span></h2>
+<h3>10 dicembre 2026 <span class="etichetta">versioni 71–91</span></h3>
 <ul>
   <li><strong>Quanto posso spendere</strong>, previsione con la fascia di incertezza e "Com'è andata", Salute finanziaria in sette indicatori con lo storico.</li>
   <li><strong>Acquisti a rate</strong>, rincari più completi (bollette più alte del solito, confronto con l'anno scorso), budget con "non assegnato".</li>
@@ -35,7 +44,7 @@ NOVITA = '''
   <li><strong>Contanti</strong>: saldo del portafoglio, prelievi, prestiti dati e resi.</li>
 </ul>
 
-<h2>9 dicembre 2026 <span class="etichetta">versioni 47–70</span></h2>
+<h3>9 dicembre 2026 <span class="etichetta">versioni 47–70</span></h3>
 <ul>
   <li><strong>Grafica nuova</strong>: blu e viola pastello, cinque aree, cose importanti davanti e dettagli tecnici nelle impostazioni.</li>
   <li><strong>Garanzie, viaggi, amici e rimborsi</strong>, spese per il 730.</li>
@@ -44,7 +53,7 @@ NOVITA = '''
   <li>Il codice diventa pubblico su GitHub.</li>
 </ul>
 
-<h2>7–8 dicembre 2026 <span class="etichetta">versioni 1–46</span></h2>
+<h3>7–8 dicembre 2026 <span class="etichetta">versioni 1–46</span></h3>
 <ul>
   <li>Nascita dell'app: accesso, sincronizzazione tra dispositivi, spazio di coppia con inviti, importazione dell'estratto Revolut.</li>
   <li>250 sottocategorie con l'assegnazione automatica, scadenze e ricorrenze riconosciute dai movimenti in 25 settori, grafici del Cruscotto, esportazione in Excel, obiettivi, budget, consigli, promemoria.</li>
@@ -52,11 +61,12 @@ NOVITA = '''
 </ul>
 '''
 
+# La pagina Aiuto: segnalare un problema, domande frequenti, account e dati
 ASSISTENZA = '''
-<h1>Assistenza</h1>
-<p class="data">Gestione Fondi è un progetto personale: l'assistenza la fa chi sviluppa l'app, nel tempo che ha. Le segnalazioni vengono lette tutte.</p>
+<h1>Aiuto</h1>
+<p class="data">Le risposte alle domande più comuni e come chiedere aiuto. Gestione Fondi è un progetto personale: l'assistenza la fa chi sviluppa l'app, nel tempo che ha, e le segnalazioni vengono lette tutte.</p>
 
-<h2>Qualcosa non funziona</h2>
+<h2 id="segnala">Segnala un problema</h2>
 <ol class="passi">
   <li>Nell'app apri <strong>Profilo › App › Segnala un problema</strong>.</li>
   <li>Racconta <strong>cosa è successo</strong> e, se vuoi, <strong>cosa ti aspettavi</strong>. Più dettagli ci sono (quale schermata, quale movimento o conto, cosa hai toccato), prima si trova la causa.</li>
@@ -65,10 +75,12 @@ ASSISTENZA = '''
 </ol>
 <div class="nota"><p>Preferisci scrivere altrove? <strong>"Copia il testo"</strong> prepara lo stesso contenuto da incollare in un'email o in una chat.</p></div>
 
+<h2 id="domande">Domande frequenti</h2>
+''' + DOMANDE_ELENCO + '''
 <h2>Prima di segnalare</h2>
 <ul>
-  <li>Controlla di avere l'<strong>ultima versione</strong>: Profilo › App mostra il numero e avvisa se c'è una versione nuova. Molti problemi sono già corretti nelle <a href="novita.html">versioni recenti</a>.</li>
-  <li>Dai un'occhiata alle <a href="domande.html">domande frequenti</a> e alla <a href="come-iniziare.html">guida</a>.</li>
+  <li>Controlla di avere l'<strong>ultima versione</strong>: Profilo › App mostra il numero e avvisa se c'è una versione nuova. Molti problemi sono già corretti nelle <a href="scarica.html#novita">versioni recenti</a>.</li>
+  <li>Dai un'occhiata alle <a href="#domande">domande frequenti</a> qui sopra e alla <a href="come-iniziare.html">guida</a>.</li>
   <li>Problemi di sincronizzazione? Profilo › Avanzate mostra lo stato e le modifiche in attesa; "Senza connessione" nella guida spiega cosa aspettarsi.</li>
 </ul>
 
@@ -81,13 +93,13 @@ ASSISTENZA = '''
 <p>Le segnalazioni stanno sul server dell'app, nell'Unione Europea, e servono solo a capire e correggere il problema. <a href="privacy.html">Informativa sulla privacy</a>.</p>
 
 <h2>Richieste e idee</h2>
-<p>Anche una proposta o una domanda può passare da "Segnala un problema": non è solo per gli errori. Se vuoi collegare la tua banca, scrivi quale: <a href="collegamento-banca.html">il collegamento diretto è su richiesta</a>.</p>
+<p>Anche una proposta o una domanda può passare da "Segnala un problema": non è solo per gli errori. Per collegare la tua banca la strada più rapida è <a href="collegamento-banca.html#chiave-propria">la tua applicazione Enable Banking</a>; in alternativa scrivi quale banca vuoi usare.</p>
 
 <h2>Account e dati</h2>
 <ul>
   <li><strong>Password dimenticata</strong>: dalla pagina di accesso, "Password dimenticata" manda un codice via email.</li>
-  <li><strong>Cancellare l'account</strong>: Profilo › Elimina account, oppure le <a href="cancellazione-account.html">istruzioni senza l'app</a>.</li>
-  <li><strong>Esportare i dati</strong>: Cruscotto › Esporta e Profilo › Backup.</li>
+  <li><strong>Cancellare l'account</strong>: Profilo, riquadro dell'account › Elimina account, oppure le <a href="cancellazione-account.html">istruzioni senza l'app</a>.</li>
+  <li><strong>Esportare i dati</strong>: Cruscotto › Esporta e Profilo › Banca e dati › Crea un backup completo.</li>
 </ul>
 
 <h2>Se non riesci ad aprire l'app</h2>
@@ -218,5 +230,5 @@ CANCELLAZIONE = '''
 
 NON_TROVATA = '''
 <h1>Pagina non trovata</h1>
-<p>L'indirizzo che hai aperto non esiste o è cambiato. Prova dalla <a href="index.html">pagina iniziale</a>, dalla <a href="come-iniziare.html">guida</a> o dalle <a href="domande.html">domande frequenti</a>.</p>
+<p>L'indirizzo che hai aperto non esiste o è cambiato. Prova dalla <a href="index.html">pagina iniziale</a>, dalla <a href="come-iniziare.html">guida</a> o dalla pagina <a href="assistenza.html">Aiuto</a>.</p>
 '''
