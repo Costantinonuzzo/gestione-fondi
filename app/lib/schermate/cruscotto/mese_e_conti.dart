@@ -8,13 +8,11 @@ class _RiepilogoMese extends StatefulWidget {
   State<_RiepilogoMese> createState() => _RiepilogoMeseState();
 }
 
-class _RiepilogoMeseState extends State<_RiepilogoMese> {
+class _RiepilogoMeseState extends State<_RiepilogoMese> with Ascolti {
   static final _formatoMese = DateFormat('MMMM yyyy', 'it_IT');
   DateTime _mese = DateTime(DateTime.now().year, DateTime.now().month);
 
   // ascoltati qui (non con StreamBuilder): questo riquadro sta in una ListView
-  final _ascolti = <StreamSubscription<Object?>>[];
-  StreamSubscription<Object?>? _ascoltoTotali, _ascoltoSpese;
   TotaliMese _totali = TotaliMese(0, 0);
   Map<String?, int> _spese = const {};
   List<(DateTime, TotaliMese)> _andamento = const [];
@@ -23,28 +21,20 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_ascolti.isNotEmpty) return;
     final archivio = Servizi.of(context).archivio;
-    _ascolti
-      ..add(archivio.categorie().listen((a) => setState(() => _albero = a)))
-      ..add(archivio.andamento().listen((a) => setState(() => _andamento = a)));
-    _ascoltaMese();
+    ascolta('categorie', archivio.categorie, (a) => _albero = a);
+    ascolta('andamento', archivio.andamento, (a) => _andamento = a);
+    if (!_meseAscoltato) _ascoltaMese();
   }
 
+  bool _meseAscoltato = false;
+
+  /// Totali e spese del mese scelto: cambiando mese si chiudono quelli di prima.
   void _ascoltaMese() {
+    _meseAscoltato = true;
     final archivio = Servizi.of(context).archivio;
-    _ascoltoTotali?.cancel();
-    _ascoltoSpese?.cancel();
-    _ascoltoTotali = archivio.totaliMese(_mese).listen((t) => setState(() => _totali = t));
-    _ascoltoSpese = archivio.spesePerCategoria(_mese).listen((s) => setState(() => _spese = s));
-  }
-
-  @override
-  void dispose() {
-    for (final a in [..._ascolti, _ascoltoTotali, _ascoltoSpese]) {
-      a?.cancel();
-    }
-    super.dispose();
+    riascolta('totali', archivio.totaliMese(_mese), (t) => _totali = t);
+    riascolta('spese', archivio.spesePerCategoria(_mese), (s) => _spese = s);
   }
 
   bool get _meseCorrente {

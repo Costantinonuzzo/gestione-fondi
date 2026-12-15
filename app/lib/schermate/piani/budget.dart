@@ -8,10 +8,7 @@ class _Budget extends StatefulWidget {
   State<_Budget> createState() => _BudgetState();
 }
 
-class _BudgetState extends State<_Budget> {
-  StreamSubscription<List<Spazio>>? _ascoltoSpazi;
-  StreamSubscription<AlberoCategorie>? _ascoltoAlbero;
-  StreamSubscription<BudgetMese>? _ascoltoBudget;
+class _BudgetState extends State<_Budget> with Ascolti {
   List<Spazio>? _spazi;
   AlberoCategorie? _albero;
   String? _spazio;
@@ -26,40 +23,27 @@ class _BudgetState extends State<_Budget> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final archivio = Servizi.of(context).archivio;
-    _ascoltoAlbero ??= archivio.categorie().listen((a) => setState(() => _albero = a));
-    _ascoltoSpazi ??= archivio.spazi().listen((s) {
-      setState(() => _spazi = s);
-      if (_spazio == null || !s.any((x) => x.id == _spazio)) _scegliSpazio(s.firstOrNull?.id);
+    ascolta('categorie', archivio.categorie, (a) => _albero = a);
+    ascolta('spazi', archivio.spazi, (s) {
+      _spazi = s;
+      if (_spazio == null || !s.any((x) => x.id == _spazio)) _impostaSpazio(s.firstOrNull?.id);
     });
   }
 
-  void _scegliSpazio(String? id) {
-    _ascoltoBudget?.cancel();
-    setState(() {
-      _spazio = id;
-      _budget = null;
-      _assegnazione = null;
-      _senzaLimite = null;
-      _suggerimenti = id == null ? null : _piani.suggerimenti(id);
-    });
-    if (id != null) {
-      _ascoltoBudget = _piani.budget(id).listen((b) {
-        if (!mounted) return;
-        setState(() {
-          _budget = b;
-          _assegnazione = _piani.assegnazione(id, budget: b);
-          _senzaLimite = _piani.senzaLimite(id);
-        });
-      });
-    }
-  }
+  void _scegliSpazio(String? id) => setState(() => _impostaSpazio(id));
 
-  @override
-  void dispose() {
-    _ascoltoSpazi?.cancel();
-    _ascoltoAlbero?.cancel();
-    _ascoltoBudget?.cancel();
-    super.dispose();
+  /// Cambia lo spazio del budget e ne ascolta i limiti (da chiamare dentro setState).
+  void _impostaSpazio(String? id) {
+    _spazio = id;
+    _budget = null;
+    _assegnazione = null;
+    _senzaLimite = null;
+    _suggerimenti = id == null ? null : _piani.suggerimenti(id);
+    riascolta('budget', id == null ? const Stream<BudgetMese>.empty() : _piani.budget(id), (b) {
+      _budget = b;
+      _assegnazione = _piani.assegnazione(id!, budget: b);
+      _senzaLimite = _piani.senzaLimite(id);
+    });
   }
 
   Future<void> _aggiungi({Categoria? categoria, int? suggerito}) async {

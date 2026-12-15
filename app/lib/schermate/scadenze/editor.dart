@@ -30,7 +30,7 @@ class _Editor extends StatefulWidget {
   State<_Editor> createState() => _EditorState();
 }
 
-class _EditorState extends State<_Editor> {
+class _EditorState extends State<_Editor> with Ascolti {
   late final Scadenza? e = widget.esistente;
   late final RicorrenzaProposta? p = widget.proposta;
   late final _nome = TextEditingController(text: e?.nome ?? p?.nome ?? '');
@@ -58,7 +58,6 @@ class _EditorState extends State<_Editor> {
   late String? _categoria = e?.categoryId ?? p?.categoryId ?? _idCategoria(_voce?.categoria);
   late final Set<int> _preavviso = {...(e?.giorniPreavviso ?? preavvisoPredefinito)};
   Stream<List<Conto>>? _conti;
-  StreamSubscription<AlberoCategorie>? _ascoltoAlbero;
   AlberoCategorie? _albero;
   String? _errore;
   bool _salvando = false;
@@ -73,13 +72,7 @@ class _EditorState extends State<_Editor> {
     _conti ??= archivio.conti();
     // ascoltato qui e non con uno StreamBuilder: la riga della categoria sta in
     // una ListView e puo' essere ricreata, ascoltando due volte lo stesso flusso
-    _ascoltoAlbero ??= archivio.categorie().listen((a) => setState(() => _albero = a));
-  }
-
-  @override
-  void dispose() {
-    _ascoltoAlbero?.cancel();
-    super.dispose();
+    ascolta('categorie', archivio.categorie, (a) => _albero = a);
   }
 
   /// Id della categoria [chiave], o del ramo sopra se non e' ancora tra quelle

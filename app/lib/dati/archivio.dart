@@ -22,6 +22,7 @@ import 'fondo_emergenza.dart';
 import 'rate.dart';
 import 'saldi_banca.dart';
 import 'spendibile.dart';
+import 'condiviso.dart';
 import 'coppia.dart';
 import 'etichette.dart';
 import 'patrimonio.dart';
@@ -156,7 +157,11 @@ class Archivio {
 
   // ---------------------------------------------------------------- letture
 
-  Stream<List<Spazio>> spazi() => db
+  /// Gli spazi dell'utente (personale e di coppia); una lettura sola per tutte le schermate.
+  Stream<List<Spazio>> spazi() => _spazi.flusso;
+  late final _spazi = FlussoCondiviso(_leggiSpazi);
+
+  Stream<List<Spazio>> _leggiSpazi() => db
       .watch(
         'SELECT id, nome, tipo, owner_id FROM spaces WHERE deleted_at IS NULL '
         "ORDER BY CASE tipo WHEN 'condiviso' THEN 0 ELSE 1 END, nome",
@@ -175,11 +180,13 @@ class Archivio {
     ORDER BY CASE s.tipo WHEN 'condiviso' THEN 0 ELSE 1 END, COALESCE(a.ordine, 0), a.nome
   ''';
 
-  /// Tutti i conti visibili, qualunque sia la sezione.
-  Stream<List<Conto>> conti() => _conti(null);
+  /// Tutti i conti visibili, qualunque sia la sezione (una lettura sola per tutte le schermate).
+  Stream<List<Conto>> conti() => _tuttiIConti.flusso;
+  late final _tuttiIConti = FlussoCondiviso(() => _conti(null));
 
   /// I conti della sezione scelta (per il cruscotto).
-  Stream<List<Conto>> contiDellaSezione() => perSezione(_conti);
+  Stream<List<Conto>> contiDellaSezione() => _contiDellaSezione.flusso;
+  late final _contiDellaSezione = FlussoCondiviso(() => perSezione(_conti));
 
   Stream<List<Conto>> _conti(String? tipoSpazio) => db
       .watch(_sqlConti, parameters: [tipoSpazio, tipoSpazio])
@@ -269,8 +276,12 @@ class Archivio {
         ],
       );
 
-  /// Categorie di sistema e degli spazi dell'utente, senza quelle nascoste.
-  Stream<AlberoCategorie> categorie() => db
+  /// Categorie di sistema e degli spazi dell'utente, senza quelle nascoste
+  /// (una lettura sola per tutte le schermate).
+  Stream<AlberoCategorie> categorie() => _categorie.flusso;
+  late final _categorie = FlussoCondiviso(_leggiCategorie);
+
+  Stream<AlberoCategorie> _leggiCategorie() => db
       .watch('''
         SELECT id, parent_id, livello, tipo, nome, chiave, icona, colore, space_id
         FROM categories
@@ -328,7 +339,10 @@ class Archivio {
 
   /// Entrate, spese e soldi messi da parte nel mese (giroconti esclusi, rimborsi
   /// sottratti dalle uscite).
-  Stream<TotaliMese> totaliMese(DateTime mese) {
+  Stream<TotaliMese> totaliMese(DateTime mese) => _totaliMese.flusso(DateTime(mese.year, mese.month));
+  late final _totaliMese = FlussiCondivisi<DateTime, TotaliMese>(_leggiTotaliMese);
+
+  Stream<TotaliMese> _leggiTotaliMese(DateTime mese) {
     final inizio = DateTime(mese.year, mese.month);
     final fine = DateTime(mese.year, mese.month + 1);
     return perSezione(
@@ -348,7 +362,11 @@ class Archivio {
 
   /// Spesa netta del mese per categoria (uscite meno rimborsi), in valore assoluto.
   /// Esclude le categorie che non contano come spesa (es. versamenti sul salvadanaio).
-  Stream<Map<String?, int>> spesePerCategoria(DateTime mese) {
+  Stream<Map<String?, int>> spesePerCategoria(DateTime mese) =>
+      _spesePerCategoria.flusso(DateTime(mese.year, mese.month));
+  late final _spesePerCategoria = FlussiCondivisi<DateTime, Map<String?, int>>(_leggiSpesePerCategoria);
+
+  Stream<Map<String?, int>> _leggiSpesePerCategoria(DateTime mese) {
     final inizio = DateTime(mese.year, mese.month);
     final fine = DateTime(mese.year, mese.month + 1);
     return perSezione(

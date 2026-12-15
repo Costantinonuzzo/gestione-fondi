@@ -5,6 +5,7 @@ import 'package:fondi_core/fondi_core.dart' show SoglieAvvisi;
 import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' show SyncStatus;
 
+import '../comune/ascolti.dart';
 import '../comune/errori.dart';
 import '../comune/formati.dart';
 import '../comune/moduli.dart';
@@ -37,8 +38,7 @@ class Profilo extends StatefulWidget {
   State<Profilo> createState() => _ProfiloState();
 }
 
-class _ProfiloState extends State<Profilo> {
-  StreamSubscription<List<Spazio>>? _ascoltoSpazi;
+class _ProfiloState extends State<Profilo> with Ascolti {
   List<Spazio> _spazi = const [];
   final _codice = TextEditingController();
   String? _erroreCodice;
@@ -47,12 +47,11 @@ class _ProfiloState extends State<Profilo> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // ascoltato qui: l'elenco sta in una ListView che puo' ricreare le righe
-    _ascoltoSpazi ??= Servizi.of(context).archivio.spazi().listen((s) => setState(() => _spazi = s));
+    ascolta('spazi', Servizi.of(context).archivio.spazi, (s) => _spazi = s);
   }
 
   @override
   void dispose() {
-    _ascoltoSpazi?.cancel();
     _codice.dispose();
     super.dispose();
   }

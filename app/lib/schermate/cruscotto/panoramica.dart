@@ -10,9 +10,8 @@ class _Panoramica extends StatefulWidget {
   State<_Panoramica> createState() => _PanoramicaState();
 }
 
-class _PanoramicaState extends State<_Panoramica> {
+class _PanoramicaState extends State<_Panoramica> with Ascolti {
   static final _formatoMese = DateFormat('MMMM', 'it_IT');
-  final _ascolti = <StreamSubscription<Object?>>[];
   List<Conto>? _conti;
   TotaliMese _totali = TotaliMese(0, 0);
   final _mese = DateTime(DateTime.now().year, DateTime.now().month);
@@ -20,19 +19,9 @@ class _PanoramicaState extends State<_Panoramica> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_ascolti.isNotEmpty) return;
     final archivio = Servizi.of(context).archivio;
-    _ascolti
-      ..add(archivio.contiDellaSezione().listen((c) => setState(() => _conti = c)))
-      ..add(archivio.totaliMese(_mese).listen((t) => setState(() => _totali = t)));
-  }
-
-  @override
-  void dispose() {
-    for (final a in _ascolti) {
-      unawaited(a.cancel());
-    }
-    super.dispose();
+    ascolta('conti', archivio.contiDellaSezione, (c) => _conti = c);
+    ascolta('totali', () => archivio.totaliMese(_mese), (t) => _totali = t);
   }
 
   @override

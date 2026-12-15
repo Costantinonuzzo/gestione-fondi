@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart' show contoSpendibile, tipiNonLiquidi
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/ascolti.dart';
 import '../comune/categorie.dart';
 import '../comune/conti.dart';
 import '../comune/errori.dart';

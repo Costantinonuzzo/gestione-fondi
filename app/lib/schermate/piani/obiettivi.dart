@@ -8,22 +8,13 @@ class _Obiettivi extends StatefulWidget {
   State<_Obiettivi> createState() => _ObiettiviState();
 }
 
-class _ObiettiviState extends State<_Obiettivi> {
-  StreamSubscription<List<Obiettivo>>? _ascolto;
+class _ObiettiviState extends State<_Obiettivi> with Ascolti {
   List<Obiettivo>? _elenco;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _ascolto ??= Servizi.of(context).archivio.piani.obiettivi().listen((o) {
-      if (mounted) setState(() => _elenco = o);
-    });
-  }
-
-  @override
-  void dispose() {
-    _ascolto?.cancel();
-    super.dispose();
+    ascolta('obiettivi', Servizi.of(context).archivio.piani.obiettivi, (o) => _elenco = o);
   }
 
   Future<void> _versa(Obiettivo o, {bool preleva = false}) async {
