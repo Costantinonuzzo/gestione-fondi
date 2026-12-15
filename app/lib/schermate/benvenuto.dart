@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/ascolti.dart';
 import '../comune/conti.dart' show tipiConto;
 import '../comune/errori.dart';
 import '../comune/moduli.dart';
@@ -41,7 +42,7 @@ class PaginaBenvenuto extends StatefulWidget {
   State<PaginaBenvenuto> createState() => _PaginaBenvenutoState();
 }
 
-class _PaginaBenvenutoState extends State<PaginaBenvenuto> {
+class _PaginaBenvenutoState extends State<PaginaBenvenuto> with Ascolti {
   static const _passi = 4;
   var _passo = 0;
   var _modo = _Modo.solo;
@@ -59,19 +60,15 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> {
   var _invitoAccettato = false;
   String? _errore;
   List<Spazio> _spazi = const [];
-  StreamSubscription<List<Spazio>>? _ascolto;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _ascolto ??= Servizi.of(context).archivio.spazi().listen((s) {
-      if (mounted) setState(() => _spazi = s);
-    });
+    ascolta('spazi', Servizi.of(context).archivio.spazi, (s) => _spazi = s);
   }
 
   @override
   void dispose() {
-    _ascolto?.cancel();
     for (final c in [_nomeSpazio, _codice, _nomeConto, _banca, _saldo, _nomeCointestato, _saldoCointestato]) {
       c.dispose();
     }

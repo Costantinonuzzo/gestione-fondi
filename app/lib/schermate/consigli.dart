@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/ascolti.dart';
 import '../comune/formati.dart';
 import '../comune/tema.dart';
 import '../comune/moduli.dart';
@@ -66,22 +67,13 @@ Future<void> _esegui(BuildContext context, Consiglio c) async {
 }
 
 /// Ascolta i consigli finché il widget è montato.
-mixin _AscoltaConsigli<T extends StatefulWidget> on State<T> {
-  StreamSubscription<List<Consiglio>>? _ascolto;
+mixin _AscoltaConsigli<T extends StatefulWidget> on State<T>, Ascolti<T> {
   List<Consiglio>? consigli;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _ascolto ??= Servizi.of(context).archivio.consigli.consigli().listen((c) {
-      if (mounted) setState(() => consigli = c);
-    });
-  }
-
-  @override
-  void dispose() {
-    _ascolto?.cancel();
-    super.dispose();
+    ascolta('consigli', Servizi.of(context).archivio.consigli.consigli, (c) => consigli = c);
   }
 }
 
@@ -93,7 +85,7 @@ class PuntiDiAttenzione extends StatefulWidget {
   State<PuntiDiAttenzione> createState() => _PuntiDiAttenzioneState();
 }
 
-class _PuntiDiAttenzioneState extends State<PuntiDiAttenzione> with _AscoltaConsigli {
+class _PuntiDiAttenzioneState extends State<PuntiDiAttenzione> with Ascolti, _AscoltaConsigli {
   @override
   Widget build(BuildContext context) {
     final elenco = consigli;
@@ -151,7 +143,7 @@ class Consigli extends StatefulWidget {
   State<Consigli> createState() => _ConsigliState();
 }
 
-class _ConsigliState extends State<Consigli> with _AscoltaConsigli {
+class _ConsigliState extends State<Consigli> with Ascolti, _AscoltaConsigli {
   int _nascosti = 0;
 
   @override

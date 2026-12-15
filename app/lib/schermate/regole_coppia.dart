@@ -4,6 +4,7 @@ import 'package:fondi_core/fondi_core.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/ascolti.dart';
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
@@ -24,9 +25,7 @@ class RegoleCoppia extends StatefulWidget {
   State<RegoleCoppia> createState() => _RegoleCoppiaState();
 }
 
-class _RegoleCoppiaState extends State<RegoleCoppia> {
-  StreamSubscription<List<RegolaCoppia>>? _ascolto;
-  StreamSubscription<AlberoCategorie>? _ascoltoAlbero;
+class _RegoleCoppiaState extends State<RegoleCoppia> with Ascolti {
   List<RegolaCoppia> _regole = const [];
   AlberoCategorie? _albero;
   Map<String, String> _scadenze = const {};
@@ -35,28 +34,18 @@ class _RegoleCoppiaState extends State<RegoleCoppia> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final archivio = Servizi.of(context).archivio;
-    _ascolto ??= archivio.coppia.osservaRegole().listen((r) {
-      final mie = [
+    ascolta('regole', archivio.coppia.osservaRegole, (r) {
+      _regole = [
         for (final x in r)
           if (x.spaceId == widget.spaceId) x,
       ];
-      if (mounted) setState(() => _regole = mie);
     });
-    _ascoltoAlbero ??= archivio.categorie().listen((a) {
-      if (mounted) setState(() => _albero = a);
-    });
+    ascolta('categorie', archivio.categorie, (a) => _albero = a);
     unawaited(
       archivio.scadenze.elenco().then((e) {
         if (mounted) setState(() => _scadenze = {for (final s in e) s.id: s.nome});
       }),
     );
-  }
-
-  @override
-  void dispose() {
-    _ascolto?.cancel();
-    _ascoltoAlbero?.cancel();
-    super.dispose();
   }
 
   String _descrivi(RegolaCoppia r) {

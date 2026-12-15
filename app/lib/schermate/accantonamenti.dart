@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/ascolti.dart';
 import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/scadenze.dart';
@@ -21,10 +22,7 @@ class DaMettereDaParte extends StatefulWidget {
   State<DaMettereDaParte> createState() => _DaMettereDaParteState();
 }
 
-class _DaMettereDaParteState extends State<DaMettereDaParte> {
-  StreamSubscription<List<Scadenza>>? _ascoltoScadenze;
-  StreamSubscription<List<Conto>>? _ascoltoConti;
-  StreamSubscription<List<ViaggioPrevisto>>? _ascoltoViaggi;
+class _DaMettereDaParteState extends State<DaMettereDaParte> with Ascolti {
   List<Scadenza>? _scadenze;
   List<ViaggioPrevisto> _viaggi = const [];
   List<Conto> _conti = const [];
@@ -35,18 +33,15 @@ class _DaMettereDaParteState extends State<DaMettereDaParte> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final archivio = Servizi.of(context).archivio;
-    _ascoltoScadenze ??= archivio.scadenze.scadenze().listen((s) {
-      if (mounted) setState(() => _scadenze = s);
-    });
-    _ascoltoConti ??= archivio.conti().listen((c) {
-      if (mounted) setState(() => _conti = c);
-    });
-    _ascoltoViaggi ??= archivio.db
-        .watch('SELECT 1', triggerOnTables: const {'trips', 'transactions', 'transaction_tags', 'tags'})
-        .asyncMap((_) => archivio.viaggi.previsti())
-        .listen((v) {
-          if (mounted) setState(() => _viaggi = v);
-        });
+    ascolta('scadenze', archivio.scadenze.scadenze, (s) => _scadenze = s);
+    ascolta('conti', archivio.conti, (c) => _conti = c);
+    ascolta(
+      'viaggi',
+      () => archivio.db
+          .watch('SELECT 1', triggerOnTables: const {'trips', 'transactions', 'transaction_tags', 'tags'})
+          .asyncMap((_) => archivio.viaggi.previsti()),
+      (v) => _viaggi = v,
+    );
     if (!_contoLetto) {
       _contoLetto = true;
       unawaited(
@@ -55,14 +50,6 @@ class _DaMettereDaParteState extends State<DaMettereDaParte> {
         }),
       );
     }
-  }
-
-  @override
-  void dispose() {
-    _ascoltoScadenze?.cancel();
-    _ascoltoConti?.cancel();
-    _ascoltoViaggi?.cancel();
-    super.dispose();
   }
 
   Future<void> _scegliConto(String? id) async {

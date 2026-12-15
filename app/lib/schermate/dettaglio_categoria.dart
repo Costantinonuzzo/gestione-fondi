@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/ascolti.dart';
 import '../comune/categorie.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
@@ -24,9 +23,8 @@ class DettaglioCategoria extends StatefulWidget {
   State<DettaglioCategoria> createState() => _DettaglioCategoriaState();
 }
 
-class _DettaglioCategoriaState extends State<DettaglioCategoria> {
+class _DettaglioCategoriaState extends State<DettaglioCategoria> with Ascolti {
   static final _formatoMese = DateFormat('MMMM yyyy', 'it_IT');
-  final _ascolti = <StreamSubscription<Object?>>[];
   AlberoCategorie? _albero;
   Map<String?, int> _spese = const {};
   List<VoceMovimento> _movimenti = const [];
@@ -34,20 +32,10 @@ class _DettaglioCategoriaState extends State<DettaglioCategoria> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_ascolti.isNotEmpty) return;
     final archivio = Servizi.of(context).archivio;
-    _ascolti
-      ..add(archivio.categorie().listen((a) => setState(() => _albero = a)))
-      ..add(archivio.spesePerCategoria(widget.mese).listen((s) => setState(() => _spese = s)))
-      ..add(archivio.movimenti(limite: 5000).listen((m) => setState(() => _movimenti = m)));
-  }
-
-  @override
-  void dispose() {
-    for (final a in _ascolti) {
-      a.cancel();
-    }
-    super.dispose();
+    ascolta('categorie', archivio.categorie, (a) => _albero = a);
+    ascolta('spese', () => archivio.spesePerCategoria(widget.mese), (s) => _spese = s);
+    ascolta('movimenti', () => archivio.movimenti(limite: 5000), (m) => _movimenti = m);
   }
 
   String? _macroDi(String? categoria) {
