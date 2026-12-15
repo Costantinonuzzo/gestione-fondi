@@ -125,9 +125,7 @@ void main() {
     // la banca dà il consenso; tornando all'app i movimenti arrivano da soli
     ponte.consenso('c1');
     await tester.tap(find.byTooltip('Ricarica'));
-    for (var i = 0; i < 4 && find.byType(SnackBar).evaluate().isEmpty; i++) {
-      await attendi(tester);
-    }
+    await finche(tester, () => find.byType(SnackBar).evaluate().isEmpty);
     expect(find.textContaining('2 movimenti nuovi'), findsWidgets);
     expect(find.textContaining('Collegato a Revolut'), findsOneWidget);
     expect(find.text('Aggiorna ora'), findsOneWidget);

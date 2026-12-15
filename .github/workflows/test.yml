@@ -65,7 +65,9 @@ jobs:
           flutter-version: 3.50.2
       - run: flutter pub get
       - run: flutter analyze
-      - run: flutter test
+      # i test aspettano soprattutto il database, non il processore: con 4 file
+      # alla volta (i runner hanno 4 core) la suite dura circa la meta'
+      - run: flutter test --concurrency=4
         env:
           TZ: Europe/Rome
 
