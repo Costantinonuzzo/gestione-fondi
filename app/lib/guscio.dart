@@ -54,7 +54,7 @@ class _GuscioState extends State<Guscio> {
   Timer? _ogniMezzora;
   Timer? _primoBackup;
   AggiornaWidget? _widget;
-  StreamSubscription<Uri?>? _tocchiWidget;
+  StreamSubscription<bool>? _tocchiWidget;
   ArchivioScontrini? _scontrini;
   ArchivioSegnalazioni? _segnalazioni;
 
@@ -92,8 +92,10 @@ class _GuscioState extends State<Guscio> {
       if (SchermoWidgetAndroid.supportato) {
         // widget sulla Home di Android: dati aggiornati e pulsante "+"
         _widget = AggiornaWidget(servizi.archivio)..avvia();
-        unawaited(HomeWidget.initiallyLaunchedFromHomeWidget().then(_toccoWidget, onError: (_) {}));
-        _tocchiWidget = HomeWidget.widgetClicked.listen(_toccoWidget, onError: (_) {});
+        // l'avvio dal widget arriva una volta sola per esecuzione, poi i tocchi
+        _tocchiWidget = HomeWidget.launches<bool>(
+          (indirizzo) => eNuovoMovimento(indirizzo) ? true : null,
+        ).listen((_) => _toccoWidget(), onError: (_) {});
       }
       // il backup automatico parte con calma, dopo la sincronizzazione dei dati
       _primoBackup = Timer(const Duration(minutes: 2), () => unawaited(faiBackup()));
@@ -106,8 +108,8 @@ class _GuscioState extends State<Guscio> {
     }
   }
 
-  void _toccoWidget(Uri? indirizzo) {
-    if (!mounted || !eNuovoMovimento(indirizzo)) return;
+  void _toccoWidget() {
+    if (!mounted) return;
     unawaited(apriNuovoMovimento(context));
   }
 
