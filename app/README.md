@@ -13,12 +13,12 @@ TZ=Europe/Rome flutter test test/widget_test.dart --name "movimenti"   # solo al
 
 ### Com'è l'app sul telefono
 
-`test/telefono_test.dart` apre le cinque aree, tutte le schede e le pagine più usate a
+`test/telefono_aree_test.dart` apre le cinque aree, tutte le schede e le pagine più usate a
 360×780 punti (uno schermo di telefono) e fallisce se qualcosa esce dai bordi. Con la
 variabile `SCHERMATE` salva anche le schermate come PNG, utili per controllare a occhio:
 
 ```bash
-SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_test.dart
+SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_aree_test.dart
 ```
 
 ### Test di carico: 2, 5 e 10 anni di movimenti
@@ -51,7 +51,8 @@ I dati del test sono inventati; le categorie sono quelle vere di `supabase/seed/
 
 L'app segue le impostazioni del sistema (testo grande, contrasto alto, screen reader) e in
 Profilo > App si possono scegliere una dimensione del testo più grande e il contrasto alto
-anche solo per l'app. Il test `test/telefono_test.dart` controlla a ogni build che:
+anche solo per l'app. I test `test/telefono_accessibilita_test.dart` e
+`test/telefono_testo_grande_test.dart` controllano a ogni build che:
 
 - ogni cosa toccabile abbia un nome per lo screen reader e misuri almeno 48 punti;
 - i testi abbiano contrasto a sufficienza (WCAG, come lo misura Flutter);

@@ -208,20 +208,14 @@ void main() {
           child: const GestioneFondiApp(home: ConteggioCoppia()),
         ),
       );
-      Future<void> finche(Finder f) async {
-        for (var i = 0; i < 10 && f.evaluate().isEmpty; i++) {
-          await attendi(tester);
-        }
-      }
-
-      await finche(find.text('Anna Bianchi ti deve 200,00 €'));
+      await aspetta(tester, find.text('Anna Bianchi ti deve 200,00 €'));
       expect(find.text('Anna Bianchi ti deve 200,00 €'), findsOneWidget);
       expect(find.text('oppure Anna Bianchi versa 400,00 € sul conto comune'), findsOneWidget);
       expect(find.text('Entrate del conto comune da attribuire'), findsOneWidget);
 
       // i contanti li ha versati lei
       await tester.tap(find.widgetWithText(OutlinedButton, 'Anna Bianchi'));
-      await finche(find.text('Siete in pari'));
+      await aspetta(tester, find.text('Siete in pari'));
       expect(find.text('Siete in pari'), findsOneWidget);
       expect(find.text('Entrate del conto comune da attribuire'), findsNothing);
       final attribuita = await leggi(tester, () => db.get("SELECT pagato_da FROM transactions WHERE id = 't3'"));
@@ -233,7 +227,7 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Importo (€)'), '30');
       await tester.enterText(find.widgetWithText(TextField, 'Descrizione'), 'Cena');
       await tester.tap(find.text('Salva'));
-      await finche(find.text('Anna Bianchi ti deve 15,00 €'));
+      await aspetta(tester, find.text('Anna Bianchi ti deve 15,00 €'));
       expect(find.text('Anna Bianchi ti deve 15,00 €'), findsOneWidget);
       expect(find.textContaining('Spesa di coppia pagata col proprio conto'), findsOneWidget);
 
@@ -241,7 +235,7 @@ void main() {
       await tester.tap(find.text('Anna Bianchi ha pagato 15,00 €'));
       await attendi(tester);
       await tester.tap(find.text('Segna'));
-      await finche(find.text('Siete in pari'));
+      await aspetta(tester, find.text('Siete in pari'));
       expect(find.text('Siete in pari'), findsOneWidget);
       expect(find.textContaining('Pareggio dato'), findsOneWidget);
       await chiudi(tester);

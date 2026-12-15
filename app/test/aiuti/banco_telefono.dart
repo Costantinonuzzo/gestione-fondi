@@ -1,12 +1,12 @@
-// Schermate a misura di telefono: apre le aree principali e le pagine piu'
-// usate su uno schermo da 360x780 punti e controlla che niente esca dai
-// bordi (overflow), anche col testo grande (130%), e che ogni cosa toccabile
-// abbia un nome per lo screen reader, misuri almeno 48 punti e che i testi
-// abbiano contrasto a sufficienza (linee guida WCAG, come le applica Flutter).
-// Con la variabile d'ambiente SCHERMATE=<cartella> salva anche un PNG per
-// ogni schermata, per guardarle:
+// Banco di prova dei test del telefono (diviso in tre file, che girano in
+// parallelo): apre le aree principali e le pagine piu' usate su uno schermo
+// da 360x780 punti e controlla che niente esca dai bordi (overflow), anche
+// col testo grande (130%), e che ogni cosa toccabile abbia un nome per lo
+// screen reader, misuri almeno 48 punti e che i testi abbiano contrasto a
+// sufficienza (linee guida WCAG). Con la variabile d'ambiente
+// SCHERMATE=<cartella> salva anche un PNG per ogni schermata, per guardarle:
 //
-//   SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_test.dart
+//   SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_*_test.dart
 //
 // I dati sono inventati e creati qui, non vengono da nessuna banca.
 import 'dart:io';
@@ -32,7 +32,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:powersync/powersync.dart' hide Column;
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, SupabaseClient;
 
-import 'aiuti/caratteri.dart';
+import 'caratteri.dart';
 
 const _utente = '11111111-1111-1111-1111-111111111111';
 const _personale = '99999999-0000-0000-0000-000000000001';
@@ -41,121 +41,66 @@ const _schermo = Key('schermo-telefono');
 /// Un telefono comune, in punti logici.
 const _telefono = Size(360, 780);
 
-void main() {
-  final cartellaSchermate = Platform.environment['SCHERMATE'];
-  late Directory cartella;
-  late PowerSyncDatabase db;
+/// Cartella dove salvare le schermate (variabile d'ambiente SCHERMATE), o null.
+final cartellaSchermate = Platform.environment['SCHERMATE'];
+late Directory _cartella;
+late PowerSyncDatabase _db;
 
+/// Da chiamare all'inizio di main(): caratteri veri e database nuovo per ogni test.
+void preparaTelefono() {
   setUpAll(() async {
     await initializeDateFormatting('it_IT');
     await caricaCaratteriDiProva();
   });
 
   setUp(() async {
-    cartella = await Directory.systemTemp.createTemp('telefono_test');
-    db = PowerSyncDatabase(schema: schema, path: '${cartella.path}/prova.db');
-    await db.initialize();
+    _cartella = await Directory.systemTemp.createTemp('telefono_test');
+    _db = PowerSyncDatabase(schema: schema, path: '${_cartella.path}/prova.db');
+    await _db.initialize();
   });
 
-  tearDown(() => cartella.delete(recursive: true));
+  tearDown(() => _cartella.delete(recursive: true));
+}
 
-  Widget app({Widget home = const Guscio()}) {
-    final client = SupabaseClient(
-      'http://localhost:54321',
-      'chiave-di-prova',
-      authOptions: const AuthClientOptions(autoRefreshToken: false),
-    );
-    final archivio = Archivio(db, utenteId: () => _utente);
-    return RepaintBoundary(
-      key: _schermo,
-      child: Servizi(
-        archivio: archivio,
-        sinc: Sincronizzazione(db, client),
-        child: GestioneFondiApp(home: home),
-      ),
-    );
-  }
-
-  /// Avvia l'app sul telefono e aspetta il cruscotto.
-  Future<void> avvia(WidgetTester tester, {double testo = 1}) async {
-    await tester.runAsync(() => _semina(db, DateTime.now()));
-    tester.view.physicalSize = _telefono;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    if (testo != 1) {
-      tester.platformDispatcher.textScaleFactorTestValue = testo;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    }
-    await tester.pumpWidget(app());
-    await _aspetta(tester, find.text('Saldo disponibile'));
-  }
-
-  Future<void> fine(WidgetTester tester, _Fotografo foto, String cosa) async {
-    await _chiudi(tester);
-    foto.raccogli('fine');
-    expect(foto.problemi, isEmpty, reason: '$cosa:\n${foto.problemi.join('\n')}');
-  }
-
-  testWidgets(
-    'telefono: le cinque aree e le loro schede stanno nello schermo',
-    timeout: const Timeout(Duration(minutes: 8)),
-    (tester) async {
-      final foto = _Fotografo(tester, cartellaSchermate);
-      await avvia(tester);
-      await _giroAree(tester, foto);
-      await fine(tester, foto, 'Qualcosa esce dallo schermo del telefono');
-    },
+Widget _app({Widget home = const Guscio()}) {
+  final client = SupabaseClient(
+    'http://localhost:54321',
+    'chiave-di-prova',
+    authOptions: const AuthClientOptions(autoRefreshToken: false),
   );
-
-  testWidgets(
-    'telefono: le pagine piu\' usate stanno nello schermo',
-    timeout: const Timeout(Duration(minutes: 8)),
-    (tester) async {
-      final foto = _Fotografo(tester, cartellaSchermate);
-      await avvia(tester);
-      await _giroPagine(tester, foto);
-      await fine(tester, foto, 'Qualcosa esce dallo schermo del telefono');
-    },
-  );
-
-  testWidgets(
-    'testo grande: aree e pagine stanno nello schermo al 130%',
-    timeout: const Timeout(Duration(minutes: 12)),
-    (tester) async {
-      final foto = _Fotografo(tester, cartellaSchermate == null ? null : '$cartellaSchermate/grande');
-      await avvia(tester, testo: 1.3);
-      await _giroAree(tester, foto);
-      await _giroPagine(tester, foto);
-      await fine(tester, foto, 'Col testo grande qualcosa esce dallo schermo');
-    },
-  );
-
-  testWidgets(
-    'accessibilita\': nomi per lo screen reader, bersagli da 48 punti, contrasto dei testi',
-    timeout: const Timeout(Duration(minutes: 12)),
-    (tester) async {
-      // Va chiuso prima della fine del test (non in addTearDown): il framework controlla
-      // gli handle aperti subito dopo il corpo del test.
-      final semantica = tester.ensureSemantics();
-      try {
-        final foto = _Fotografo(
-          tester,
-          cartellaSchermate == null ? null : '$cartellaSchermate/a11y',
-          controlli: true,
-        );
-        await avvia(tester);
-        await _giroAree(tester, foto);
-        await _giroPagine(tester, foto);
-        await fine(tester, foto, 'Problemi di accessibilita\'');
-      } finally {
-        semantica.dispose();
-      }
-    },
+  final archivio = Archivio(_db, utenteId: () => _utente);
+  return RepaintBoundary(
+    key: _schermo,
+    child: Servizi(
+      archivio: archivio,
+      sinc: Sincronizzazione(_db, client),
+      child: GestioneFondiApp(home: home),
+    ),
   );
 }
 
+/// Avvia l'app sul telefono e aspetta il cruscotto.
+Future<void> avvia(WidgetTester tester, {double testo = 1}) async {
+  await tester.runAsync(() => _semina(_db, DateTime.now()));
+  tester.view.physicalSize = _telefono;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  if (testo != 1) {
+    tester.platformDispatcher.textScaleFactorTestValue = testo;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
+  await tester.pumpWidget(_app());
+  await _aspetta(tester, find.text('Saldo disponibile'));
+}
+
+Future<void> fine(WidgetTester tester, Fotografo foto, String cosa) async {
+  await _chiudi(tester);
+  foto.raccogli('fine');
+  expect(foto.problemi, isEmpty, reason: '$cosa:\n${foto.problemi.join('\n')}');
+}
+
 /// Le cinque aree della barra in basso e tutte le loro schede.
-Future<void> _giroAree(WidgetTester tester, _Fotografo foto) async {
+Future<void> giroAree(WidgetTester tester, Fotografo foto) async {
   await foto.scatta('01-cruscotto');
   await foto.intera('01-cruscotto-intera');
 
@@ -195,7 +140,7 @@ Future<void> _giroAree(WidgetTester tester, _Fotografo foto) async {
 }
 
 /// Le pagine che si aprono dal cruscotto, dai movimenti e dalle scadenze.
-Future<void> _giroPagine(WidgetTester tester, _Fotografo foto) async {
+Future<void> giroPagine(WidgetTester tester, Fotografo foto) async {
   // si parte dal cruscotto, anche dopo il giro delle aree
   await tester.tap(find.text('Cruscotto').first);
   await _aspetta(tester, find.text('Saldo disponibile'));
@@ -205,13 +150,20 @@ Future<void> _giroPagine(WidgetTester tester, _Fotografo foto) async {
   /// Se [apri] non si trova (una ListView costruisce solo quello che si vede),
   /// riparte dall'inizio della pagina e scorre finche' non compare.
   Future<void> pagina(String nome, Finder apri, {Finder? attesa}) async {
-    if (!_trovato(apri)) {
+    // la pagina sotto puo' essere ancora in caricamento (sotto carico): fino a tre tentativi
+    for (var tentativo = 0; tentativo < 3 && !_trovato(apri); tentativo++) {
+      if (tentativo > 0) await _caricato(tester);
       final elenco = find.byType(Scrollable).first;
       await tester.drag(elenco, const Offset(0, 4000));
       await _attendi(tester);
-      try {
-        await tester.scrollUntilVisible(apri, 200, scrollable: elenco);
-      } catch (_) {}
+      // scrollUntilVisible non va: con i finder ".first" lancia subito se la riga
+      // non e' ancora costruita. Si scorre a mano, finche' compare o si arriva in fondo.
+      final posizione = tester.state<ScrollableState>(elenco).position;
+      while (!_trovato(apri) && posizione.pixels < posizione.maxScrollExtent) {
+        await tester.drag(elenco, const Offset(0, -300));
+        await tester.pump();
+      }
+      await _attendi(tester);
     }
     if (!_trovato(apri)) {
       foto.problemi.add('$nome: non trovato da dove aprirla');
@@ -232,8 +184,7 @@ Future<void> _giroPagine(WidgetTester tester, _Fotografo foto) async {
     await _attendi(tester);
   }
 
-  Finder scorciatoia(String nome) =>
-      find.descendant(of: find.byType(GrigliaScorciatoie), matching: find.text(nome));
+  Finder scorciatoia(String nome) => find.descendant(of: find.byType(GrigliaScorciatoie), matching: find.text(nome));
   await pagina('patrimonio', scorciatoia('Patrimonio'));
   await pagina('salute', scorciatoia('Salute'));
   await pagina('e-se', scorciatoia('E se…'));
@@ -290,20 +241,31 @@ bool _trovato(Finder f) {
   }
 }
 
-/// Lascia lavorare il database (che gira fuori dal tempo finto dei test) e ridisegna.
+/// Lascia lavorare il database (che gira fuori dal tempo finto dei test) e
+/// ridisegna: al massimo 10 giri da 50 ms (veri e finti), come prima, ma si
+/// ferma dopo tre giri di fila senza niente da disegnare. Prima i 10 giri
+/// erano sempre tutti: quasi tutto il tempo del test se ne andava ad
+/// aspettare uno schermo gia' fermo.
 Future<void> _attendi(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
+  var fermi = 0;
+  for (var i = 0; i < 10 && fermi < 3; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump(const Duration(milliseconds: 50));
+    fermi = tester.binding.hasScheduledFrame ? 0 : fermi + 1;
   }
 }
 
+/// Le attese sotto contano il tempo vero, non i giri: [_attendi] ora finisce
+/// presto quando lo schermo e' fermo, ma il database puo' essere lento (CI).
+bool _entro(Stopwatch s, int secondi) => s.elapsed < Duration(seconds: secondi);
+
 /// Aspetta che spariscano le rotelle di caricamento (al massimo qualche secondo).
 Future<void> _caricato(WidgetTester tester) async {
-  bool caricando() =>
-      find.byType(CircularProgressIndicator).evaluate().isNotEmpty ||
-      find.byType(LinearProgressIndicator).evaluate().isNotEmpty;
-  for (var i = 0; i < 24 && caricando(); i++) {
+  // solo le rotelle e le barre senza valore: quelle con un valore (garanzie,
+  // obiettivi, budget) restano sullo schermo e non vogliono dire "sto caricando"
+  bool caricando() => find.byWidgetPredicate((w) => w is ProgressIndicator && w.value == null).evaluate().isNotEmpty;
+  final orologio = Stopwatch()..start();
+  while (caricando() && _entro(orologio, 12)) {
     await _attendi(tester);
   }
 }
@@ -311,7 +273,8 @@ Future<void> _caricato(WidgetTester tester) async {
 /// Aspetta che compaia [f] (e lo esige, se [obbligatorio]).
 Future<void> _aspetta(WidgetTester tester, Finder f, {bool obbligatorio = true}) async {
   await tester.pump();
-  for (var i = 0; i < 20 && !_trovato(f); i++) {
+  final orologio = Stopwatch()..start();
+  while (!_trovato(f) && _entro(orologio, 15)) {
     await _attendi(tester);
   }
   if (obbligatorio) expect(f, findsWidgets);
@@ -325,8 +288,8 @@ Future<void> _chiudi(WidgetTester tester) async {
 
 /// Raccoglie gli errori di disegno (overflow e simili) e, se e' stata data una
 /// cartella, salva un PNG di quello che si vede.
-class _Fotografo {
-  _Fotografo(this.tester, this.cartella, {this.controlli = false});
+class Fotografo {
+  Fotografo(this.tester, this.cartella, {this.controlli = false});
   final WidgetTester tester;
   final String? cartella;
 
@@ -429,8 +392,7 @@ Future<List<String>> _contrastoTesti(WidgetTester tester) async {
     final testo = ro.text.toPlainText().trim();
     if (testo.isEmpty) continue;
     // le icone sono un carattere dell'area privata di Unicode: non sono testo
-    if (ro.text.style?.fontFamily == 'MaterialIcons' ||
-        (testo.runes.length == 1 && testo.runes.first >= 0xE000)) {
+    if (ro.text.style?.fontFamily == 'MaterialIcons' || (testo.runes.length == 1 && testo.runes.first >= 0xE000)) {
       continue;
     }
     // sotto a un foglio o a un dialogo la pagina e' velata: non si legge comunque
@@ -517,10 +479,14 @@ Future<void> _caricaCategorie(PowerSyncDatabase db) async {
     ('entrata.lavoro', null, 1, 'entrata', 'Lavoro'),
     ('entrata.lavoro.stipendio', 'entrata.lavoro', 2, 'entrata', 'Stipendio'),
   ]) {
-    await db.execute(
-      'INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)',
-      [idCategoria(chiave), parent == null ? null : idCategoria(parent), livello, tipo, nome, chiave],
-    );
+    await db.execute('INSERT INTO categories (id, parent_id, livello, tipo, nome, chiave) VALUES (?, ?, ?, ?, ?, ?)', [
+      idCategoria(chiave),
+      parent == null ? null : idCategoria(parent),
+      livello,
+      tipo,
+      nome,
+      chiave,
+    ]);
   }
 }
 
@@ -537,22 +503,16 @@ Future<void> _semina(PowerSyncDatabase db, DateTime oggi) async {
   final coppia = await archivio.creaSpazioCondiviso('Coppia');
   final inizio = DateTime(oggi.year, oggi.month - 7, 1);
 
-  Future<String> conto(
-    String spazio,
-    String nome,
-    String tipo,
-    int saldo, {
-    String? istituto,
-    String? padre,
-  }) => archivio.creaConto(
-    spaceId: spazio,
-    nome: nome,
-    tipo: tipo,
-    istituto: istituto,
-    saldoInizialeCent: saldo,
-    dataSaldoIniziale: inizio,
-    contoPadreId: padre,
-  );
+  Future<String> conto(String spazio, String nome, String tipo, int saldo, {String? istituto, String? padre}) =>
+      archivio.creaConto(
+        spaceId: spazio,
+        nome: nome,
+        tipo: tipo,
+        istituto: istituto,
+        saldoInizialeCent: saldo,
+        dataSaldoIniziale: inizio,
+        contoPadreId: padre,
+      );
   // saldi di partenza che reggono otto mesi di spese: nelle schermate i conti restano in positivo
   final revolut = await conto(_personale, 'Revolut', 'corrente', 485000, istituto: 'Revolut');
   final contanti = await conto(_personale, 'Contanti', 'contanti', 30000);
@@ -735,12 +695,7 @@ Future<void> _semina(PowerSyncDatabase db, DateTime oggi) async {
   );
 
   final piani = ArchivioPiani(archivio);
-  await piani.salvaObiettivo(
-    spaceId: _personale,
-    nome: 'Fondo emergenze',
-    importoCent: 600000,
-    accountId: deposito,
-  );
+  await piani.salvaObiettivo(spaceId: _personale, nome: 'Fondo emergenze', importoCent: 600000, accountId: deposito);
   await piani.salvaObiettivo(
     spaceId: _personale,
     nome: 'Viaggio in Portogallo',

@@ -386,9 +386,7 @@ void main() {
 
       await tester.pumpWidget(app());
       // i consigli fanno diverse letture in sequenza
-      for (var i = 0; i < 8 && find.text('Punti di attenzione').evaluate().isEmpty; i++) {
-        await attendi(tester);
-      }
+      await finche(tester, () => find.text('Punti di attenzione').evaluate().isEmpty);
       expect(find.text('Punti di attenzione'), findsOneWidget);
       // conto senza saldo, uscite (1.600) oltre le entrate (1.500), ristoranti +500%
       expect(find.text('Fondo emergenza: ancora da costruire'), findsOneWidget);
@@ -402,9 +400,7 @@ void main() {
       final prima = find.text('Nascondi').evaluate().length;
 
       await tester.tap(find.text('Nascondi').first);
-      for (var i = 0; i < 8 && find.text('Nascondi').evaluate().length == prima; i++) {
-        await attendi(tester);
-      }
+      await finche(tester, () => find.text('Nascondi').evaluate().length == prima);
       expect(find.text('Nascondi').evaluate().length, prima - 1);
       expect(find.text('Mostra il consiglio nascosto'), findsOneWidget);
       await chiudi(tester);
@@ -437,15 +433,11 @@ void main() {
         );
       });
       await tester.pumpWidget(app());
-      for (var i = 0; i < 4 && find.text('Patrimonio netto').evaluate().isEmpty; i++) {
-        await attendi(tester);
-      }
+      await finche(tester, () => find.text('Patrimonio netto').evaluate().isEmpty);
       expect(find.text('Patrimonio netto'), findsOneWidget);
       expect(find.text('975,00 €'), findsWidgets);
       await tester.tap(find.text('Patrimonio netto'));
-      for (var i = 0; i < 4 && find.text('Saldi dei conti').evaluate().isEmpty; i++) {
-        await attendi(tester);
-      }
+      await finche(tester, () => find.text('Saldi dei conti').evaluate().isEmpty);
       expect(find.text('Saldi dei conti'), findsOneWidget);
       expect(find.text('di coppia · -25,00 € in 6 mesi'), findsOneWidget);
       await aspetta(tester, find.text('Se continui così'));

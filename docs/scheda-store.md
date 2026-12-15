@@ -90,5 +90,5 @@ Le informazioni e i consigli dell'app sono di carattere generale e non sono cons
 
 - **Icona** 512 × 512 PNG (Play) e 300 × 300 (Microsoft): dalla stessa icona dell'app.
 - **Immagine in evidenza** Play: 1024 × 500 PNG/JPEG, obbligatoria.
-- **Screenshot telefono**: da 2 a 8, PNG/JPEG, lato corto almeno 320 px, proporzioni fra 16:9 e 9:16. Si generano con il test fotografico (`SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_test.dart`, 360 × 780 punti): usare dati inventati, mai i tuoi. Consigliati: Cruscotto, Movimenti, Quanto posso spendere, Scadenze, Analisi > Anno, Salute, Coppia, Piano di risparmio.
+- **Screenshot telefono**: da 2 a 8, PNG/JPEG, lato corto almeno 320 px, proporzioni fra 16:9 e 9:16. Si generano con il test fotografico (`SCHERMATE=/tmp/schermate TZ=Europe/Rome flutter test test/telefono_aree_test.dart`, 360 × 780 punti): usare dati inventati, mai i tuoi. Consigliati: Cruscotto, Movimenti, Quanto posso spendere, Scadenze, Analisi > Anno, Salute, Coppia, Piano di risparmio.
 - **Screenshot PC** (Microsoft, e facoltativi per Play tablet): 1366 × 768 o più grandi.

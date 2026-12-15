@@ -176,9 +176,7 @@ void main() {
       bool pronta() =>
           find.text('Streaming, musica e TV').evaluate().isNotEmpty &&
           find.textContaining('Trovati').evaluate().isEmpty;
-      for (var i = 0; i < 30 && !pronta(); i++) {
-        await attendi(tester);
-      }
+      await finche(tester, () => !pronta());
 
       expect(find.textContaining('Trovati'), findsNothing);
       expect(find.text('Tutte le scadenze'), findsOneWidget);
@@ -233,34 +231,27 @@ void main() {
     await attendi(tester);
     await tester.tap(find.text('Budget del mese'));
     // Il budget fa più letture in sequenza: serve qualche giro in più.
-    for (var i = 0; i < 4; i++) {
-      await attendi(tester);
-    }
+    await aspetta(tester, find.textContaining('Nessun limite ancora'));
     expect(find.textContaining('Nessun limite ancora'), findsOneWidget);
 
     await tester.tap(find.text('Obiettivi di risparmio'));
-    for (var i = 0; i < 3; i++) {
-      await attendi(tester);
-    }
+    await aspetta(tester, find.textContaining('Nessun obiettivo ancora'));
     expect(find.textContaining('Nessun obiettivo ancora'), findsOneWidget);
     await tester.tap(find.text('Nuovo obiettivo'));
-    await attendi(tester);
+    await aspetta(tester, find.widgetWithText(TextField, 'Nome'));
     await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Fondo emergenze');
     await tester.enterText(find.widgetWithText(TextField, 'Quanto vuoi mettere da parte (€)'), '1000');
     await tester.tap(find.text('Salva'));
-    for (var i = 0; i < 3; i++) {
-      await attendi(tester);
-    }
+    await aspetta(tester, find.text('0,00 € di 1.000,00 € · 0%'));
     expect(find.text('Fondo emergenze'), findsOneWidget);
     expect(find.text('0,00 € di 1.000,00 € · 0%'), findsOneWidget);
 
     await tester.tap(find.text('Metti da parte'));
-    await attendi(tester);
+    await aspetta(tester, find.text('Versa'));
     await tester.enterText(find.byType(TextField), '250');
     await tester.tap(find.text('Versa'));
-    for (var i = 0; i < 3; i++) {
-      await attendi(tester);
-    }
+    await aspetta(tester, find.text('250,00 € di 1.000,00 € · 25%'));
+    await aspetta(tester, find.text('Tu 250,00 €'));
     expect(find.text('250,00 € di 1.000,00 € · 25%'), findsOneWidget);
     expect(find.text('Tu 250,00 €'), findsOneWidget);
     await chiudi(tester);
@@ -281,9 +272,7 @@ void main() {
     await tester.pumpWidget(app());
     await attendi(tester);
     await tester.tap(find.text('Pianifica').first);
-    for (var i = 0; i < 4; i++) {
-      await attendi(tester);
-    }
+    await aspetta(tester, find.text('Viaggi ed eventi'));
     // ultima scheda di Pianifica: sugli schermi stretti va fatta scorrere
     await tester.ensureVisible(find.text('Viaggi ed eventi'));
     await tester.pumpAndSettle();
@@ -332,9 +321,7 @@ void main() {
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Pianifica').first);
-      for (var i = 0; i < 4; i++) {
-        await attendi(tester);
-      }
+      await aspetta(tester, find.text('Da mettere da parte'));
       await tester.ensureVisible(find.text('Da mettere da parte'));
       await attendi(tester);
       await tester.tap(find.text('Da mettere da parte'));
