@@ -1,8 +1,10 @@
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../comune/blocchi.dart';
 import '../comune/conti.dart' show apriConto, formattaImportoSemplice;
 import '../comune/formati.dart';
+import '../comune/intestazione.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
 import '../dati/contanti.dart';
@@ -68,20 +70,15 @@ class _PaginaContantiState extends State<PaginaContanti> {
           title: Text(q?.nome ?? 'Contanti'),
           actions: [
             if (q != null)
-              IconButton(
-                tooltip: 'Ho contato i contanti',
-                icon: const Icon(Icons.calculate_outlined),
-                onPressed: () => _conteggio(context, q),
-              ),
-            if (q != null)
-              IconButton(
-                tooltip: 'Modifica conto',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () async {
-                  final archivio = Servizi.of(context).archivio;
-                  final conto = (await archivio.conti().first).where((c) => c.id == q.contoId).firstOrNull;
-                  if (conto != null && context.mounted) await apriConto(context, conto);
-                },
+              AzioniPagina(
+                principali: [AzionePagina('Ho contato i contanti', Icons.calculate_outlined, () => _conteggio(context, q))],
+                altre: [
+                  AzionePagina('Modifica conto', Icons.edit_outlined, () async {
+                    final archivio = Servizi.of(context).archivio;
+                    final conto = (await archivio.conti().first).where((c) => c.id == q.contoId).firstOrNull;
+                    if (conto != null && context.mounted) await apriConto(context, conto);
+                  }),
+                ],
               ),
           ],
         ),
@@ -156,24 +153,16 @@ class _PaginaContantiState extends State<PaginaContanti> {
         ],
       ),
       const SizedBox(height: 16),
-      Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          _Dato(
-            titolo: 'Entrate di $mese',
-            valore: euro(q.entrateMeseCent + q.prelieviMeseCent),
+      RigaNumeri(
+        numeri: [
+          Numero(
+            'Entrate di $mese',
+            euro(q.entrateMeseCent + q.prelieviMeseCent),
             nota: q.prelieviMeseCent > 0 ? 'di cui prelievi ${euro(q.prelieviMeseCent)}' : null,
           ),
-          _Dato(titolo: 'Uscite di $mese', valore: euro(q.usciteMeseCent)),
-          if (q.prestatiCent > 0)
-            _Dato(
-              titolo: 'Prestati in contanti',
-              valore: euro(q.prestatiCent),
-              nota: 'devono ancora tornare',
-            ),
-          if (q.ricevutiCent > 0)
-            _Dato(titolo: 'Ricevuti in prestito', valore: euro(q.ricevutiCent), nota: 'da restituire'),
+          Numero('Uscite di $mese', euro(q.usciteMeseCent)),
+          if (q.prestatiCent > 0) Numero('Prestati in contanti', euro(q.prestatiCent), nota: 'devono ancora tornare'),
+          if (q.ricevutiCent > 0) Numero('Ricevuti in prestito', euro(q.ricevutiCent), nota: 'da restituire'),
         ],
       ),
       const SizedBox(height: 20),
@@ -192,7 +181,11 @@ class _PaginaContantiState extends State<PaginaContanti> {
           ),
         )
       else
-        for (final p in q.prestiti) _RigaPrestito(p: p, onTap: () => _azioniPrestito(context, q, p)),
+        ElencoRaggruppato(
+          children: [
+            for (final p in q.prestiti) _RigaPrestito(p: p, onTap: () => _azioniPrestito(context, q, p)),
+          ],
+        ),
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
@@ -207,12 +200,10 @@ class _PaginaContantiState extends State<PaginaContanti> {
       if (q.movimenti.isEmpty)
         Text('Ancora nessun movimento su questo conto.', style: testo.bodyMedium)
       else
-        Card(
-          child: Column(
-            children: [
-              for (final m in q.movimenti) _RigaMovimento(m: m, onTap: () => _apriMovimento(context, m)),
-            ],
-          ),
+        ElencoRaggruppato(
+          children: [
+            for (final m in q.movimenti) Card(child: _RigaMovimento(m: m, onTap: () => _apriMovimento(context, m))),
+          ],
         ),
       const SizedBox(height: 12),
       Text(
@@ -443,37 +434,6 @@ class _PaginaContantiState extends State<PaginaContanti> {
           id == null
               ? 'Il saldo era già ${euro(nuovo)}'
               : 'Saldo portato a ${euro(nuovo)} (${nuovo - q.saldoCent > 0 ? '+' : ''}${euro(nuovo - q.saldoCent)})',
-        ),
-      ),
-    );
-  }
-}
-
-class _Dato extends StatelessWidget {
-  const _Dato({required this.titolo, required this.valore, this.nota});
-  final String titolo;
-  final String valore;
-  final String? nota;
-
-  @override
-  Widget build(BuildContext context) {
-    final testo = Theme.of(context).textTheme;
-    final schema = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 180, maxWidth: 280),
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(titolo, style: testo.labelMedium?.copyWith(color: schema.onSurfaceVariant)),
-              const SizedBox(height: 4),
-              Text(valore, style: testo.titleMedium?.copyWith(fontFeatures: _cifre)),
-              if (nota != null && nota!.isNotEmpty) Text(nota!, style: testo.bodySmall),
-            ],
-          ),
         ),
       ),
     );

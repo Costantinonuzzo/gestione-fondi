@@ -10,6 +10,7 @@ import '../comune/formati.dart';
 import '../dati/archivio.dart';
 import '../dati/estratti.dart';
 import '../dati/servizi.dart';
+import '../comune/blocchi.dart';
 
 /// Restituisce nome e contenuto del file scelto, o null se l'utente annulla.
 typedef CaricaFile = Future<({String nome, Uint8List byte})?> Function();
@@ -618,10 +619,7 @@ class _RigaMovimento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final schema = Theme.of(context).colorScheme;
-    final colore = m.tipo == TipoMovimento.giroconto
-        ? schema.onSurfaceVariant
-        : (m.importoCent < 0 ? schema.error : schema.primary);
+    final colore = coloreImporto(context, m.importoCent, neutro: m.tipo == TipoMovimento.giroconto);
     final dettagli = [
       dataBreve(m.data),
       _etichette[m.tipo]!,

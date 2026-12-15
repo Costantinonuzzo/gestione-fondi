@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/conti.dart' show aggiornaValoreConto, apriConto, apriInteressiDeposito;
 import '../comune/blocchi.dart';
+import '../comune/intestazione.dart';
 import '../comune/formati.dart';
 import '../comune/grafici.dart';
 import '../comune/moduli.dart';
@@ -44,38 +45,34 @@ class _PaginaContoDepositoState extends State<PaginaContoDeposito> {
           title: Text(a?.nome ?? 'Conto deposito'),
           actions: [
             if (a != null)
-              IconButton(
-                tooltip: 'Aggiorna saldo',
-                icon: const Icon(Icons.edit_note),
-                onPressed: () => aggiornaValoreConto(
-                  context,
-                  accountId: a.contoId,
-                  nome: a.nome,
-                  saldoCent: a.saldoCent,
-                  deposito: true,
-                  interessiAutomatici: a.impostazioni != null,
-                ),
-              ),
-            if (a != null && a.tipo == 'risparmio')
-              IconButton(
-                tooltip: 'Interessi',
-                icon: const Icon(Icons.percent),
-                onPressed: () => apriInteressiDeposito(
-                  context,
-                  contoId: a.contoId,
-                  nome: a.nome,
-                  cointestato: a.cointestato,
-                ),
-              ),
-            if (a != null)
-              IconButton(
-                tooltip: 'Modifica conto',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () async {
-                  final archivio = Servizi.of(context).archivio;
-                  final conto = (await archivio.conti().first).where((c) => c.id == a.contoId).firstOrNull;
-                  if (conto != null && context.mounted) await apriConto(context, conto);
-                },
+              AzioniPagina(
+                principali: [
+                  AzionePagina(
+                    'Aggiorna saldo',
+                    Icons.edit_note,
+                    () => aggiornaValoreConto(
+                      context,
+                      accountId: a.contoId,
+                      nome: a.nome,
+                      saldoCent: a.saldoCent,
+                      deposito: true,
+                      interessiAutomatici: a.impostazioni != null,
+                    ),
+                  ),
+                  if (a.tipo == 'risparmio')
+                    AzionePagina(
+                      'Interessi',
+                      Icons.percent,
+                      () => apriInteressiDeposito(context, contoId: a.contoId, nome: a.nome, cointestato: a.cointestato),
+                    ),
+                ],
+                altre: [
+                  AzionePagina('Modifica conto', Icons.edit_outlined, () async {
+                    final archivio = Servizi.of(context).archivio;
+                    final conto = (await archivio.conti().first).where((c) => c.id == a.contoId).firstOrNull;
+                    if (conto != null && context.mounted) await apriConto(context, conto);
+                  }),
+                ],
               ),
           ],
         ),
@@ -108,21 +105,12 @@ class _PaginaContoDepositoState extends State<PaginaContoDeposito> {
       Text(euro(a.saldoCent), style: testo.displaySmall?.copyWith(fontFeatures: cifre)),
       const SizedBox(height: 12),
       if (imp != null)
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            RiquadroDato(titolo: 'Interessi netti nel $anno', valore: euro(a.nettiAnnoCent)),
+        RigaNumeri(
+          numeri: [
+            Numero('Interessi netti nel $anno', euro(a.nettiAnnoCent)),
             if (a.nettiInUnAnnoCent case final netti?)
-              RiquadroDato(
-                titolo: 'In un anno con questo saldo',
-                valore: euro(netti),
-                nota: 'circa ${euro(netti ~/ 12)} al mese',
-              ),
-            RiquadroDato(
-              titolo: 'Tasso',
-              valore: imp.descrizione(cointestato: a.cointestato),
-            ),
+              Numero('In un anno con questo saldo', euro(netti), nota: 'circa ${euro(netti ~/ 12)} al mese'),
+            Numero('Tasso', imp.descrizione(cointestato: a.cointestato)),
           ],
         )
       else if (deposito)

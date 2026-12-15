@@ -86,8 +86,7 @@ void main() {
       // selezione: segna il movimento come trasferimento interno
       tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first).removeCurrentSnackBar();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Seleziona'));
-      await tester.pump();
+      await dalMenu(tester, 'Seleziona più movimenti');
       expect(find.text('1 selezionato'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, 'Trasferimento'));
       await aspetta(tester, find.textContaining('segnati come trasferimento interno'));
@@ -179,13 +178,13 @@ void main() {
         }
       });
 
-      Finder segmento(String nome) =>
-          find.descendant(of: find.byType(SegmentedButton<Sezione>), matching: find.text(nome));
+      // la scelta sta in alto a destra: una pastiglia con la sezione di adesso
+      final pastiglia = find.byTooltip(RegExp('^Quali conti guardare'));
 
       await tester.pumpWidget(app());
-      await aspetta(tester, segmento('Tutto'));
+      await aspetta(tester, pastiglia);
       await aspetta(tester, find.text('Conti condivisi'));
-      expect(segmento('Tutto'), findsOneWidget);
+      expect(find.byTooltip('Quali conti guardare: ora Tutto'), findsOneWidget);
       expect(find.text('Conti condivisi'), findsOneWidget);
       expect(find.text('Conti personali'), findsOneWidget);
 
@@ -194,8 +193,8 @@ void main() {
       expect(find.text('Spesa comune'), findsOneWidget);
       expect(find.text('Regalo personale'), findsOneWidget);
 
-      await aspetta(tester, segmento('Personale'));
-      await tester.tap(segmento('Personale'));
+      await aspetta(tester, pastiglia);
+      await scegliSezione(tester, 'Personale');
       await aspettaCheSparisca(tester, find.text('Spesa comune'));
       expect(find.text('Spesa comune'), findsNothing);
       expect(find.text('Regalo personale'), findsOneWidget);
@@ -206,7 +205,8 @@ void main() {
       expect(find.text('Conti condivisi'), findsNothing);
       expect(find.text('Conti personali'), findsOneWidget);
 
-      await tester.tap(segmento('Coppia'));
+      expect(find.byTooltip('Quali conti guardare: ora Personale'), findsOneWidget);
+      await scegliSezione(tester, 'Coppia');
       await aspetta(tester, find.text('Conti condivisi'));
       expect(find.text('Conti condivisi'), findsOneWidget);
       expect(find.text('Conti personali'), findsNothing);
@@ -260,8 +260,9 @@ void main() {
       await tester.pumpWidget(app());
       await attendi(tester);
       await tester.tap(find.text('Movimenti').first);
-      await aspetta(tester, find.textContaining('Da categorizzare ('));
-      expect(find.textContaining('Da categorizzare ('), findsOneWidget);
+      // la striscia compare solo perche' c'e' qualcosa da categorizzare
+      await aspetta(tester, find.textContaining('da categorizzare'));
+      expect(find.textContaining(RegExp(r'^\d+ moviment[oi] da categorizzare$')), findsOneWidget);
 
       await tester.tap(find.text('Google').first);
       await attendi(tester);
@@ -617,15 +618,15 @@ void main() {
     await aspetta(tester, find.textContaining('#Vacanza Sicilia'));
     expect(find.textContaining('#Vacanza Sicilia'), findsOneWidget);
 
-    // ricerca avanzata per etichetta
-    await tester.tap(find.text('Filtri'));
+    // ricerca avanzata per etichetta: il bottone dei filtri sta dentro la casella di ricerca
+    await tester.tap(find.byTooltip('Filtri'));
     await attendi(tester);
     expect(find.text('Ricerca avanzata'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Vacanza Sicilia'));
     await attendi(tester);
     await tester.tap(find.text('Mostra 1 movimento'));
     await attendi(tester);
-    expect(find.text('Filtri (1)'), findsOneWidget);
+    expect(find.byTooltip('Filtri: 1 attivo'), findsOneWidget);
     expect(find.text('1 movimento · uscite 18,50 €'), findsOneWidget);
     expect(find.text('Bar Centrale'), findsNothing);
 
@@ -635,7 +636,7 @@ void main() {
     );
     await attendi(tester);
     expect(find.text('Bar Centrale'), findsWidgets);
-    await tester.tap(find.text('Filtri'));
+    await tester.tap(find.byTooltip('Filtri'));
     await attendi(tester);
     await tester.tap(find.text('Solo con scontrino'));
     await attendi(tester);
@@ -643,24 +644,28 @@ void main() {
     await attendi(tester);
     await tester.tap(find.text('Mostra 1 movimento'));
     await attendi(tester);
-    expect(find.text('Filtri (2)'), findsOneWidget);
+    expect(find.byTooltip('Filtri: 2 attivi'), findsOneWidget);
     expect(find.text('Pizzeria Esempio'), findsNothing);
 
-    // ricerca salvata e ripresa con un tocco
-    await tester.tap(find.text('Salva ricerca'));
+    // ricerca salvata e ripresa con un tocco, dal segnalibro nella casella
+    await tester.tap(find.byTooltip('Ricerche salvate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salva questa ricerca'));
     await attendi(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Con scontrino');
+    await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Solo scontrini');
     await tester.tap(find.widgetWithText(FilledButton, 'Salva'));
-    await aspetta(tester, find.widgetWithText(ActionChip, 'Con scontrino'));
+    await aspetta(tester, find.textContaining('"Solo scontrini" salvata'));
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.descendant(of: find.byType(InputChip), matching: find.byIcon(Icons.clear)).first);
       await attendi(tester);
     }
-    expect(find.text('Filtri'), findsOneWidget);
+    expect(find.byTooltip('Filtri'), findsOneWidget);
     expect(find.text('Pizzeria Esempio'), findsWidgets);
-    await tester.tap(find.widgetWithText(ActionChip, 'Con scontrino'));
+    await tester.tap(find.byTooltip('Ricerche salvate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Solo scontrini'));
     await attendi(tester);
-    expect(find.text('Filtri (2)'), findsOneWidget);
+    expect(find.byTooltip('Filtri: 2 attivi'), findsOneWidget);
     expect(find.text('Pizzeria Esempio'), findsNothing);
 
     // lo scontrino nella scheda del movimento

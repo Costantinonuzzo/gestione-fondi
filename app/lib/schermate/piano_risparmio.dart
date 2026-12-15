@@ -60,7 +60,7 @@ class _RiquadroPianoRisparmioState extends State<RiquadroPianoRisparmio> {
         final messo = p.dati.messoDaParteCent;
         return RigaModulo(
           icona: p.raggiunto ? Icons.check_circle_outline : Icons.savings_outlined,
-          colore: p.raggiunto ? colori.positivo : colori.viola,
+          colore: p.raggiunto ? colori.positivo : null,
           titolo: p.obiettivoCent <= 0
               ? 'Piano di risparmio: questo mese non c\'è margine'
               : p.raggiunto
@@ -232,7 +232,11 @@ class _Obiettivo extends StatelessWidget {
           ),
           if (p.obiettivoCent > 0) ...[
             const SizedBox(height: 14),
-            _Barra(p.avanzamento, p.raggiunto ? colori.positivo : colori.viola, sfondo: colori.velo),
+            _Barra(
+              p.avanzamento,
+              p.raggiunto ? colori.positivo : Theme.of(context).colorScheme.primary,
+              sfondo: colori.velo,
+            ),
             const SizedBox(height: 6),
             Row(
               children: [
@@ -346,34 +350,28 @@ class _Quote extends StatelessWidget {
   Widget build(BuildContext context) {
     if (p.quote.isEmpty) return const SizedBox.shrink();
     final testo = Theme.of(context).textTheme;
-    final colori = ColoriApp.of(context);
     final schema = Theme.of(context).colorScheme;
-    (IconData, Color, String) aspetto(QuotaPiano q) => switch (q.tipo) {
+    (IconData, String) aspetto(QuotaPiano q) => switch (q.tipo) {
       TipoQuota.speseAnnuali => (
         Icons.event_repeat,
-        colori.pesca,
         'Bollo, assicurazioni, tasse e spese previste: quando arrivano i soldi ci sono già.',
       ),
       TipoQuota.fondoBase => (
         Icons.shield_outlined,
-        colori.blu,
         'Prima di tutto 3 mesi di spese necessarie da parte, per gli imprevisti.',
       ),
       TipoQuota.obiettivo => (
         Icons.flag_outlined,
-        colori.viola,
         q.incompleta
             ? 'Per arrivare in tempo servirebbero ${euro(q.richiestoCent!)} al mese.'
             : 'La quota del mese per arrivare in tempo.',
       ),
       TipoQuota.fondoCompleto => (
         Icons.verified_user_outlined,
-        colori.blu,
         'Il fondo completo per stare tranquilli anche con un lungo imprevisto.',
       ),
       TipoQuota.libero => (
         Icons.trending_up,
-        colori.menta,
         'Fondo e scadenze sono a posto: risparmio libero, da investire o per i progetti futuri.',
       ),
     };
@@ -388,13 +386,13 @@ class _Quote extends StatelessWidget {
             Text('In ordine di priorità: prima le cose che arriveranno comunque.', style: testo.bodySmall),
             const SizedBox(height: 8),
             for (final q in p.quote)
-              if (aspetto(q) case (final icona, final colore, final spiegazione))
+              if (aspetto(q) case (final icona, final spiegazione))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconaModulo(icona, colore: colore, dimensione: 36),
+                      IconaModulo(icona, dimensione: 36),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

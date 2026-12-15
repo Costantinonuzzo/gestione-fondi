@@ -134,17 +134,19 @@ class _PaginaGaranzieState extends State<PaginaGaranzie> {
               const _Proposte(),
               if (quasi.isNotEmpty) ...[
                 _Titolo('Stanno per scadere', testo),
-                for (final g in quasi) _SchedaGaranzia(g, oggi: oggi),
+                ElencoRaggruppato(children: [for (final g in quasi) _SchedaGaranzia(g, oggi: oggi)]),
               ],
               if (valide.isNotEmpty) ...[
                 _Titolo('Valide', testo),
-                for (final g in valide) _SchedaGaranzia(g, oggi: oggi),
+                ElencoRaggruppato(children: [for (final g in valide) _SchedaGaranzia(g, oggi: oggi)]),
               ],
               if (scadute.isNotEmpty)
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: Text('Scadute (${scadute.length})', style: testo.titleMedium),
-                  children: [for (final g in scadute.take(50)) _SchedaGaranzia(g, oggi: oggi)],
+                  children: [
+                    ElencoRaggruppato(children: [for (final g in scadute.take(50)) _SchedaGaranzia(g, oggi: oggi)]),
+                  ],
                 ),
             ],
           );
@@ -264,10 +266,9 @@ class _SchedaGaranzia extends StatelessWidget {
     final schema = Theme.of(context).colorScheme;
     final (icona, frase) = _stato(g, oggi);
     final stato = g.stato(oggi);
+    // sempre dentro un elenco raggruppato: una riga dell'elenco
     return Card(
-      margin: const EdgeInsets.only(top: 8),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
         onTap: () => apriEditorGaranzia(context, esistente: g),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),

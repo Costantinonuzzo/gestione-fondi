@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/conti.dart' show aggiornaValoreConto, apriConto, formattaImportoSemplice;
 import '../comune/blocchi.dart';
+import '../comune/intestazione.dart';
 import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
@@ -182,33 +183,25 @@ class _PaginaInvestimentiState extends State<PaginaInvestimenti> {
           title: Text(q?.nome ?? 'Investimenti'),
           actions: [
             if (q != null)
-              IconButton(
-                tooltip: 'Aggiungi posizione',
-                icon: const Icon(Icons.add),
-                onPressed: () => _aggiungi(q),
-              ),
-            if (q != null && !q.portafoglio.vuoto)
-              IconButton(
-                tooltip: 'Aggiorna i prezzi',
-                icon: const Icon(Icons.price_change_outlined),
-                onPressed: () => _aggiornaPrezzi(q),
-              ),
-            if (q != null && q.portafoglio.vuoto)
-              IconButton(
-                tooltip: 'Aggiorna valore',
-                icon: const Icon(Icons.edit_note),
-                onPressed: () =>
-                    aggiornaValoreConto(context, accountId: q.contoId, nome: q.nome, saldoCent: q.saldoCent),
-              ),
-            if (q != null)
-              IconButton(
-                tooltip: 'Modifica conto',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () async {
-                  final archivio = Servizi.of(context).archivio;
-                  final conto = (await archivio.conti().first).where((c) => c.id == q.contoId).firstOrNull;
-                  if (conto != null && context.mounted) await apriConto(context, conto);
-                },
+              AzioniPagina(
+                principali: [
+                  AzionePagina('Aggiungi posizione', Icons.add, () => _aggiungi(q)),
+                  if (!q.portafoglio.vuoto)
+                    AzionePagina('Aggiorna i prezzi', Icons.price_change_outlined, () => _aggiornaPrezzi(q))
+                  else
+                    AzionePagina(
+                      'Aggiorna valore',
+                      Icons.edit_note,
+                      () => aggiornaValoreConto(context, accountId: q.contoId, nome: q.nome, saldoCent: q.saldoCent),
+                    ),
+                ],
+                altre: [
+                  AzionePagina('Modifica conto', Icons.edit_outlined, () async {
+                    final archivio = Servizi.of(context).archivio;
+                    final conto = (await archivio.conti().first).where((c) => c.id == q.contoId).firstOrNull;
+                    if (conto != null && context.mounted) await apriConto(context, conto);
+                  }),
+                ],
               ),
           ],
         ),
@@ -259,32 +252,28 @@ class _PaginaInvestimentiState extends State<PaginaInvestimenti> {
           style: testo.bodySmall,
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            RiquadroDato(titolo: 'Investito', valore: euro(p.investitoCent), nota: 'al prezzo medio di carico'),
-            RiquadroDato(
-              titolo: p.guadagnoTotaleCent < 0 ? 'Perdita' : 'Guadagno',
-              valore: _conSegno(p.guadagnoTotaleCent),
-              colore: p.guadagnoTotaleCent < 0
-                  ? schema.error
-                  : (p.guadagnoTotaleCent > 0 ? colori.positivo : null),
+        RigaNumeri(
+          numeri: [
+            Numero('Investito', euro(p.investitoCent), nota: 'al prezzo medio di carico'),
+            Numero(
+              p.guadagnoTotaleCent < 0 ? 'Perdita' : 'Guadagno',
+              _conSegno(p.guadagnoTotaleCent),
+              colore: p.guadagnoTotaleCent == 0 ? null : coloreImporto(context, p.guadagnoTotaleCent),
               nota: [
                 if (p.rendimento case final r?) '${_percento(r, segno: true)} sull\'investito',
                 if (p.cedoleCent != 0) 'con ${euro(p.cedoleCent)} di cedole e dividendi',
               ].join(', '),
             ),
-            RiquadroDato(
-              titolo: 'Se vendessi oggi',
-              valore: euro(p.nettoCent),
+            Numero(
+              'Se vendessi oggi',
+              euro(p.nettoCent),
               nota: p.impostaStimataCent == 0
                   ? 'nessuna imposta: non ci sono plusvalenze'
                   : 'tolte ${euro(p.impostaStimataCent)} di imposte stimate',
             ),
-            RiquadroDato(
-              titolo: 'Rendimento annuo',
-              valore: p.rendimentoAnnuo == null ? '—' : _percento(p.rendimentoAnnuo!, segno: true),
+            Numero(
+              'Rendimento annuo',
+              p.rendimentoAnnuo == null ? '—' : _percento(p.rendimentoAnnuo!, segno: true),
               nota: p.rendimentoAnnuo == null
                   ? 'serve la data del primo acquisto'
                   : 'composto, dal primo acquisto (approssimato)',
@@ -324,7 +313,7 @@ class _PaginaInvestimentiState extends State<PaginaInvestimenti> {
           ),
         SchedaSezione(
           titolo: 'Le posizioni',
-          nota: 'Tocca una posizione per aggiornare il prezzo, registrare un acquisto o una vendita.',
+              nota: 'Tocca una posizione per aggiornare il prezzo, registrare un acquisto o una vendita.',
           child: Column(
             children: [
               for (final (i, pos) in p.posizioni.indexed)

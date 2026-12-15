@@ -17,24 +17,22 @@ class _Riepilogo extends StatelessWidget {
         .where((x) => x.stato.prossima != null && !x.stato.prossima!.isAfter(tra30))
         .fold<int>(0, (t, x) => t + x.importoCent);
     final stretto = schermoStretto(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: Riquadro(stretto ? 'Fisse al mese' : 'Spese fisse al mese', fisseMese, schema.error)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Riquadro(
-            stretto ? 'Nei prossimi 30 giorni' : 'Da pagare nei prossimi 30 giorni',
-            prossime,
-            schema.tertiary,
-          ),
+    return RigaNumeri(
+      larghezzaMinima: 100,
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      numeri: [
+        Numero(stretto ? 'Fisse al mese' : 'Spese fisse al mese', euro(fisseMese), colore: schema.error),
+        Numero(
+          stretto ? 'Nei prossimi 30 giorni' : 'Da pagare nei prossimi 30 giorni',
+          euro(prossime),
+          colore: schema.tertiary,
         ),
-        if (entrateMese != 0) ...[
-          const SizedBox(width: 8),
-          Expanded(
-            child: Riquadro(stretto ? 'Entrate fisse' : 'Entrate fisse al mese', entrateMese, schema.primary),
+        if (entrateMese != 0)
+          Numero(
+            stretto ? 'Entrate fisse' : 'Entrate fisse al mese',
+            euro(entrateMese),
+            colore: coloreImporto(context, entrateMese),
           ),
-        ],
       ],
     );
   }
@@ -187,12 +185,12 @@ class _InArrivo extends StatelessWidget {
     ];
     if (vicine.isEmpty) return const SizedBox.shrink();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 20),
-        Text('Nei prossimi 30 giorni', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 4),
-        for (final x in vicine) _RigaScadenza(x, onTap: () => onTap(x), mostraQuando: true),
+        const TitoloGruppo('Nei prossimi 30 giorni'),
+        ElencoRaggruppato(
+          children: [for (final x in vicine) _RigaScadenza(x, onTap: () => onTap(x), mostraQuando: true)],
+        ),
       ],
     );
   }
@@ -244,7 +242,6 @@ class _Tutte extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final testo = Theme.of(context).textTheme;
     final perSettore = <String, List<Scadenza>>{};
     for (final x in elenco) {
       if (!x.unaTantum) (perSettore[x.settore.chiave] ??= []).add(x);
@@ -255,34 +252,23 @@ class _Tutte extends StatelessWidget {
         if (x.unaTantum && x.stato.prossima != null) x,
     ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (previste.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Text('Spese previste una volta sola', style: testo.titleMedium),
-          const SizedBox(height: 4),
-          for (final x in previste) _RigaScadenza(x, onTap: () => onTap(x), mostraQuando: true),
+          const TitoloGruppo('Spese previste una volta sola'),
+          ElencoRaggruppato(
+            children: [for (final x in previste) _RigaScadenza(x, onTap: () => onTap(x), mostraQuando: true)],
+          ),
         ],
-        const SizedBox(height: 20),
-        Text('Tutte le scadenze', style: testo.titleMedium),
+        const TitoloGruppo('Tutte le scadenze'),
+        // un riquadro per settore, con il suo peso al mese
         for (final s in settori)
-          if (perSettore[s.chiave] case final gruppo?) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 4),
-              child: Row(
-                children: [
-                  Icon(iconaSettore(s.chiave), size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(s.nome, style: testo.labelLarge)),
-                  Text(
-                    '${euro(gruppo.fold<int>(0, (t, x) => t + x.mensileCent).abs())} al mese',
-                    style: testo.labelLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-                  ),
-                ],
-              ),
+          if (perSettore[s.chiave] case final gruppo?)
+            ElencoRaggruppato(
+              titolo: s.nome,
+              dettaglio: '${euro(gruppo.fold<int>(0, (t, x) => t + x.mensileCent).abs())} al mese',
+              children: [for (final x in gruppo) _RigaScadenza(x, onTap: () => onTap(x))],
             ),
-            for (final x in gruppo) _RigaScadenza(x, onTap: () => onTap(x)),
-          ],
       ],
     );
   }
@@ -335,8 +321,8 @@ class _RigaScadenza extends StatelessWidget {
         trailing: Text(
           '${x.importoStimato ? '~' : ''}${euro(x.importoCent)}',
           style: TextStyle(
-            color: x.entrata ? schema.primary : schema.error,
-            fontFeatures: const [FontFeature.tabularFigures()],
+            color: x.entrata ? ColoriApp.of(context).positivo : schema.error,
+            fontFeatures: cifreTabellari,
           ),
         ),
       ),

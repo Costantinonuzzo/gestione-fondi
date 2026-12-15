@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:fondi_core/fondi_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../comune/tema.dart';
 import '../comune/moduli.dart';
 import '../comune/conti.dart' show formattaImportoSemplice;
 import '../comune/formati.dart';
@@ -64,7 +63,6 @@ class _RiquadroCoppiaState extends State<RiquadroCoppia> {
         final daAttribuire = dati.bilancio.daAttribuire.length;
         return RigaModulo(
           icona: Icons.balance,
-          colore: ColoriApp.of(context).viola,
           titolo: 'Spese di coppia · ${frase.titolo}',
           sottotitolo: [
             ?frase.dettaglio,

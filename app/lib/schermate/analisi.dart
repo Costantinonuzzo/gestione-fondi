@@ -14,6 +14,8 @@ import 'esporta.dart';
 import 'flusso.dart';
 import '../comune/fab.dart';
 import '../comune/schede.dart';
+import '../comune/blocchi.dart';
+import '../comune/tema.dart';
 
 Future<void> apriAnalisi(BuildContext context, {DateTime? oggi}) =>
     Navigator.of(context)
@@ -36,6 +38,8 @@ class Analisi extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Analisi'),
+          // vale per tutte le schede
+          actions: const [SceltaSezioneCompatta(), SizedBox(width: 8)],
           bottom: const BarraSchede(
             schede: [
               Tab(text: 'Mese'),
@@ -58,13 +62,15 @@ class Analisi extends StatelessWidget {
   }
 }
 
-/// "+12%" in rosso se una spesa cresce, in blu se cala (per le entrate il contrario).
+/// "+12%" in rosso se una spesa cresce, in verde se cala (per le entrate il contrario).
 Widget _variazione(BuildContext context, double? v, {bool piuEBene = false}) {
   final testo = percentuale(v);
   if (testo.isEmpty) return const SizedBox.shrink();
   final schema = Theme.of(context).colorScheme;
   final p = (v! * 100).round();
-  final colore = p == 0 ? schema.onSurfaceVariant : ((p > 0) == piuEBene ? schema.primary : schema.error);
+  final colore = p == 0
+      ? schema.onSurfaceVariant
+      : ((p > 0) == piuEBene ? ColoriApp.of(context).positivo : schema.error);
   return Text(testo, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colore));
 }
 
@@ -142,7 +148,6 @@ class _MeseState extends State<_Mese> with AutomaticKeepAliveClientMixin {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const SceltaSezione(padding: EdgeInsets.only(bottom: 8)),
             _Selettore(
               titolo: '${titolo[0].toUpperCase()}${titolo.substring(1)}',
               indietro: () => _vai(-1),
@@ -207,24 +212,35 @@ class _TabellaConfronto extends StatelessWidget {
     final intestazione = stretto ? testo.labelSmall : testo.labelMedium;
     final forte = stretto ? testo.bodyMedium?.copyWith(fontWeight: FontWeight.w600) : testo.titleSmall;
     final spazio = EdgeInsets.symmetric(vertical: 6, horizontal: stretto ? 2 : 4);
-    Widget cella(String t, {TextStyle? stile, TextAlign allinea = TextAlign.right}) => Padding(
-      padding: spazio,
-      child: Text(t, textAlign: allinea, style: stile),
-    );
+    Widget cella(String t, {TextStyle? stile, TextAlign allinea = TextAlign.right, bool unaRiga = false}) =>
+        Padding(
+          padding: spazio,
+          // nomi e importi su una riga sola: se non ci stanno si rimpiccioliscono un poco
+          child: unaRiga
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: allinea == TextAlign.left ? Alignment.centerLeft : Alignment.centerRight,
+                  child: Text(t, maxLines: 1, style: stile),
+                )
+              : Text(t, textAlign: allinea, style: stile),
+        );
     Widget valore(int? cent, double? v, {bool piuEBene = false}) => Padding(
       padding: spazio,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(cent == null ? '—' : euro(cent), style: stretto ? testo.bodySmall : testo.bodyMedium),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(cent == null ? '—' : euro(cent), maxLines: 1, style: stretto ? testo.bodySmall : testo.bodyMedium),
+          ),
           _variazione(context, v, piuEBene: piuEBene),
         ],
       ),
     );
     TableRow riga(String nome, Confronto x, {bool piuEBene = false}) => TableRow(
       children: [
-        cella(nome, stile: forte, allinea: TextAlign.left),
-        cella(euro(x.attualeCent), stile: forte),
+        cella(nome, stile: forte, allinea: TextAlign.left, unaRiga: true),
+        cella(euro(x.attualeCent), stile: forte, unaRiga: true),
         valore(x.annoScorsoCent, x.suAnnoScorso, piuEBene: piuEBene),
         valore(x.mediaCent, x.suMedia, piuEBene: piuEBene),
       ],
@@ -233,7 +249,7 @@ class _TabellaConfronto extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Table(
-          columnWidths: {0: FlexColumnWidth(stretto ? 0.9 : 1.1)},
+          columnWidths: {0: FlexColumnWidth(stretto ? 0.9 : 1.1), 1: FlexColumnWidth(stretto ? 1.25 : 1)},
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
             TableRow(
@@ -268,7 +284,6 @@ class _RigaCategoria extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
       leading: Icon(
         senza ? Icons.help_outline : iconaCategoria(dati.albero, v.id),
-        color: senza ? null : coloreCategoria(dati.albero, v.id),
       ),
       title: Text(dati.nome(v.id)),
       subtitle: Text(
@@ -466,7 +481,6 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const SceltaSezione(padding: EdgeInsets.only(bottom: 8)),
             // sul telefono i bottoni vanno a capo sotto l'anno
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -508,12 +522,12 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  riquadro('Entrate', r.entrate, schema.primary, piuEBene: true),
+                  riquadro('Entrate', r.entrate, coloreImporto(context, 1), piuEBene: true),
                   riquadro('Uscite', r.uscite, schema.error),
                   riquadro(
                     'Risparmio',
                     r.risparmio,
-                    r.risparmio.attualeCent >= 0 ? schema.primary : schema.error,
+                    coloreImporto(context, r.risparmio.attualeCent),
                     piuEBene: true,
                   ),
                 ],
@@ -540,7 +554,6 @@ class _AnnoState extends State<_Anno> with AutomaticKeepAliveClientMixin {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                   leading: Icon(
                     v.id == idSenzaCategoria ? Icons.help_outline : iconaCategoria(dati.albero, v.id),
-                    color: v.id == idSenzaCategoria ? null : coloreCategoria(dati.albero, v.id),
                   ),
                   title: Text(dati.nome(v.id)),
                   subtitle: Text(

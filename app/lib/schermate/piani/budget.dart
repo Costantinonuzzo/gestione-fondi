@@ -156,7 +156,14 @@ class _BudgetState extends State<_Budget> with Ascolti {
                     textAlign: TextAlign.center,
                   ),
                 ),
-              for (final r in budget.righe) _RigaLimite(r, albero: _albero, onTap: () => _modifica(r)),
+              if (budget.righe.isNotEmpty) ...[
+                const TitoloGruppo('Limiti del mese'),
+                ElencoRaggruppato(
+                  children: [
+                    for (final r in budget.righe) _RigaLimite(r, albero: _albero, onTap: () => _modifica(r)),
+                  ],
+                ),
+              ],
             ],
             FutureBuilder<List<(Categoria, int)>>(
               future: _suggerimenti,
@@ -181,10 +188,7 @@ class _BudgetState extends State<_Budget> with Ascolti {
                             dense: true,
                             leading: _albero == null
                                 ? null
-                                : Icon(
-                                    iconaCategoria(_albero!, c.id),
-                                    color: coloreCategoria(_albero!, c.id),
-                                  ),
+                                : Icon(iconaCategoria(_albero!, c.id)),
                             title: Text(_albero?.nomeCompleto(c.id) ?? c.nome),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -270,7 +274,6 @@ class _RigaLimite extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -278,7 +281,7 @@ class _RigaLimite extends StatelessWidget {
             children: [
               Icon(
                 albero == null ? Icons.label_outline : iconaCategoria(albero, r.categoryId),
-                color: albero == null ? null : coloreCategoria(albero, r.categoryId),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -362,7 +365,7 @@ class _SenzaLimite extends StatelessWidget {
                 dense: true,
                 leading: albero == null
                     ? null
-                    : Icon(iconaCategoria(albero!, c.id), color: coloreCategoria(albero!, c.id)),
+                    : Icon(iconaCategoria(albero!, c.id)),
                 title: Text(albero?.nomeCompleto(c.id) ?? c.nome),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,

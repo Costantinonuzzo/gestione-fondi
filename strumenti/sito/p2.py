@@ -27,7 +27,7 @@ COME_INIZIARE = '''
 <h2 id="spazi">Spazi e sezioni</h2>
 <p>Ogni dato sta in uno spazio. Lo spazio Personale lo vedi solo tu; lo spazio di coppia lo vedete in due e ci vanno i conti e le spese in comune.</p>
 <ul>
-  <li>In alto nel Cruscotto e nei Movimenti scegli cosa guardare: Tutto, Personale o la coppia.</li>
+  <li>In alto a destra nel Cruscotto, nei Movimenti e in Analisi scegli cosa guardare: Tutto, Personale o la coppia.</li>
   <li>Lo spazio di coppia lo crea una persona sola e invita l'altra dal Profilo con un codice. L'altra persona si registra, inserisce il codice nel Cruscotto ed entra.</li>
   <li>I conti personali non arrivano mai sul dispositivo dell'altra persona.</li>
 </ul>
@@ -44,9 +44,9 @@ COME_INIZIARE = '''
 <h2 id="movimenti">Movimenti</h2>
 <p>Spese, entrate e trasferimenti. Arrivano in tre modi, anche insieme.</p>
 <ul>
-  <li><strong>Estratto conto:</strong> dalla tua banca esporta i movimenti (Revolut: conto › Estratto conto › Excel o CSV), poi Movimenti › "Importa estratto conto". Con un'altra banca indichi una volta quali colonne sono data, descrizione e importo; l'app se lo ricorda. Quelli già presenti non si duplicano.</li>
+  <li><strong>Estratto conto:</strong> dalla tua banca esporta i movimenti (Revolut: conto › Estratto conto › Excel o CSV), poi Movimenti › ⋮ › "Importa estratto conto". Con un'altra banca indichi una volta quali colonne sono data, descrizione e importo; l'app se lo ricorda. Quelli già presenti non si duplicano.</li>
   <li><strong>A mano:</strong> il bottone "Nuovo" per una spesa, un'entrata o un trasferimento tra conti; anche con la foto dello scontrino, che compila l'importo da sola.</li>
-  <li><strong>Banca collegata:</strong> movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, da Movimenti › Banca puoi usare la tua applicazione Enable Banking (gratuita, passi guidati) o chiedere l'abilitazione con un tocco. I passi e i tre indirizzi da copiare sono nella pagina <a href="collegamento-banca.html">Collegare la banca</a>.</li>
+  <li><strong>Banca collegata:</strong> movimenti automatici in sola lettura. Se per il tuo conto non è ancora abilitato, da Movimenti › ⋮ › Banca puoi usare la tua applicazione Enable Banking (gratuita, passi guidati) o chiedere l'abilitazione con un tocco. I passi e i tre indirizzi da copiare sono nella pagina <a href="collegamento-banca.html">Collegare la banca</a>.</li>
   <li>Le categorie si assegnano da sole dalle descrizioni; quelle "da smistare" le confermi tu una volta e l'app impara.</li>
   <li>Un prelievo al bancomat è un trasferimento verso i Contanti, non una spesa. Una spesa in valuta si scrive nella sua valuta: l'app la converte al cambio BCE del giorno.</li>
   <li>Toccando un movimento lo modifichi, lo dividi tra più categorie, gli alleghi uno scontrino, lo segni come acquisto a rate o come spesa condivisa.</li>
@@ -134,7 +134,7 @@ COME_INIZIARE = '''
 
 BANCA = f'''
 <h1>Collegare la banca</h1>
-<p class="data">Facoltativo, in sola lettura, con il tuo consenso. Si fa dall'app, in Movimenti › Banca: qui trovi come funziona, gli indirizzi da copiare e cosa fare se qualcosa non va.</p>
+<p class="data">Facoltativo, in sola lettura, con il tuo consenso. Si fa dall'app, in Movimenti › ⋮ › Banca: qui trovi come funziona, gli indirizzi da copiare e cosa fare se qualcosa non va.</p>
 
 <section class="indirizzi" aria-labelledby="indirizzi">
 <h2 id="indirizzi">I tre indirizzi per Enable Banking</h2>
@@ -159,12 +159,12 @@ BANCA = f'''
 <h2 id="consenso">Il consenso</h2>
 <ul>
   <li>Dura al massimo <strong>180 giorni</strong> (alcune banche meno). La pagina Banca dice quanti giorni mancano e, verso la fine, propone <strong>Rinnova consenso</strong>.</li>
-  <li>Lo revochi quando vuoi da Movimenti › Banca › <strong>Scollega</strong>, o dalla tua banca. Scollegando, i movimenti già importati restano, a meno che tu non scelga di toglierli.</li>
+  <li>Lo revochi quando vuoi da Movimenti › ⋮ › Banca › <strong>Scollega</strong>, o dalla tua banca. Scollegando, i movimenti già importati restano, a meno che tu non scelga di toglierli.</li>
   <li>In coppia, il conto cointestato collegato da una persona è collegato per entrambe: non va rifatto.</li>
 </ul>
 
 <h2 id="chiave-propria">Collegare con la tua applicazione Enable Banking</h2>
-<p>È la strada consigliata ed è gratuita: Enable Banking permette a chiunque di leggere i propri conti con una propria applicazione ("restricted production"). Nell'app la trovi in Movimenti › Banca › <strong>Usa la tua applicazione Enable Banking</strong>, che ti accompagna in questi passi.</p>
+<p>È la strada consigliata ed è gratuita: Enable Banking permette a chiunque di leggere i propri conti con una propria applicazione ("restricted production"). Nell'app la trovi in Movimenti › ⋮ › Banca › <strong>Usa la tua applicazione Enable Banking</strong>, che ti accompagna in questi passi.</p>
 <ol class="passi">
   <li>Vai su <a href="https://enablebanking.com/cp/applications">enablebanking.com</a> e registrati con la tua email: arriva un link di accesso, senza password.</li>
   <li>In <em>Applications</em> crea una nuova applicazione: ambiente <strong>Production</strong>, un nome a piacere e <a href="#indirizzi">i tre indirizzi in cima a questa pagina</a> (Redirect URL, Privacy policy URL, Terms of service URL).</li>
@@ -177,11 +177,11 @@ BANCA = f'''
 <h2 id="su-richiesta">Perché il collegamento è "su richiesta"</h2>
 <p>L'app usa Enable Banking nella modalità gratuita per uso personale, che legge soltanto i conti abilitati nel pannello di chi gestisce l'app. Per questo, se non usi la tua applicazione, la pagina Banca avvisa che il collegamento diretto è su richiesta e offre <strong>Chiedi l'abilitazione del tuo conto</strong>: la richiesta arriva a chi sviluppa l'app con il nome della banca e il paese, mai l'IBAN. L'abilitazione va fatta insieme, perché il consenso alla banca lo dai tu.</p>
 <p>Quando il collegamento sarà aperto a tutti, l'avviso sparirà da solo, senza aggiornare l'app.</p>
-<div class="nota ok"><p><strong>Senza collegamento</strong> l'importazione dell'estratto conto fa lo stesso lavoro con qualunque banca: Revolut è riconosciuto subito, per le altre indichi una volta quali colonne sono data, descrizione e importo. Revolut: conto › Estratto conto › Excel o CSV, poi Movimenti › Importa estratto conto.</p></div>
+<div class="nota ok"><p><strong>Senza collegamento</strong> l'importazione dell'estratto conto fa lo stesso lavoro con qualunque banca: Revolut è riconosciuto subito, per le altre indichi una volta quali colonne sono data, descrizione e importo. Revolut: conto › Estratto conto › Excel o CSV, poi Movimenti › ⋮ › Importa estratto conto.</p></div>
 
 <h2 id="collegare-il-conto">Collegare il conto</h2>
 <ol class="passi">
-  <li>Movimenti › <strong>Banca</strong> (oppure Profilo › Banca e dati › Collegamento con la banca) e <strong>Collega</strong> sul conto dell'app.</li>
+  <li>Movimenti › ⋮ › <strong>Banca</strong> (oppure Profilo › Banca e dati › Collegamento con la banca) e <strong>Collega</strong> sul conto dell'app.</li>
   <li>Scegli il paese e la banca (ci sono tutti i paesi europei; per Revolut con IBAN LT scegli "Lituania") e dai il consenso nella pagina che si apre.</li>
   <li>Torna all'app: arrivano i movimenti degli ultimi 90 giorni. Se la banca autorizza più conti insieme, scegli quale leggere in "Conto della banca da leggere".</li>
 </ol>
@@ -195,8 +195,8 @@ BANCA = f'''
 <details><summary>Errore della banca durante il consenso, o "Nessun conto autorizzato dalla banca"</summary><p>Il conto deve essere abilitato prima: con la tua applicazione Enable Banking oppure da chi gestisce l'app (sotto il conto compare <strong>Chiedi l'abilitazione</strong>). Se usi la tua applicazione, controlla che sia salvata nell'app e di aver fatto "Activate by linking accounts" proprio con quel conto. Intanto usa l'estratto conto.</p></details>
 <details><summary>"Enable Banking non riconosce questa coppia ID e chiave"</summary><p>L'ID è il nome del file .pem senza ".pem", e la chiave è tutto il contenuto di quel file, comprese le righe BEGIN e END. Se hai creato più applicazioni, ID e chiave devono essere della stessa.</p></details>
 <details><summary>Enable Banking rifiuta l'indirizzo di ritorno</summary><p>Copialo con il bottone <a href="#indirizzi">qui sopra</a> o dall'app, senza spazi prima o dopo: deve finire con <code>/functions/v1/banca/ritorno</code> e iniziare con <code>https://</code>.</p></details>
-<details><summary>Nel conto compaiono i movimenti di un'altra persona</summary><p>Il collegamento ha letto i conti sbagliati. Succede se la banca è stata collegata prima di salvare la propria applicazione Enable Banking nell'app, se alla pagina della banca è entrato l'account di un'altra persona (per esempio facendo tutto dal suo telefono) o se nel proprio Control Panel di Enable Banking sono collegati conti non propri. Per rimediare: in Movimenti › Banca tocca <strong>Scollega</strong> e spunta <strong>Togli anche i movimenti arrivati dalla banca</strong>; controlla che la tua applicazione sia salvata; poi tocca <strong>Collega</strong> dal tuo telefono, entra con il tuo account della banca e scegli il tuo conto in "Conto della banca da leggere". Restano solo i movimenti scritti a mano o importati da un estratto.</p></details>
-<details><summary>Il saldo nell'app è diverso da quello della banca</summary><p>Tocca <strong>Aggiorna ora</strong> in Movimenti › Banca per rileggere subito la banca: i pagamenti in attesa vengono scalati come su Revolut e, se resta una differenza, l'app si allinea da sola con una correzione visibile tra i movimenti. Se la differenza nasce da un movimento scritto a mano dopo la lettura, usa <strong>Allinea il saldo</strong>.</p></details>
+<details><summary>Nel conto compaiono i movimenti di un'altra persona</summary><p>Il collegamento ha letto i conti sbagliati. Succede se la banca è stata collegata prima di salvare la propria applicazione Enable Banking nell'app, se alla pagina della banca è entrato l'account di un'altra persona (per esempio facendo tutto dal suo telefono) o se nel proprio Control Panel di Enable Banking sono collegati conti non propri. Per rimediare: in Movimenti › ⋮ › Banca tocca <strong>Scollega</strong> e spunta <strong>Togli anche i movimenti arrivati dalla banca</strong>; controlla che la tua applicazione sia salvata; poi tocca <strong>Collega</strong> dal tuo telefono, entra con il tuo account della banca e scegli il tuo conto in "Conto della banca da leggere". Restano solo i movimenti scritti a mano o importati da un estratto.</p></details>
+<details><summary>Il saldo nell'app è diverso da quello della banca</summary><p>Tocca <strong>Aggiorna ora</strong> in Movimenti › ⋮ › Banca per rileggere subito la banca: i pagamenti in attesa vengono scalati come su Revolut e, se resta una differenza, l'app si allinea da sola con una correzione visibile tra i movimenti. Se la differenza nasce da un movimento scritto a mano dopo la lettura, usa <strong>Allinea il saldo</strong>.</p></details>
 <details><summary>"Consenso scaduto"</summary><p>Sono passati i giorni concessi dalla banca: premi <strong>Ricollega</strong> e dai di nuovo il consenso.</p></details>
 <details><summary>Movimenti doppi dopo il collegamento</summary><p>Non dovrebbe succedere: l'app confronta data, importo e descrizione. Se vedi un doppione, segnalalo con i due movimenti coinvolti.</p></details>
 
@@ -231,7 +231,7 @@ DOMANDE_ELENCO = '''
 <details><summary>Quali banche posso importare?</summary><p>Tutte quelle che esportano l'estratto in Excel o CSV. Revolut è riconosciuto subito; per le altre indichi una volta quali colonne sono data, descrizione e importo, e l'app se lo ricorda.</p></details>
 <details><summary>Le categorie sono sbagliate.</summary><p>Correggile una volta: l'app impara la regola e la applica ai movimenti successivi con la stessa descrizione. Le voci "da smistare" sono quelle su cui non è sicura.</p></details>
 <details><summary>Un prelievo al bancomat conta come spesa?</summary><p>No: è un trasferimento verso il conto Contanti. Le spese vere le registri quando spendi i contanti, dalla pagina Contanti o con "Nuovo".</p></details>
-<details><summary>Il saldo del conto collegato non corrisponde a quello della banca.</summary><p>Apri Movimenti › Banca e tocca <strong>Aggiorna ora</strong>: l'app rilegge la banca, scala i pagamenti in attesa come fa Revolut e, se resta una differenza, si allinea da sola con una correzione visibile tra i movimenti. Se la differenza nasce da un movimento che hai scritto a mano dopo la lettura, tocca <strong>Allinea il saldo</strong>. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
+<details><summary>Il saldo del conto collegato non corrisponde a quello della banca.</summary><p>Apri Movimenti › ⋮ › Banca e tocca <strong>Aggiorna ora</strong>: l'app rilegge la banca, scala i pagamenti in attesa come fa Revolut e, se resta una differenza, si allinea da sola con una correzione visibile tra i movimenti. Se la differenza nasce da un movimento che hai scritto a mano dopo la lettura, tocca <strong>Allinea il saldo</strong>. <a href="collegamento-banca.html">Come funziona</a>.</p></details>
 <details><summary>Posso registrare spese in un'altra valuta?</summary><p>Sì: in "Nuovo movimento" tocca "Pagato in un'altra valuta?". L'importo si converte in euro al cambio della Banca Centrale Europea del giorno e l'originale resta nelle note. Nei viaggi il cambio è già precompilato.</p></details>
 
 <h3>In coppia</h3>

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../comune/ascolti.dart';
+import '../comune/blocchi.dart';
 import '../comune/categorie.dart';
 import '../comune/conti.dart';
 import '../comune/errori.dart';
@@ -91,17 +92,8 @@ class _CruscottoState extends State<Cruscotto> {
                 onPressed: () => apriNuovoMovimento(context),
                 child: const Icon(Icons.add),
               ),
-        appBar: AppBar(
-          title: const Text('Cruscotto'),
-          actions: [
-            IconButton(
-              tooltip: 'Esporta il resoconto (Excel o PDF)',
-              onPressed: () => apriEsportazione(context),
-              icon: const Icon(Icons.file_download_outlined),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
+        // l'esportazione sta tra gli strumenti: in alto solo la scelta della sezione
+        appBar: AppBar(title: const Text('Cruscotto'), actions: const [SceltaSezioneCompatta(), SizedBox(width: 8)]),
         body: StreamBuilder<List<Spazio>>(
           stream: _spazi,
           builder: (context, s) => StreamBuilder<List<Conto>>(
@@ -152,27 +144,35 @@ class _Contenuto extends StatelessWidget {
       const PuntiDiAttenzione(),
     ];
     final strumenti = <Widget>[const TitoloGruppo('Strumenti'), _Strumenti(coppia: condiviso != null)];
+    // le voci in evidenza in un solo riquadro, una riga ciascuna
     final evidenza = <Widget>[
       if (ciSonoConti) ...[
         const TitoloGruppo('In evidenza'),
-        const RiquadroPrevisione(),
-        // calcolati su tutti i conti: solo nella vista d'insieme
-        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroIlTuoAnno()),
-        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroPianoRisparmio()),
-        const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
+        ElencoRaggruppato(
+          children: [
+            const RiquadroPrevisione(),
+            // calcolati su tutti i conti: solo nella vista d'insieme
+            const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroIlTuoAnno()),
+            const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroPianoRisparmio()),
+            const SoloInSezione(sezioni: {Sezione.tutto}, child: RiquadroSalute()),
+            if (condiviso != null)
+              const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
+            const RiquadroAmici(),
+            const RiquadroGaranzie(),
+          ],
+        ),
+      ] else ...[
+        if (condiviso != null)
+          const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
+        const RiquadroAmici(),
+        const RiquadroGaranzie(),
       ],
-      if (condiviso != null)
-        const SoloInSezione(sezioni: {Sezione.tutto, Sezione.coppia}, child: RiquadroCoppia()),
-      const RiquadroAmici(),
-      const RiquadroGaranzie(),
     ];
     final contiEMese = <Widget>[_ElencoConti(spazi: spazi)];
     final grafici = <Widget>[
       const _RiepilogoMese(),
       if (ciSonoConti) ...[const TitoloGruppo('Patrimonio'), const RiquadroPatrimonio()],
     ];
-    const scelta = SceltaSezione(padding: EdgeInsets.only(bottom: 12));
-
     return LayoutBuilder(
       builder: (context, vincoli) {
         if (vincoli.maxWidth >= 1000) {
@@ -182,7 +182,6 @@ class _Contenuto extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Align(alignment: Alignment.centerLeft, child: scelta),
                   ...avvio,
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,7 +211,6 @@ class _Contenuto extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           children: [
-            scelta,
             ...avvio,
             ...principali,
             ...strumenti,
@@ -242,51 +240,4 @@ class _AvvisoSincronizzazione extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// Riquadro con un'etichetta e un importo. Largo 180 se [larghezza] non e'
-/// nulla (in un Wrap), altrimenti occupa lo spazio che riceve.
-class Riquadro extends StatelessWidget {
-  const Riquadro(this.etichetta, this.centesimi, this.colore, {super.key, this.larghezza});
-  final String etichetta;
-  final int centesimi;
-  final Color colore;
-  final double? larghezza;
-
-  @override
-  Widget build(BuildContext context) {
-    final testo = Theme.of(context).textTheme;
-    final scheda = Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              etichetta,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: testo.labelMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 4),
-            // piu' piccolo quando tre riquadri stanno in una riga del telefono
-            LayoutBuilder(
-              builder: (context, vincoli) => FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  euro(centesimi),
-                  style: (vincoli.maxWidth < 140 ? testo.titleMedium : testo.titleLarge)?.copyWith(
-                    color: colore,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return larghezza == null ? scheda : SizedBox(width: larghezza, child: scheda);
-  }
 }

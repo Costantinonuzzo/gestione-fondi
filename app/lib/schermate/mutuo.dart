@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../comune/conti.dart' show aggiornaValoreConto, apriConto;
 import '../comune/blocchi.dart';
+import '../comune/intestazione.dart';
 import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
@@ -67,27 +68,22 @@ class _PaginaMutuoState extends State<PaginaMutuo> {
           title: Text(q?.nome ?? 'Prestito'),
           actions: [
             if (q != null)
-              IconButton(
-                tooltip: 'Piano del prestito',
-                icon: const Icon(Icons.receipt_long_outlined),
-                onPressed: () => _impostaPiano(q),
-              ),
-            if (q != null)
-              IconButton(
-                tooltip: 'Aggiorna valore',
-                icon: const Icon(Icons.edit_note),
-                onPressed: () =>
-                    aggiornaValoreConto(context, accountId: q.contoId, nome: q.nome, saldoCent: q.saldoCent),
-              ),
-            if (q != null)
-              IconButton(
-                tooltip: 'Modifica conto',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () async {
-                  final archivio = Servizi.of(context).archivio;
-                  final conto = (await archivio.conti().first).where((c) => c.id == q.contoId).firstOrNull;
-                  if (conto != null && context.mounted) await apriConto(context, conto);
-                },
+              AzioniPagina(
+                principali: [
+                  AzionePagina('Piano del prestito', Icons.receipt_long_outlined, () => _impostaPiano(q)),
+                  AzionePagina(
+                    'Aggiorna valore',
+                    Icons.edit_note,
+                    () => aggiornaValoreConto(context, accountId: q.contoId, nome: q.nome, saldoCent: q.saldoCent),
+                  ),
+                ],
+                altre: [
+                  AzionePagina('Modifica conto', Icons.edit_outlined, () async {
+                    final archivio = Servizi.of(context).archivio;
+                    final conto = (await archivio.conti().first).where((c) => c.id == q.contoId).firstOrNull;
+                    if (conto != null && context.mounted) await apriConto(context, conto);
+                  }),
+                ],
               ),
           ],
         ),
@@ -130,28 +126,22 @@ class _PaginaMutuoState extends State<PaginaMutuo> {
           ),
         )
       else ...[
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            RiquadroDato(
-              titolo: 'Rata',
-              valore: euro(piano.rataCent),
-              nota: 'il giorno ${imp.primaRata.day} del mese',
-            ),
-            RiquadroDato(
-              titolo: 'Rate rimaste',
-              valore: '${q.rateRimaste} su ${piano.mesi}',
+        RigaNumeri(
+          numeri: [
+            Numero('Rata', euro(piano.rataCent), nota: 'il giorno ${imp.primaRata.day} del mese'),
+            Numero(
+              'Rate rimaste',
+              '${q.rateRimaste} su ${piano.mesi}',
               nota: piano.fine == null ? null : 'ultima il ${data(piano.fine!)}',
             ),
-            RiquadroDato(
-              titolo: 'Interessi ancora da pagare',
-              valore: euro(q.interessiRimastiCent),
+            Numero(
+              'Interessi ancora da pagare',
+              euro(q.interessiRimastiCent),
               nota: 'su ${euro(piano.interessiCent)} in tutto il piano',
             ),
-            RiquadroDato(
-              titolo: 'TAEG',
-              valore: q.taeg == null ? '—' : _percento(q.taeg!),
+            Numero(
+              'TAEG',
+              q.taeg == null ? '—' : _percento(q.taeg!),
               nota:
                   'TAN ${_percento(imp.tassoAnnuo)}'
                   '${imp.speseInizialiCent > 0 || imp.speseMensiliCent > 0 ? ', spese comprese' : ''}',

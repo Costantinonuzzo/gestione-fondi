@@ -70,7 +70,7 @@ class VoceBarra {
     required this.etichetta,
     required this.valoreCent,
     this.icona,
-    this.coloreIcona,
+    this.colorePallino,
     this.onTap,
   });
   final String etichetta;
@@ -78,7 +78,9 @@ class VoceBarra {
   /// Valore positivo da confrontare (es. spesa in valore assoluto).
   final int valoreCent;
   final IconData? icona;
-  final Color? coloreIcona;
+
+  /// Colore della categoria: un pallino accanto al nome (l'icona resta neutra).
+  final Color? colorePallino;
   final VoidCallback? onTap;
 }
 
@@ -124,7 +126,7 @@ class BarreOrdinate extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: Row(
                 children: [
-                  Icon(v.icona ?? Icons.label_outline, size: 20, color: v.coloreIcona),
+                  Icon(v.icona ?? Icons.label_outline, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -132,6 +134,14 @@ class BarreOrdinate extends StatelessWidget {
                       children: [
                         Row(
                           children: [
+                            // il colore della categoria vive solo qui, nel pallino del grafico
+                            if (v.colorePallino case final c?)
+                              Container(
+                                width: 8,
+                                height: 8,
+                                margin: const EdgeInsets.only(right: 6),
+                                decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                              ),
                             Expanded(
                               child: Text(
                                 v.etichetta,

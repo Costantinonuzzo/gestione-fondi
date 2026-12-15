@@ -131,6 +131,31 @@ Future<void> aspettaCheSparisca(WidgetTester tester, Finder f) async {
   }
 }
 
+/// Sceglie [voce] dal menu "Altre azioni" (i tre puntini) della pagina in cima.
+Future<void> dalMenu(WidgetTester tester, String voce) async {
+  await tester.tap(find.byTooltip('Altre azioni').last);
+  // non pumpAndSettle: sotto puo' girare un indicatore di caricamento
+  await _animazione(tester);
+  await tester.tap(find.text(voce).last);
+  await attendi(tester);
+}
+
+/// Lascia finire l'apertura o la chiusura di un menu (300 ms circa).
+Future<void> _animazione(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Sceglie la sezione (Tutto, Personale o il nome della coppia) dalla
+/// pastiglia in alto a destra.
+Future<void> scegliSezione(WidgetTester tester, String nome) async {
+  await tester.tap(find.byTooltip(RegExp('^Quali conti guardare')).last);
+  await _animazione(tester);
+  await tester.tap(find.descendant(of: find.byType(PopupMenuItem<Sezione>), matching: find.text(nome)).last);
+  await _animazione(tester);
+}
+
 /// Smonta le schermate, cosi' le letture in ascolto sul database si chiudono.
 Future<void> chiudi(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());

@@ -66,7 +66,7 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> with Ascolti {
           etichetta: e.key == null ? 'Senza categoria' : albero!.perId[e.key]!.nome,
           valoreCent: e.value,
           icona: albero == null ? null : iconaCategoria(albero, e.key),
-          coloreIcona: albero == null ? null : coloreCategoria(albero, e.key),
+          colorePallino: albero == null ? null : coloreCategoria(albero, e.key),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => DettaglioCategoria(
@@ -111,24 +111,18 @@ class _RiepilogoMeseState extends State<_RiepilogoMese> with Ascolti {
             ],
           ),
         ),
-        // sul telefono il mese in corso e' gia' nel riquadro in alto: qui solo le categorie
-        if (!schermoStretto(context) || !_meseCorrente)
-          Row(
-            children: [
-              Expanded(child: Riquadro('Entrate', t.entrateCent, schema.primary)),
-              const SizedBox(width: 8),
-              Expanded(child: Riquadro('Uscite', t.usciteCent, schema.error)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Riquadro(
-                  'Risparmio',
-                  t.risparmioCent,
-                  t.risparmioCent >= 0 ? schema.primary : schema.error,
-                ),
-              ),
+        // il mese in corso e' gia' nel riquadro in alto: qui i numeri solo per gli altri mesi
+        if (!_meseCorrente)
+          RigaNumeri(
+            larghezzaMinima: 100,
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+            numeri: [
+              Numero('Entrate', euro(t.entrateCent), colore: coloreImporto(context, t.entrateCent)),
+              Numero('Uscite', euro(t.usciteCent), colore: t.usciteCent == 0 ? null : schema.error),
+              Numero('Risparmio', euro(t.risparmioCent), colore: coloreImporto(context, t.risparmioCent)),
             ],
           ),
-        if (t.accantonatoCent > 0)
+        if (t.accantonatoCent > 0 && !_meseCorrente)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
             child: Text(
@@ -207,14 +201,15 @@ class _ElencoContiState extends State<_ElencoConti> {
     final daParte = liquidi.where((c) => tipiRisparmio.contains(c.tipo)).toList();
     // beni, investimenti e prestiti non sono soldi da spendere: fuori dal totale
     final totale = liquidi.fold<int>(0, (t, c) => t + c.saldoCent);
+    int somma(List<Conto> l) => l.fold<int>(0, (t, c) => t + c.saldoCent);
+    final condivisi = spendibili.where((c) => c.spazioCondiviso).toList();
+    final personali = spendibili.where((c) => !c.spazioCondiviso).toList();
     final gruppi = [
-      ('Conti condivisi', spendibili.where((c) => c.spazioCondiviso).toList()),
-      ('Conti personali', spendibili.where((c) => !c.spazioCondiviso).toList()),
-      ('Messi da parte · ${euro(daParte.fold<int>(0, (t, c) => t + c.saldoCent))}', daParte),
-      ('Beni, investimenti e prestiti · ${euro(altri.fold<int>(0, (t, c) => t + c.saldoCent))}', altri),
+      ('Conti condivisi', condivisi),
+      ('Conti personali', personali),
+      ('Messi da parte', daParte),
+      ('Beni, investimenti e prestiti', altri),
     ];
-    final colori = ColoriApp.of(context);
-    final schema = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -223,48 +218,51 @@ class _ElencoContiState extends State<_ElencoConti> {
           child: Row(
             children: [
               Expanded(
-                child: Text('Conti', style: testo.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                child: Semantics(
+                  header: true,
+                  child: Text('Conti', style: testo.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                ),
               ),
-              Text('Totale ${euro(totale)}', style: testo.titleSmall),
+              Text('Totale ${euro(totale)}', style: testo.titleSmall?.copyWith(fontFeatures: cifreTabellari)),
             ],
           ),
         ),
+        // un riquadro per gruppo, una riga per conto
         for (final (titolo, elenco) in gruppi)
-          if (elenco.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
-              child: Text(titolo, style: testo.labelLarge?.copyWith(color: schema.onSurfaceVariant)),
+          if (elenco.isNotEmpty)
+            ElencoRaggruppato(
+              titolo: titolo,
+              dettaglio: euro(somma(elenco)),
+              children: [
+                for (final c in elenco)
+                  Card(
+                    child: ListTile(
+                      onTap: () => ArchivioSottoconti.tipi.contains(c.tipo)
+                          ? apriContoDeposito(context, c.id)
+                          : c.tipo == 'prestito'
+                          ? apriMutuo(context, c.id)
+                          : c.tipo == 'investimenti'
+                          ? apriInvestimenti(context, c.id)
+                          : c.tipo == 'contanti'
+                          ? apriContanti(context, c.id)
+                          : apriConto(context, c),
+                      contentPadding: const EdgeInsets.fromLTRB(14, 4, 16, 4),
+                      leading: IconaModulo(iconaConto(c.tipo)),
+                      title: Text(c.nome),
+                      subtitle: Text(
+                        [tipiConto[c.tipo] ?? c.tipo, if (c.istituto != null) c.istituto!].join(' · '),
+                      ),
+                      trailing: Text(
+                        euro(c.saldoCent),
+                        style: testo.titleMedium?.copyWith(
+                          fontFeatures: cifreTabellari,
+                          color: c.saldoCent < 0 ? Theme.of(context).colorScheme.error : null,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            for (final c in elenco)
-              Card(
-                child: ListTile(
-                  onTap: () => ArchivioSottoconti.tipi.contains(c.tipo)
-                      ? apriContoDeposito(context, c.id)
-                      : c.tipo == 'prestito'
-                      ? apriMutuo(context, c.id)
-                      : c.tipo == 'investimenti'
-                      ? apriInvestimenti(context, c.id)
-                      : c.tipo == 'contanti'
-                      ? apriContanti(context, c.id)
-                      : apriConto(context, c),
-                  contentPadding: const EdgeInsets.fromLTRB(14, 4, 16, 4),
-                  leading: IconaModulo(
-                    iconaConto(c.tipo),
-                    colore: tipiNonLiquidi.contains(c.tipo)
-                        ? colori.ambra
-                        : (c.spazioCondiviso ? colori.viola : colori.blu),
-                  ),
-                  title: Text(c.nome),
-                  subtitle: Text(
-                    [tipiConto[c.tipo] ?? c.tipo, if (c.istituto != null) c.istituto!].join(' · '),
-                  ),
-                  trailing: Text(
-                    euro(c.saldoCent),
-                    style: testo.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-                  ),
-                ),
-              ),
-          ],
         const SizedBox(height: 4),
         if (spazi.isNotEmpty)
           Align(

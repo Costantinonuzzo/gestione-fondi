@@ -6,6 +6,7 @@ import '../comune/formati.dart';
 import '../comune/sezione.dart';
 import '../dati/previsione.dart';
 import '../dati/servizi.dart';
+import '../comune/blocchi.dart';
 
 Future<void> apriCalendario(BuildContext context, {DateTime? oggi}) =>
     Navigator.of(context)
@@ -155,7 +156,7 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
                     dense: true,
                     leading: Icon(
                       v.importoCent < 0 ? Icons.arrow_upward : Icons.arrow_downward,
-                      color: v.importoCent < 0 ? schema.error : schema.primary,
+                      color: coloreImporto(context, v.importoCent),
                     ),
                     title: Text(v.nome),
                     subtitle: v.inRitardo

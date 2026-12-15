@@ -563,8 +563,10 @@ void main() {
       await aspetta(tester, find.text('Messi da parte 10.000,00 € (deposito e salvadanai)'));
       expect(find.text('Messi da parte 10.000,00 € (deposito e salvadanai)'), findsOneWidget);
       expect(find.text('1.500,00 €'), findsWidgets, reason: 'saldo disponibile e conto');
-      await aspetta(tester, find.text('Messi da parte · 10.000,00 €'));
-      expect(find.text('Messi da parte · 10.000,00 €'), findsOneWidget);
+      // i conti messi da parte hanno il loro riquadro, con il totale accanto al titolo
+      await aspetta(tester, find.text('Messi da parte'));
+      expect(find.text('Messi da parte'), findsOneWidget);
+      expect(find.text('10.000,00 €'), findsWidgets);
       expect(find.text('Totale 11.500,00 €'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Deposito'));
@@ -623,7 +625,7 @@ void main() {
       await tester.tap(find.text('Annulla'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Modifica conto'));
+      await dalMenu(tester, 'Modifica conto');
       await aspetta(tester, find.text('Si riempie dal conto'));
       await tester.tap(find.text('Annulla'));
       await tester.pumpAndSettle();
@@ -667,7 +669,7 @@ void main() {
           ).fold<int>(0, (t, m) => t + m.nettiCent);
       String testo(int cent) => '${cent ~/ 100},${(cent % 100).toString().padLeft(2, '0')}';
       Future<void> aggiornaSaldo(int cent) async {
-        await tester.tap(find.byTooltip('Aggiorna saldo'));
+        await tester.tap(find.widgetWithText(TextButton, 'Aggiorna saldo'));
         await aspetta(tester, find.text('Saldo in banca (€)'));
         await tester.enterText(find.widgetWithText(TextField, 'Saldo in banca (€)'), testo(cent));
         await tester.tap(find.text('Aggiorna'));
@@ -1168,7 +1170,7 @@ void main() {
     expect(find.text('${adesso.year - 3}'), findsOneWidget);
     expect(find.textContaining('In tutto restituisci 133.1'), findsOneWidget);
     // il dialogo del piano riparte dai valori salvati
-    await tester.tap(find.byTooltip('Piano del prestito'));
+    await tester.tap(find.widgetWithText(TextButton, 'Piano del prestito'));
     await tester.pumpAndSettle();
     expect(find.text('Il piano di Mutuo casa'), findsOneWidget);
     expect(find.textContaining('554,60 € al mese per 240 rate'), findsOneWidget);
@@ -1303,7 +1305,7 @@ void main() {
     expect(conti.singleWhere((c) => c.id == titoli).saldoCent, 532000);
 
     // una posizione nuova in perdita: 0,02 bitcoin comprati a 90.000 € che valgono 80.000 €
-    await tester.tap(find.byTooltip('Aggiungi posizione'));
+    await tester.tap(find.widgetWithText(TextButton, 'Aggiungi posizione'));
     await tester.pumpAndSettle();
     expect(find.text('Nuova posizione'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Bitcoin');
@@ -1410,7 +1412,7 @@ void main() {
     expect(find.text('0,00 €'), findsOneWidget);
 
     // ho contato i contanti: 148 € -> correzione di -2 €
-    await tester.tap(find.byTooltip('Ho contato i contanti'));
+    await tester.tap(find.widgetWithText(TextButton, 'Ho contato i contanti'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Nel portafoglio ci sono (€)'), '148');
     await tester.tap(find.text('Salva'));

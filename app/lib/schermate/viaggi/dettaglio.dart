@@ -70,15 +70,11 @@ class _DettaglioViaggioState extends State<DettaglioViaggio> {
           appBar: AppBar(
             title: Text(v.nome),
             actions: [
-              IconButton(
-                tooltip: 'Modifica',
-                onPressed: () => apriEditorViaggio(context, esistente: v),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              IconButton(
-                tooltip: 'Elimina',
-                onPressed: () => _elimina(v),
-                icon: const Icon(Icons.delete_outline),
+              AzioniPagina(
+                principali: [
+                  AzionePagina('Modifica', Icons.edit_outlined, () => apriEditorViaggio(context, esistente: v)),
+                ],
+                altre: [AzionePagina('Elimina il viaggio', Icons.delete_outline, () => _elimina(v), pericolosa: true)],
               ),
             ],
           ),

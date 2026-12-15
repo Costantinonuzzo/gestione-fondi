@@ -51,7 +51,6 @@ class _RiquadroIlTuoAnnoState extends State<RiquadroIlTuoAnno> {
         final rimasti = a.resoconto.risparmio.attualeCent;
         return RigaModulo(
           icona: Icons.celebration_outlined,
-          colore: ColoriApp.of(context).viola,
           titolo: 'Il tuo $anno in breve',
           sottotitolo: [
             rimasti >= 0 ? 'Rimasti ${euro(rimasti)}' : 'Spesi ${euro(-rimasti)} più delle entrate',
@@ -207,13 +206,12 @@ class _Momenti extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colori = ColoriApp.of(context);
     final r = a.resoconto;
-    final voci = <(IconData, Color, String, String, String?)>[
+    // icone in un solo tono: qui il colore non direbbe niente
+    final voci = <(IconData, String, String, String?)>[
       if (a.meseMigliore case (final m, final cent))
         (
           Icons.emoji_events_outlined,
-          colori.menta,
           'Mese migliore',
           _maiuscole(_mese(m)),
           'rimasti ${euro(cent)}',
@@ -221,7 +219,6 @@ class _Momenti extends StatelessWidget {
       if (r.meseCaro case final m? when m != a.meseMigliore?.$1)
         (
           Icons.trending_up,
-          colori.rosa,
           'Mese più caro',
           _maiuscole(_mese(m)),
           'usciti ${euro(r.mesi.firstWhere((x) => x.$1 == m).$2.usciteCent)}',
@@ -229,7 +226,6 @@ class _Momenti extends StatelessWidget {
       if (a.spesaPiuGrande case final s?)
         (
           Icons.shopping_bag_outlined,
-          colori.pesca,
           'Spesa più grande',
           euro(s.importoCent),
           '${s.descrizione.trim().isEmpty ? 'Senza descrizione' : s.descrizione.trim()} · ${data(s.data)}',
@@ -237,7 +233,6 @@ class _Momenti extends StatelessWidget {
       if (a.negozioPreferito case final n?)
         (
           Icons.storefront_outlined,
-          colori.blu,
           'Il posto più frequentato',
           _maiuscole(n.nome),
           '${n.volte} volte, ${euro(n.totaleCent)}',
@@ -245,14 +240,12 @@ class _Momenti extends StatelessWidget {
       if (a.negozioPiuCaro case final n? when n.nome != a.negozioPreferito?.nome)
         (
           Icons.payments_outlined,
-          colori.viola,
           'Dove hai speso di più',
           _maiuscole(n.nome),
           euro(n.totaleCent),
         ),
       (
         Icons.self_improvement_outlined,
-        colori.menta,
         'Giorni senza spese',
         '${a.giorniSenzaSpese}',
         'su ${a.giorniContati} giorni',
@@ -260,7 +253,6 @@ class _Momenti extends StatelessWidget {
       if (a.dati.abbonamentiCent > 0)
         (
           Icons.subscriptions_outlined,
-          colori.ambra,
           'Abbonamenti',
           euro(a.dati.abbonamentiCent),
           'pagati nell\'anno',
@@ -268,7 +260,6 @@ class _Momenti extends StatelessWidget {
       if (a.dati.obiettiviRaggiunti.isNotEmpty)
         (
           Icons.flag_outlined,
-          colori.viola,
           'Obiettivi raggiunti',
           '${a.dati.obiettiviRaggiunti.length}',
           a.dati.obiettiviRaggiunti.join(', '),
@@ -282,8 +273,8 @@ class _Momenti extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (icona, colore, titolo, valore, nota) in voci)
-              SizedBox(width: larghezza, child: _Momento(icona, colore, titolo, valore, nota)),
+            for (final (icona, titolo, valore, nota) in voci)
+              SizedBox(width: larghezza, child: _Momento(icona, titolo, valore, nota)),
           ],
         );
       },
@@ -292,9 +283,8 @@ class _Momenti extends StatelessWidget {
 }
 
 class _Momento extends StatelessWidget {
-  const _Momento(this.icona, this.colore, this.titolo, this.valore, this.nota);
+  const _Momento(this.icona, this.titolo, this.valore, this.nota);
   final IconData icona;
-  final Color colore;
   final String titolo;
   final String valore;
   final String? nota;
@@ -309,7 +299,7 @@ class _Momento extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            IconaModulo(icona, colore: colore, dimensione: 34),
+            IconaModulo(icona, dimensione: 34),
             const SizedBox(height: 10),
             Text(titolo, style: testo.labelMedium),
             const SizedBox(height: 2),

@@ -194,7 +194,7 @@ class _CollegamentoBancaPaginaState extends State<CollegamentoBancaPagina> {
       if (conto != null)
         'Conto nell\'app: ${conto.nome} (${conto.spazioCondiviso ? 'condiviso' : 'personale'})',
     ].join('\n'),
-    atteso: 'Poter collegare il conto da Movimenti > Banca.',
+    atteso: 'Poter collegare il conto dalla pagina Banca.',
   );
 
   Future<void> _scollega(CollegamentoBanca c) async {
