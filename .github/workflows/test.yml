@@ -169,7 +169,26 @@ jobs:
           mkdir -p ~/.gradle/init.d
           cp "$GITHUB_WORKSPACE/.github/gradle-init/specchio-maven-central.gradle" ~/.gradle/init.d/
       # Se qualcosa va storto nella rete si riprova comunque fino a tre volte
-      # Pubblicita' AdMob (vedi docs/rilasci.md): senza i secret restano gli ID di prova di Google
+      # Pubblicita' AdMob (vedi docs/rilasci.md): senza i secret restano gli ID di prova di Google.
+      # Un ID scritto male farebbe un'app senza annunci: meglio fermarsi qui e dirlo.
+      - name: Controlla gli ID AdMob
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+        run: |
+          if [ -z "$ADMOB_APP_ID" ]; then
+            echo "::notice::Nessun ADMOB_APP_ID: ID app di prova di Google."
+          elif ! printf '%s' "$ADMOB_APP_ID" | grep -Eq '^ca-app-pub-[0-9]{16}~[0-9]{10}$'; then
+            echo "::error::ADMOB_APP_ID non e' un ID app AdMob (deve essere ca-app-pub-<16 cifre>~<10 cifre>, senza spazi; forse e' l'ID del banner?)."
+            exit 1
+          fi
+          if [ -z "$ADMOB_BANNER_ID" ]; then
+            echo "::notice::Nessun ADMOB_BANNER_ID: banner di prova di Google."
+          elif [ "$ADMOB_BANNER_ID" != "spenta" ] && ! printf '%s' "$ADMOB_BANNER_ID" | grep -Eq '^ca-app-pub-[0-9]{16}/[0-9]{10}$'; then
+            echo "::error::ADMOB_BANNER_ID non e' un ID unita' AdMob (deve essere ca-app-pub-<16 cifre>/<10 cifre>, senza spazi; forse e' l'ID dell'app?)."
+            exit 1
+          fi
+          echo "ID AdMob a posto."
       - name: flutter build apk
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
