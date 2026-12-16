@@ -74,4 +74,43 @@ void main() {
     expect(v.tasso('USD'), isNull);
     expect(v.unisci(TabellaCambi.daXmlBce(_xmlOggi)).giorni, 1);
   });
+
+  test('cambi di riserva (Frankfurter): un giorno o un periodo, solo in euro', () {
+    final giorno = TabellaCambi.daJsonRiserva(
+      {
+        'amount': 1.0,
+        'base': 'EUR',
+        'date': '2026-12-15',
+        'rates': {'USD': 1.0812, 'JPY': 168.45}
+      },
+      scaricata: DateTime(2026, 12, 15, 17),
+    );
+    expect(giorno.giorni, 1);
+    expect(giorno.quotazione('usd', data: DateTime(2026, 12, 16)), (1.0812, DateTime(2026, 12, 15)));
+    expect(giorno.scaricata, DateTime(2026, 12, 15, 17));
+
+    final periodo = TabellaCambi.daJsonRiserva({
+      'base': 'EUR',
+      'rates': {
+        '2026-12-11': {'USD': 1.07},
+        '2026-12-14': {'USD': 1.08, 'GBP': 0.84},
+        'rotto': {'USD': 2},
+        '2026-12-15': <String, Object>{},
+      },
+    });
+    expect(periodo.giorni, 2);
+    expect(periodo.tasso('USD', data: DateTime(2026, 12, 13)), 1.07); // il sabato vale il venerdi'
+    expect(periodo.valute, ['GBP', 'USD']);
+
+    expect(
+        () => TabellaCambi.daJsonRiserva({
+              'base': 'USD',
+              'date': '2026-12-15',
+              'rates': {'EUR': 0.9}
+            }),
+        throwsFormatException);
+    expect(() => TabellaCambi.daJsonRiserva({'rates': {}}), throwsFormatException);
+    expect(() => TabellaCambi.daJsonRiserva('niente'), throwsFormatException);
+    expect(urlCambiRiservaDal(DateTime(2026, 9, 7)), 'https://api.frankfurter.dev/v1/2026-09-07..');
+  });
 }

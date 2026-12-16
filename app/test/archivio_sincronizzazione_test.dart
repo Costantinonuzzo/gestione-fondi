@@ -55,12 +55,13 @@ void main() {
     final richieste = <String>[];
     var adesso = DateTime(2026, 12, 10, 17);
     String? risposta = xml90;
+    String? riserva; // Frankfurter, se la BCE non risponde
     final cambi = ArchivioCambi(
       archivio,
       oggi: () => adesso,
       scarica: (url) async {
         richieste.add(url.path.split('/').last);
-        return risposta;
+        return url.host == 'www.ecb.europa.eu' ? risposta : riserva;
       },
     );
     // la prima volta scarica i 90 giorni e li salva
@@ -88,20 +89,31 @@ void main() {
     expect(t2.giorni, 3);
     expect(t2.tasso('USD', data: adesso), 1.0812);
     expect(t2.tasso('GBP', data: adesso), 0.84); // la sterlina resta dall'ultimo giorno che l'aveva
-    // offline: restano quelli salvati, e non si riprova per dieci minuti
+    // offline: restano quelli salvati (provate la BCE e la riserva), e non si riprova per dieci minuti
     adesso = DateTime(2026, 12, 12, 9);
     risposta = null;
     expect((await cambi.tabella())!.giorni, 3);
-    expect(richieste, hasLength(3));
+    expect(richieste.sublist(2), ['eurofxref-daily.xml', '2026-12-10..']);
     expect((await cambi.tabella())!.giorni, 3);
-    expect(richieste, hasLength(3));
+    expect(richieste, hasLength(4));
     // ma se l'utente preme "Usa il cambio BCE di oggi" si riprova subito
     expect((await cambi.tabella(forza: true))!.giorni, 3);
-    expect(richieste, hasLength(4));
+    expect(richieste, hasLength(6));
     adesso = DateTime(2026, 12, 12, 9, 11);
     risposta = 'non e\' xml';
     expect((await cambi.tabella())!.giorni, 3); // file rotto: si tengono i vecchi
-    expect(richieste, hasLength(5));
+    expect(richieste, hasLength(8));
+    // la BCE rifiuta l'app ma la riserva risponde: dal giorno dopo l'ultimo salvato
+    adesso = DateTime(2026, 12, 12, 9, 22);
+    risposta = null;
+    riserva =
+        '{"amount":1.0,"base":"EUR","start_date":"2026-12-10","end_date":"2026-12-11",'
+        '"rates":{"2026-12-10":{"USD":1.0812},"2026-12-11":{"USD":1.09,"JPY":168.45}}}';
+    final t3 = (await cambi.tabella())!;
+    expect(richieste.last, '2026-12-10..');
+    expect(t3.giorni, 4);
+    expect(t3.quotazione('JPY', data: adesso), (168.45, DateTime(2026, 12, 11)));
+    expect((await cambi.salvata())!.tasso('USD', data: adesso), 1.09);
     expect(descriviCambio(1.0812, DateTime(2026, 12, 10), 'USD'), '1 € = 1,0812 USD (BCE 10/12)');
     expect(testoCambio(168.45), '168,45');
   });

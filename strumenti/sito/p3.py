@@ -165,7 +165,7 @@ PRIVACY = '''
 </ul>
 <div class="nota">
   <p><strong>Lettura degli scontrini.</strong> Il testo della foto viene riconosciuto sul dispositivo con la libreria di riconoscimento testo di Google ML Kit, senza inviare la foto a Google. La foto viene poi salvata nel tuo spazio su Supabase per vederla dagli altri dispositivi.</p>
-  <p><strong>Altri collegamenti.</strong> L'app scarica i cambi delle valute dalla Banca Centrale Europea e controlla se c'è una versione nuova: in entrambi i casi non invia alcun dato personale.</p>
+  <p><strong>Altri collegamenti.</strong> L'app scarica i cambi delle valute dalla Banca Centrale Europea (o, se il sito della BCE non risponde, gli stessi cambi da Frankfurter, frankfurter.dev) e controlla se c'è una versione nuova: in entrambi i casi non invia alcun dato personale.</p>
 </div>
 
 <h2>Spazio di coppia</h2>

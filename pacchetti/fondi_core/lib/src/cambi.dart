@@ -7,6 +7,11 @@ library;
 const urlCambiBceOggi = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
 const urlCambiBce90Giorni = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml';
 
+/// Riserva quando il sito della BCE non risponde (o rifiuta l'app): Frankfurter
+/// ripubblica gli stessi cambi di riferimento BCE in JSON, gratis e senza chiave.
+/// I cambi di riserva dal giorno [dal] a oggi.
+String urlCambiRiservaDal(DateTime dal) => 'https://api.frankfurter.dev/v1/${_data(dal)}..';
+
 DateTime _g(DateTime d) => DateTime(d.year, d.month, d.day);
 
 String _data(DateTime d) =>
@@ -102,6 +107,36 @@ class TabellaCambi {
       if (valute.isNotEmpty) tassi[giorno] = valute;
     }
     if (tassi.isEmpty) throw const FormatException('Nessuna quotazione nel file della BCE');
+    return TabellaCambi(tassi, scaricata: scaricata);
+  }
+
+  /// Dal JSON di Frankfurter (base EUR): un giorno (`{"date": ..., "rates": {"USD": 1.08}}`)
+  /// o un periodo (`{"rates": {"2026-12-10": {"USD": 1.08}}}`). FormatException se
+  /// non ha nemmeno un giorno di quotazioni o la base non e' l'euro.
+  static TabellaCambi daJsonRiserva(Object? j, {DateTime? scaricata}) {
+    if (j is! Map) throw const FormatException('Risposta dei cambi non valida');
+    if (j['base'] case final String base when base.toUpperCase() != 'EUR') {
+      throw FormatException('Cambi in base $base, non in euro');
+    }
+    Map<String, double> valute(Object? m) => {
+          if (m is Map)
+            for (final v in m.entries)
+              if (v.value is num && (v.value as num) > 0 && '${v.key}'.length == 3)
+                '${v.key}'.toUpperCase(): (v.value as num).toDouble(),
+        };
+    final tassi = <DateTime, Map<String, double>>{};
+    final rates = j['rates'];
+    if (j['date'] case final String giorno) {
+      final d = DateTime.tryParse(giorno);
+      if (d != null) tassi[d] = valute(rates);
+    } else if (rates is Map) {
+      for (final e in rates.entries) {
+        final d = DateTime.tryParse('${e.key}');
+        if (d != null) tassi[d] = valute(e.value);
+      }
+    }
+    tassi.removeWhere((_, v) => v.isEmpty);
+    if (tassi.isEmpty) throw const FormatException('Nessuna quotazione nei cambi di riserva');
     return TabellaCambi(tassi, scaricata: scaricata);
   }
 

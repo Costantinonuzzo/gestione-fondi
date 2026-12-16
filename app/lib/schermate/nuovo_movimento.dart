@@ -107,7 +107,18 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
 
   void _attivaValuta() {
     setState(() => _valuta = _valutaIniziale());
-    _caricamentoCambi ??= Servizi.of(context).archivio.cambi.tabella().then((t) {
+    _caricaCambi();
+  }
+
+  /// [forza]: l'utente ha premuto "Riprova" dopo che i cambi non sono arrivati.
+  void _caricaCambi({bool forza = false}) {
+    if (forza) {
+      setState(() {
+        _caricamentoCambi = null;
+        _cambiCaricati = false;
+      });
+    }
+    _caricamentoCambi ??= Servizi.of(context).archivio.cambi.tabella(forza: forza).then((t) {
       if (mounted) {
         setState(() {
           _cambi = t;
@@ -607,6 +618,15 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(_testoConversione(), style: testo.bodySmall),
                       ),
+                      if (_cambiCaricati && _cambi == null)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => _caricaCambi(forza: true),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Riprova a scaricare i cambi'),
+                          ),
+                        ),
                     ],
                   if (!_modifica && lettore != null && _tipo == TipoInserimento.spesa) ...[
                     const SizedBox(height: 8),
