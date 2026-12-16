@@ -153,6 +153,7 @@ class _ConsigliState extends State<Consigli> with Ascolti, _AscoltaConsigli {
   }
 
   Future<void> _contaNascosti() async {
+    if (!mounted) return;
     final n = await Servizi.of(context).archivio.consigli.contaNascosti();
     if (mounted) setState(() => _nascosti = n);
   }
@@ -165,11 +166,14 @@ class _ConsigliState extends State<Consigli> with Ascolti, _AscoltaConsigli {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Consiglio nascosto. Torna se la situazione cambia.'),
+        // con un'azione la SnackBar resterebbe aperta per sempre, anche sulle pagine dopo
+        persist: false,
         action: SnackBarAction(
           label: 'Annulla',
           onPressed: () async {
             await archivio.ripristina(c);
-            await _contaNascosti();
+            // la pagina puo' essere gia' chiusa: l'avviso resta qualche secondo
+            if (mounted) await _contaNascosti();
           },
         ),
       ),
@@ -177,6 +181,7 @@ class _ConsigliState extends State<Consigli> with Ascolti, _AscoltaConsigli {
   }
 
   Future<void> _ripristina() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await Servizi.of(context).archivio.consigli.ripristinaNascosti();
     await _contaNascosti();
   }

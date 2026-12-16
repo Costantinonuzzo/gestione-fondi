@@ -253,7 +253,7 @@ class _ElencoContiState extends State<_ElencoConti> {
                       leading: IconaModulo(iconaConto(c.tipo)),
                       title: Text(c.nome),
                       subtitle: Text(
-                        [tipiConto[c.tipo] ?? c.tipo, if (c.istituto != null) c.istituto!].join(' · '),
+                        [tipiConto[c.tipo] ?? c.tipo, if (c.istituto != null && c.tipo != 'contanti') c.istituto!].join(' · '),
                       ),
                       trailing: Text(
                         euro(c.saldoCent),

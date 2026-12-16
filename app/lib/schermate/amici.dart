@@ -393,7 +393,7 @@ Future<void> _parte(BuildContext context, Prestito p) async {
         FilledButton(
           onPressed: () {
             try {
-              Navigator.pop(context, centesimiDaTesto(campo.text).abs());
+              Navigator.pop(context, centesimiDigitati(campo.text).abs());
             } on FormatException {
               Navigator.pop(context);
             }
@@ -538,7 +538,7 @@ class _NuovoPrestitoState extends State<_NuovoPrestito> {
     final archivio = Servizi.of(context).archivio;
     final int cent;
     try {
-      cent = centesimiDaTesto(_importo.text).abs();
+      cent = centesimiDigitati(_importo.text).abs();
       if (cent == 0) throw const FormatException();
     } on FormatException {
       return setState(() => _errore = 'Importo non valido');

@@ -49,4 +49,16 @@ void main() {
     ]);
     expect(leggiCsv('﻿a;b\n1,5;2')[1], ['1,5', '2']);
   });
+
+  test('importi scritti a mano: la virgola e\' sempre decimale', () {
+    expect(centesimiDigitati('12,50'), 1250);
+    expect(centesimiDigitati('1.234'), 123400);
+    expect(centesimiDigitati('1.234,56'), 123456);
+    expect(centesimiDigitati('250000'), 25000000);
+    expect(centesimiDigitati('-3,5'), -350);
+    expect(() => centesimiDigitati('12,345'), throwsFormatException);
+    expect(() => centesimiDigitati('1,2345'), throwsFormatException);
+    // gli estratti conto continuano a leggere "1,234" come migliaia
+    expect(centesimiDaTesto('1,234'), 123400);
+  });
 }

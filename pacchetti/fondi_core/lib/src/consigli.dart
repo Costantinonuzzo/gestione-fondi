@@ -438,6 +438,9 @@ List<Consiglio> _fondoEmergenza(DatiConsigli d, List<MeseConsigli> mesi, DateTim
   ];
 }
 
+/// "del mese prima" / "dei 3 mesi prima".
+String _deiMesiPrima(int n) => n == 1 ? 'del mese prima' : 'dei $n mesi prima';
+
 /// RF-71: tasso di risparmio dell'ultimo mese contro la media dei 6 precedenti.
 List<Consiglio> _tassoRisparmio(List<MeseConsigli> mesi) {
   if (mesi.isEmpty) return const [];
@@ -454,7 +457,7 @@ List<Consiglio> _tassoRisparmio(List<MeseConsigli> mesi) {
   final nome = _mese(ultimo.mese);
   final chiave = 'tasso_risparmio:${_soglia(ultimo.mese)}';
   final dato = 'Entrate ${_e(ultimo.entrateCent)} · uscite ${_e(ultimo.usciteCent)} a $nome'
-      '${media == null ? '' : ' · media dei ${prima.length} mesi prima: ${_percento(media)}'}';
+      '${media == null ? '' : ' · media ${_deiMesiPrima(prima.length)}: ${_percento(media)}'}';
   if (tasso < 0) {
     return [
       Consiglio(
@@ -481,7 +484,7 @@ List<Consiglio> _tassoRisparmio(List<MeseConsigli> mesi) {
         priorita: ancoraBuono ? 40 : 65,
         titolo: 'Risparmio in calo a $nome: ${_percento(tasso)}',
         testo: 'Hai messo da parte il ${_percento(tasso)} delle entrate, contro il ${_percento(media)} '
-            'dei mesi prima.',
+            '${prima.length == 1 ? 'del mese prima' : 'dei mesi prima'}.',
         dato: dato,
         periodo: ultimo.mese,
       ),
@@ -498,7 +501,9 @@ List<Consiglio> _tassoRisparmio(List<MeseConsigli> mesi) {
           ? 'Risparmio in crescita a $nome: ${_percento(tasso)}'
           : 'A $nome hai risparmiato il ${_percento(tasso)} delle entrate',
       testo: meglio
-          ? 'Meglio della media dei mesi prima (${_percento(media)}).'
+          ? prima.length == 1
+              ? 'Meglio del mese prima (${_percento(media)}).'
+              : 'Meglio della media dei mesi prima (${_percento(media)}).'
           : 'Un buon riferimento è almeno il 10-20% delle entrate.',
       dato: dato,
       periodo: ultimo.mese,
@@ -533,8 +538,8 @@ List<Consiglio> _categorieInCrescita(DatiConsigli d, List<MeseConsigli> mesi) {
         titolo: media < 2000 || speso >= media * 10
             ? '${d.nomiCategorie[id] ?? 'Una categoria'}: da ${_e(media)} a ${_e(speso)} a $nome'
             : '${d.nomiCategorie[id] ?? 'Una categoria'}: +${_percento((speso - media) / media)} a $nome',
-        testo: 'Hai speso ${_e(speso)}, cioè ${_e(speso - media)} in più della media dei '
-            '${prima.length} mesi prima.',
+        testo: 'Hai speso ${_e(speso)}, cioè ${_e(speso - media)} in più della media '
+            '${_deiMesiPrima(prima.length)}.',
         dato: 'Media ${prima.map((m) => nomeMese(m.mese.month)).join(', ')}: ${_e(media)} al mese',
         periodo: ultimo.mese,
         azione: AzioneConsiglio.apriCategoria,

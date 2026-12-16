@@ -111,7 +111,7 @@ Future<void> aggiornaValoreConto(
           FilledButton(
             onPressed: () {
               try {
-                centesimiDaTesto(valore.text);
+                centesimiDigitati(valore.text);
               } on FormatException {
                 return aggiorna(() => errore = 'Importo non valido');
               }
@@ -124,7 +124,7 @@ Future<void> aggiornaValoreConto(
     ),
   );
   if (ok != true) return;
-  final saldoBanca = centesimiDaTesto(valore.text);
+  final saldoBanca = centesimiDigitati(valore.text);
   String? controllo;
   if (deposito && interessiAutomatici) {
     // il saldo vero dice se il tasso e' ancora quello giusto
@@ -301,7 +301,7 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
             onPressed: () {
               if (nome.text.trim().isEmpty) return aggiorna(() => errore = 'Scrivi il nome del conto');
               try {
-                centesimiDaTesto(saldo.text);
+                centesimiDigitati(saldo.text);
               } on FormatException {
                 return aggiorna(() => errore = 'Importo non valido');
               }
@@ -320,7 +320,7 @@ Future<void> aggiungiConto(BuildContext context, List<Spazio> spazi) async {
     nome: nome.text.trim(),
     tipo: tipo,
     istituto: istituto.text.trim().isEmpty ? null : istituto.text.trim(),
-    saldoInizialeCent: centesimiDaTesto(saldo.text),
+    saldoInizialeCent: centesimiDigitati(saldo.text),
     contoPadreId: sottoconto ? padre : null,
   );
   final scelto = piano;
@@ -511,7 +511,7 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
             onPressed: () {
               if (nome.text.trim().isEmpty) return aggiorna(() => errore = 'Scrivi il nome del conto');
               try {
-                centesimiDaTesto(saldo.text);
+                centesimiDigitati(saldo.text);
               } on FormatException {
                 return aggiorna(() => errore = 'Importo non valido');
               }
@@ -530,7 +530,7 @@ Future<void> apriConto(BuildContext context, Conto conto) async {
         nome: nome.text.trim(),
         tipo: tipo,
         istituto: istituto.text.trim().isEmpty ? null : istituto.text.trim(),
-        saldoInizialeCent: centesimiDaTesto(saldo.text),
+        saldoInizialeCent: centesimiDigitati(saldo.text),
         dataSaldoIniziale: giorno,
         contoPadreId: ArchivioSottoconti.tipi.contains(tipo) ? padre : null,
       );

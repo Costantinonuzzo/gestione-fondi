@@ -221,7 +221,7 @@ class _ConvertitoreState extends State<_Convertitore> {
     final testo = Theme.of(context).textTheme;
     int? cent;
     try {
-      cent = _campo.text.trim().isEmpty ? null : centesimiDaTesto(_campo.text).abs();
+      cent = _campo.text.trim().isEmpty ? null : centesimiDigitati(_campo.text).abs();
     } on FormatException {
       cent = null;
     }

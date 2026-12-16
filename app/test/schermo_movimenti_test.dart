@@ -89,8 +89,8 @@ void main() {
       await dalMenu(tester, 'Seleziona più movimenti');
       expect(find.text('1 selezionato'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, 'Trasferimento'));
-      await aspetta(tester, find.textContaining('segnati come trasferimento interno'));
-      expect(find.text('1 movimenti segnati come trasferimento interno'), findsOneWidget);
+      await aspetta(tester, find.textContaining('segnato come trasferimento interno'));
+      expect(find.text('1 movimento segnato come trasferimento interno'), findsOneWidget);
       final tipo = await leggi(tester, () => db.get('SELECT tipo FROM transactions'));
       expect(tipo['tipo'], 'giroconto');
       await chiudi(tester);

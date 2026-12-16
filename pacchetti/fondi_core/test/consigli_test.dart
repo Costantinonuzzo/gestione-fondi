@@ -76,6 +76,13 @@ void main() {
     c = generaConsigli(DatiConsigli(oggi: oggi, mesi: [...prima, mese(11, uscite: 100000)]));
     expect(primo(c, 'tasso_risparmio')!.tono, TonoConsiglio.positivo);
     expect(primo(c, 'tasso_risparmio')!.titolo, 'Risparmio in crescita a novembre 2026: 50%');
+
+    // con un solo mese prima: "del mese prima", non "dei 1 mesi prima"
+    c = generaConsigli(DatiConsigli(oggi: oggi, mesi: [mese(10), mese(11, uscite: 100000)]));
+    final uno = primo(c, 'tasso_risparmio')!;
+    expect(uno.testo, 'Meglio del mese prima (25%).');
+    expect(uno.dato, contains('media del mese prima: 25%'));
+    expect(uno.dato, isNot(contains('dei 1')));
   });
 
   test('categorie in crescita: +30% e almeno 30 € sulla media dei 3 mesi prima', () {

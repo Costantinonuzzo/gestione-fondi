@@ -60,6 +60,22 @@ class _EditorState extends State<_Editor> with Ascolti {
   Stream<List<Conto>>? _conti;
   AlberoCategorie? _albero;
   String? _errore;
+
+  /// Per riportare in cima il modulo quando compare un errore (sta sopra i campi).
+  final _scorrimento = ScrollController();
+
+  @override
+  void dispose() {
+    _scorrimento.dispose();
+    super.dispose();
+  }
+
+  void _mostraErrore(String testo) {
+    setState(() => _errore = testo);
+    if (_scorrimento.hasClients) {
+      _scorrimento.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
+  }
   bool _salvando = false;
 
   /// Frequenza senza giorno/mese fissi: li prende dalla data scelta.
@@ -124,14 +140,14 @@ class _EditorState extends State<_Editor> with Ascolti {
     if (!mounted) return;
     final int cent;
     try {
-      cent = centesimiDaTesto(_importo.text).abs();
+      cent = centesimiDigitati(_importo.text).abs();
     } on FormatException {
-      return setState(() => _errore = 'Importo non valido');
+      return _mostraErrore('Importo non valido');
     }
-    if (_nome.text.trim().isEmpty) return setState(() => _errore = 'Scrivi un nome');
+    if (_nome.text.trim().isEmpty) return _mostraErrore('Scrivi un nome');
     final conto = conti.where((c) => c.id == _conto).firstOrNull;
     if (conto == null) {
-      return setState(() => _errore = 'Scegli il conto da cui parte (o arriva) il pagamento');
+      return _mostraErrore('Scegli il conto da cui parte (o arriva) il pagamento');
     }
     setState(() {
       _salvando = true;
@@ -262,6 +278,7 @@ class _EditorState extends State<_Editor> with Ascolti {
             ],
           ),
           body: ListView(
+            controller: _scorrimento,
             padding: const EdgeInsets.all(16),
             children: [
               if (_errore != null)
@@ -401,7 +418,11 @@ class _EditorState extends State<_Editor> with Ascolti {
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: conti.any((c) => c.id == _conto) ? _conto : null,
-                decoration: const InputDecoration(labelText: 'Conto'),
+                decoration: InputDecoration(
+                  labelText: 'Conto',
+                  // l'errore anche sul campo: in cima al modulo puo' essere fuori vista
+                  errorText: _errore != null && _conto == null ? 'Scegli il conto' : null,
+                ),
                 items: [
                   for (final c in conti)
                     DropdownMenuItem(
@@ -409,7 +430,10 @@ class _EditorState extends State<_Editor> with Ascolti {
                       child: Text('${c.nome} · ${c.spazioCondiviso ? 'condiviso' : 'personale'}'),
                     ),
                 ],
-                onChanged: (v) => setState(() => _conto = v),
+                onChanged: (v) => setState(() {
+                  _conto = v;
+                  if (_errore != null && _errore!.startsWith('Scegli il conto')) _errore = null;
+                }),
               ),
               const SizedBox(height: 12),
               InkWell(

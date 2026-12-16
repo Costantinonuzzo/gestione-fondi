@@ -581,7 +581,7 @@ Future<void> _nuovaVoce(BuildContext context, DatiCoppia dati) async {
           FilledButton(
             onPressed: () {
               try {
-                if (centesimiDaTesto(importo.text).abs() == 0) throw const FormatException('zero');
+                if (centesimiDigitati(importo.text).abs() == 0) throw const FormatException('zero');
                 Navigator.pop(context, true);
               } on FormatException {
                 aggiorna(() => errore = 'Scrivi un importo, es. 25,50');
@@ -600,7 +600,7 @@ Future<void> _nuovaVoce(BuildContext context, DatiCoppia dati) async {
     tipo: tipo,
     userId: chi,
     versoUserId: tipo == 'pareggio' ? altro.userId : null,
-    importoCent: centesimiDaTesto(importo.text).abs(),
+    importoCent: centesimiDigitati(importo.text).abs(),
     data: giorno,
     descrizione: descrizione.text.trim().isEmpty ? null : descrizione.text.trim(),
   );
@@ -618,7 +618,7 @@ Future<void> quoteDaStipendi(BuildContext context, DatiCoppia dati, {DateTime? o
   final altro = dati.altro!;
   int? leggi(TextEditingController c) {
     try {
-      return c.text.trim().isEmpty ? null : centesimiDaTesto(c.text);
+      return c.text.trim().isEmpty ? null : centesimiDigitati(c.text);
     } on FormatException {
       return null;
     }

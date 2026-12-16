@@ -76,6 +76,7 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
               if (g.year == _mese.year && g.month == _mese.month && (_scelto == null || g == _scelto)) g,
           ];
           final minimo = p?.minimo;
+          final sottoZero = p?.primoSottoZero;
           return ListView(
             // ai lati poco margine: sul telefono ogni giorno resta un bersaglio da 48 punti
             padding: EdgeInsets.fromLTRB(10, widget.incorporato ? 8 : 16, 10, widget.incorporato ? 96 : 16),
@@ -87,8 +88,10 @@ class _CalendarioScadenzeState extends State<CalendarioScadenze> {
                   child: ListTile(
                     leading: Icon(minimo.saldoCent < 0 ? Icons.warning_amber : Icons.trending_flat),
                     title: Text(
-                      minimo.saldoCent < 0
-                          ? 'Il ${dataBreve(minimo.giorno)} il saldo potrebbe andare sotto zero'
+                      sottoZero != null
+                          // il primo giorno in rosso, non quello del minimo: e' da li' che servono soldi
+                          ? 'Dal ${dataBreve(sottoZero)} il saldo potrebbe andare sotto zero'
+                              '${sottoZero == minimo.giorno ? '' : ' (il punto più basso: ${euro(minimo.saldoCent)} il ${dataBreve(minimo.giorno)})'}'
                           : 'Saldo più basso previsto: ${euro(minimo.saldoCent)} il ${dataBreve(minimo.giorno)}',
                     ),
                     subtitle: Text(

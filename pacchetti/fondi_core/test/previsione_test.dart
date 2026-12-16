@@ -72,6 +72,8 @@ void main() {
     expect(p.andamento.first, 42000);
     expect(p.minimo.giorno, DateTime(2026, 12, 26));
     expect(p.minimo.saldoCent, 42000 - 70000 - 18 * 1000);
+    // ma in rosso ci va gia' il 10, con l'affitto: prima del punto piu' basso
+    expect(p.primoSottoZero, DateTime(2026, 12, 10));
     expect(p.giorni.last, DateTime(2026, 12, 31));
   });
 

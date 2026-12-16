@@ -313,8 +313,12 @@ class _Intensita extends StatelessWidget {
                     label: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(i.nome),
-                        Text(euro(piani.perIntensita[i]!.obiettivoCent), style: testo.labelSmall),
+                        // su un telefono stretto "Equilibrato" andava a capo a meta' parola
+                        FittedBox(fit: BoxFit.scaleDown, child: Text(i.nome, maxLines: 1, softWrap: false)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(euro(piani.perIntensita[i]!.obiettivoCent), style: testo.labelSmall, maxLines: 1),
+                        ),
                       ],
                     ),
                   ),
@@ -679,7 +683,7 @@ class _SpostaRisparmiState extends State<_SpostaRisparmi> {
 
   int? _centesimi() {
     try {
-      final c = centesimiDaTesto(_importo.text);
+      final c = centesimiDigitati(_importo.text);
       return c > 0 ? c : null;
     } on FormatException {
       return null;
@@ -841,7 +845,7 @@ class _EntrateAbitualiState extends State<_EntrateAbituali> {
   void _salva() {
     final int cent;
     try {
-      cent = centesimiDaTesto(_campo.text).abs();
+      cent = centesimiDigitati(_campo.text).abs();
       if (cent == 0) throw const FormatException();
     } on FormatException {
       return setState(() => _errore = 'Importo non valido');

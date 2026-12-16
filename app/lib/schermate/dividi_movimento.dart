@@ -67,7 +67,7 @@ class _DivisioneState extends State<_Divisione> {
 
   int _centesimi(_Riga r) {
     try {
-      return centesimiDaTesto(r.importo.text).abs();
+      return centesimiDigitati(r.importo.text).abs();
     } on FormatException {
       return 0;
     }

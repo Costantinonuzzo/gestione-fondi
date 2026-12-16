@@ -123,7 +123,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
   /// Importo scritto, in centesimi della valuta scelta (o di euro); null se non valido.
   int? get _importoScritto {
     try {
-      final v = centesimiDaTesto(_importo.text).abs();
+      final v = centesimiDigitati(_importo.text).abs();
       return v == 0 ? null : v;
     } on FormatException {
       return null;
@@ -250,11 +250,13 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
   }
 
   Future<void> _salva() async {
+    // Invio premuto due volte non deve creare due movimenti
+    if (_salvataggio) return;
     final servizi = Servizi.of(context);
     final archivio = servizi.archivio;
     int importo;
     try {
-      importo = centesimiDaTesto(_importo.text).abs();
+      importo = centesimiDigitati(_importo.text).abs();
     } on FormatException {
       setState(() => _errore = 'Scrivi un importo valido, es. 12,50');
       return;
@@ -458,7 +460,7 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
           scelta != null
               ? (albero?.nomeCompleto(scelta.id) ?? scelta.nome)
               : entrata
-              ? 'Senza categoria va in "Altre entrate".'
+              ? 'Senza categoria va in "Varie", tra quelle da categorizzare: la puoi scegliere anche dopo.'
               : 'Senza categoria va in "Da categorizzare": la puoi scegliere anche dopo.',
           style: testo.bodySmall?.copyWith(color: schema.onSurfaceVariant),
         ),
@@ -557,7 +559,10 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
                       suffixText: _valuta ?? '€',
                       errorText: _errore,
                     ),
-                    onChanged: _valuta == null ? null : (_) => setState(() {}),
+                    // un errore vecchio sparisce appena si corregge l'importo
+                    onChanged: (_) {
+                      if (_valuta != null || _errore != null) setState(() => _errore = null);
+                    },
                     onSubmitted: (_) => _salva(),
                   ),
                   if (!_modifica && _tipo != TipoInserimento.trasferimento)
@@ -567,7 +572,11 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
                         child: TextButton.icon(
                           onPressed: _attivaValuta,
                           icon: const Icon(Icons.currency_exchange, size: 18),
-                          label: const Text('Pagato in un\'altra valuta?'),
+                          label: Text(
+                            _tipo == TipoInserimento.entrata
+                                ? 'Ricevuto in un\'altra valuta?'
+                                : 'Pagato in un\'altra valuta?',
+                          ),
                         ),
                       )
                     else ...[
@@ -678,6 +687,8 @@ class _SchedaMovimentoState extends State<SchedaMovimento> with Ascolti {
                   TextField(
                     controller: _descrizione,
                     textCapitalization: TextCapitalization.sentences,
+                    // sul PC Invio salva, come nel campo dell'importo
+                    onSubmitted: (_) => _salva(),
                     decoration: InputDecoration(
                       labelText: 'Descrizione',
                       hintText: switch (_tipo) {
