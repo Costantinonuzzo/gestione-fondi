@@ -209,7 +209,7 @@ Foglio _riepilogo(Resoconto r) {
   final t = r.totale;
   final nMesi = r.mesi.length;
   f
-    ..riga([const Cella.testo('Resoconto di Gestione Fondi', stile: Stile.titolo)])
+    ..riga([const Cella.testo('Resoconto di Contadue', stile: Stile.titolo)])
     ..riga([Cella.testo('Spazio: ${r.spazio}', stile: Stile.sottotitolo)])
     ..riga([Cella.testo('Periodo: dal ${_data(r.da)} al ${_data(r.a)}', stile: Stile.sottotitolo)])
     ..riga([Cella.testo('Creato il ${_data(r.creato)}', stile: Stile.sottotitolo)])

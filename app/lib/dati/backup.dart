@@ -117,7 +117,7 @@ class ArchivioBackup {
   Backup leggi(Uint8List zip, {List<int> Function(List<int>)? decomprimi}) {
     final file = leggiZip(zip, decomprimi: decomprimi);
     final dati = file[nomeDatiBackup];
-    if (dati == null) throw const FormatException('Il file non è un backup di Gestione Fondi.');
+    if (dati == null) throw const FormatException('Il file non è un backup di Contadue.');
     return Backup.daByte(dati);
   }
 
@@ -125,7 +125,7 @@ class ArchivioBackup {
   Future<EsitoRipristino> ripristina(Uint8List zip, {List<int> Function(List<int>)? decomprimi}) async {
     final file = leggiZip(zip, decomprimi: decomprimi);
     final dati = file[nomeDatiBackup];
-    if (dati == null) throw const FormatException('Il file non è un backup di Gestione Fondi.');
+    if (dati == null) throw const FormatException('Il file non è un backup di Contadue.');
     final backup = Backup.daByte(dati);
     final utente = archivio.utenteId();
     if (utente == null) throw StateError('Nessun utente collegato');

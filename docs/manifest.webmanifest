@@ -1,6 +1,6 @@
 {
- "name": "Gestione Fondi",
- "short_name": "Gestione Fondi",
+ "name": "Contadue",
+ "short_name": "Contadue",
  "start_url": "./",
  "display": "browser",
  "background_color": "#ffffff",

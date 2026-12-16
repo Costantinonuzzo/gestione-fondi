@@ -58,7 +58,7 @@ class PaginaAvanzate extends StatelessWidget {
                   title: const Text('Licenze'),
                   subtitle: const Text('Pacchetti e carattere usati dall\'app'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => showLicensePage(context: context, applicationName: 'Gestione Fondi'),
+                  onTap: () => showLicensePage(context: context, applicationName: 'Contadue'),
                 ),
               ),
             ],

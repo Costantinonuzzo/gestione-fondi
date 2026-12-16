@@ -421,7 +421,7 @@ export function creaGestore(env: Ambiente, fetchFn: typeof fetch = fetch, adesso
       });
       return html(
         pagina('Banca collegata', [
-          `${c.banca} è collegata a Gestione Fondi.`,
+          `${c.banca} è collegata a Contadue.`,
           'Puoi chiudere questa pagina e tornare all\'app: i movimenti arrivano da soli a ogni apertura.',
         ]),
       );

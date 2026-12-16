@@ -188,7 +188,7 @@ void main() {
     await tester.tap(find.text('Copia il testo'));
     await tester.pumpAndSettle();
     expect(copiato, contains('Cosa è successo:\nIl grafico resta vuoto'));
-    expect(copiato, startsWith('Segnalazione da Gestione Fondi versione 94'));
+    expect(copiato, startsWith('Segnalazione da Contadue versione 94'));
     // l'avviso "Testo copiato" se ne va prima del prossimo
     await tester.pump(const Duration(seconds: 5));
 

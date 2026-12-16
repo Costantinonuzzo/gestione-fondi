@@ -80,7 +80,7 @@ class _AccessoState extends State<Accesso> {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 12),
-                  Text('Gestione Fondi', textAlign: TextAlign.center, style: testo.headlineSmall),
+                  Text('Contadue', textAlign: TextAlign.center, style: testo.headlineSmall),
                   const SizedBox(height: 4),
                   Text(
                     _registrazione ? 'Crea il tuo account' : 'Accedi per continuare',

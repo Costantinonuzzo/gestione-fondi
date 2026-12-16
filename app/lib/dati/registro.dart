@@ -171,7 +171,7 @@ class Registro {
     final sistema = kIsWeb ? 'web' : '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
     final elenco = voci.take(righe).toList();
     return [
-      'Gestione Fondi ${versione > 0 ? 'versione $versione' : 'di sviluppo'} · $sistema',
+      'Contadue ${versione > 0 ? 'versione $versione' : 'di sviluppo'} · $sistema',
       'Registro del ${data(adesso ?? DateTime.now())}: ${elenco.isEmpty ? 'nessuna riga' : '${elenco.length} righe'}',
       for (final v in elenco) ...[
         '',

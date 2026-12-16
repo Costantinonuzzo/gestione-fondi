@@ -171,7 +171,7 @@ void main() {
       ]) {
         expect(workbook, contains('name="$nome"'));
       }
-      expect(file['xl/worksheets/sheet1.xml'], contains('Resoconto di Gestione Fondi'));
+      expect(file['xl/worksheets/sheet1.xml'], contains('Resoconto di Contadue'));
       // caratteri speciali protetti
       expect(file['xl/worksheets/sheet5.xml'], contains('Contanti &lt;amici&gt; &amp; &quot;co&quot;'));
       // importi in euro, date come numero di serie

@@ -1,4 +1,4 @@
-# App Gestione Fondi
+# App Contadue
 
 App Flutter per PC (Windows) e telefono (Android). Il resto del progetto, i comandi
 e la struttura delle cartelle sono descritti nel [README principale](../README.md).

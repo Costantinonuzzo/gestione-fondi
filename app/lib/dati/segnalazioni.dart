@@ -164,7 +164,7 @@ class ArchivioSegnalazioni {
   }) {
     final v = versione ?? versioneApp;
     return [
-      'Segnalazione da Gestione Fondi ${v > 0 ? 'versione $v' : 'di sviluppo'} · $sistema',
+      'Segnalazione da Contadue ${v > 0 ? 'versione $v' : 'di sviluppo'} · $sistema',
       '',
       'Cosa è successo:',
       testo.trim(),

@@ -64,7 +64,7 @@ class NotificheDiSistema implements CanaleNotifiche {
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         windows: WindowsInitializationSettings(
-          appName: 'Gestione Fondi',
+          appName: 'Contadue',
           appUserModelId: 'GestioneFondi.App',
           guid: 'e8599616-6803-4bb5-8432-3608506b28f9',
         ),

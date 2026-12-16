@@ -92,7 +92,7 @@ Supabase → **Edge Functions → Secrets** → aggiungi:
 
 Prova: aprendo
 <https://nvnaxqrtyxozflxwqddr.supabase.co/functions/v1/banca/privacy> deve
-comparire la pagina "Gestione Fondi: privacy". Va ripubblicata solo quando cambia
+comparire la pagina "Contadue: privacy". Va ripubblicata solo quando cambia
 il codice in `supabase/functions/banca`.
 
 ## 5. Nell'app

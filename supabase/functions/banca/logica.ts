@@ -92,14 +92,14 @@ export function pagina(titolo: string, paragrafi: string[]): string {
 </head><body><h1>${escapa(titolo)}</h1>${paragrafi.map((p) => `<p>${escapa(p)}</p>`).join('')}</body></html>`;
 }
 
-export const paginaPrivacy = pagina('Gestione Fondi: privacy', [
-  'Gestione Fondi è un\'app personale, non commerciale, usata dai titolari dei conti per gestire le proprie finanze.',
+export const paginaPrivacy = pagina('Contadue: privacy', [
+  'Contadue è un\'app personale, non commerciale, usata dai titolari dei conti per gestire le proprie finanze.',
   'Con il tuo consenso legge, tramite Enable Banking, i saldi e i movimenti dei conti che scegli di collegare. I dati vanno solo nel database dell\'app dei titolari (Supabase, Unione Europea) e non sono ceduti a nessuno.',
   'Puoi revocare il consenso in qualsiasi momento dall\'app o dalla tua banca; il consenso scade comunque da solo, al massimo dopo 180 giorni.',
 ]);
 
-export const paginaTermini = pagina('Gestione Fondi: condizioni d\'uso', [
-  'Gestione Fondi è uno strumento personale per tenere in ordine i propri conti. Le informazioni mostrate, compresi i consigli, sono di carattere generale e non costituiscono consulenza finanziaria.',
+export const paginaTermini = pagina('Contadue: condizioni d\'uso', [
+  'Contadue è uno strumento personale per tenere in ordine i propri conti. Le informazioni mostrate, compresi i consigli, sono di carattere generale e non costituiscono consulenza finanziaria.',
   'Il collegamento con la banca è facoltativo, in sola lettura e si può revocare in qualsiasi momento.',
 ]);
 

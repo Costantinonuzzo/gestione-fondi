@@ -201,7 +201,7 @@ const _stili = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 /// di dart:io) riduce la dimensione; senza, i file sono salvati non compressi.
 Uint8List creaXlsx(
   List<Foglio> fogli, {
-  String autore = 'Gestione Fondi',
+  String autore = 'Contadue',
   DateTime? creato,
   List<int> Function(List<int>)? comprimi,
 }) {

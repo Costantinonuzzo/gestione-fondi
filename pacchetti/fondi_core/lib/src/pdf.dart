@@ -241,7 +241,7 @@ class DocumentoPdf {
     oggetto(
       5,
       latin1.encode(
-        '<< /Title ${_stringa(titolo)} /Producer (Gestione Fondi) /Creator (Gestione Fondi) '
+        '<< /Title ${_stringa(titolo)} /Producer (Contadue) /Creator (Contadue) '
         '/CreationDate ($quando) >>',
       ),
     );

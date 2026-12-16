@@ -265,7 +265,7 @@ class GestoreBlocco extends ChangeNotifier {
   Future<bool> sbloccaConBiometria() async {
     final b = biometria;
     if (b == null || !impostazioni.biometria) return false;
-    final esito = await b.verifica('Sblocca Gestione Fondi');
+    final esito = await b.verifica('Sblocca Contadue');
     problemaBiometria = esito.messaggio(b.nome);
     if (esito == EsitoBiometria.riuscita) bloccato = false;
     notifyListeners();

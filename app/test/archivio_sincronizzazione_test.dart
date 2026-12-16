@@ -337,7 +337,7 @@ void main() {
     expect(scrittore.righe.last['testo'], 'Quarta');
 
     final testo = ArchivioSegnalazioni.testoDaCopiare(testo: 'Non salva', atteso: 'Salvare', versione: 94);
-    expect(testo, startsWith('Segnalazione da Gestione Fondi versione 94'));
+    expect(testo, startsWith('Segnalazione da Contadue versione 94'));
     expect(testo, contains('Cosa è successo:\nNon salva'));
     expect(testo, contains('Cosa mi aspettavo:\nSalvare'));
     expect(testo, contains('--- Registro degli errori ---'));
@@ -384,7 +384,7 @@ void main() {
     expect(Registro.erroriRecenti(adesso: DateTime.now().add(const Duration(days: 8))), 0);
 
     final testo = Registro.rapporto(versione: 38);
-    expect(testo, startsWith('Gestione Fondi versione 38'));
+    expect(testo, startsWith('Contadue versione 38'));
     expect(testo, contains('ERRORE: Aggiornamento dalla banca non riuscito'));
     expect(testo, contains('avviso: Biometria non disponibile'));
 

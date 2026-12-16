@@ -1,4 +1,4 @@
-/// Logica condivisa dell'app Gestione Fondi.
+/// Logica condivisa dell'app Contadue.
 library;
 
 export 'src/abbonamenti.dart';

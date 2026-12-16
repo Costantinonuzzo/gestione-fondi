@@ -166,7 +166,7 @@ class _SchermataBloccoState extends State<SchermataBlocco> {
               children: [
                 Icon(Icons.lock_outline, size: 48, color: Theme.of(context).colorScheme.primary),
                 const SizedBox(height: 12),
-                Text('Gestione Fondi', style: testo.headlineSmall),
+                Text('Contadue', style: testo.headlineSmall),
                 const SizedBox(height: 4),
                 const Text('Inserisci il PIN per continuare'),
                 const SizedBox(height: 24),

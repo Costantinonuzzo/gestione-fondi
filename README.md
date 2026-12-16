@@ -1,4 +1,4 @@
-# Gestione Fondi
+# Contadue
 
 App per PC e telefono per gestire il conto cointestato Revolut (e, se servono, i conti personali),
 con categorie dettagliate, spese ricorrenti, obiettivi di risparmio, grafici in tempo reale ed export Excel.

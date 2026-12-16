@@ -94,5 +94,5 @@ CALCOLI = '''
   </table>
 </form>
 
-<div class="nota attenzione"><p>Sono calcoli di carattere generale con regole pubbliche e semplificate: aiutano a orientarsi, <strong>non sono consulenza finanziaria o fiscale</strong>. Nell'app gli stessi strumenti lavorano sui tuoi dati veri: <a href="scarica.html">scarica Gestione Fondi</a>.</p></div>
+<div class="nota attenzione"><p>Sono calcoli di carattere generale con regole pubbliche e semplificate: aiutano a orientarsi, <strong>non sono consulenza finanziaria o fiscale</strong>. Nell'app gli stessi strumenti lavorano sui tuoi dati veri: <a href="scarica.html">scarica Contadue</a>.</p></div>
 '''
