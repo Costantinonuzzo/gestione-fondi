@@ -106,7 +106,7 @@ class _PannelloFiltriState extends State<PannelloFiltri> {
       return null;
     }
     try {
-      final c = centesimiDaTesto(testo).abs();
+      final c = centesimiDigitati(testo).abs();
       errore(null);
       return c;
     } on FormatException {

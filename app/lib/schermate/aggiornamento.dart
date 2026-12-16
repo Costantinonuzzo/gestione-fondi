@@ -115,21 +115,34 @@ class SezioneVersione extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controllo;
     final attivo = c != null && c.attivo;
+    final bottone = attivo
+        ? TextButton(
+            onPressed: () => proponiAggiornamento(context, c, forza: true),
+            child: const Text('Controlla aggiornamenti'),
+          )
+        : null;
+    final nota = Text(
+      attivo
+          ? 'All\'apertura l\'app controlla se ce n\'è una più nuova'
+          : 'Questa copia non è stata scaricata dalle Releases di GitHub',
+    );
+    // sul telefono il bottone a destra stringeva il testo a una parola per riga:
+    // sotto la nota, invece
+    final stretto = MediaQuery.sizeOf(context).width < 600;
     return Card(
       child: ListTile(
         leading: const Icon(Icons.info_outline),
         title: Text(attivo ? 'Versione ${c.versione}' : 'Versione di sviluppo'),
-        subtitle: Text(
-          attivo
-              ? 'All\'apertura l\'app controlla se ce n\'è una più nuova'
-              : 'Questa copia non è stata scaricata dalle Releases di GitHub',
-        ),
-        trailing: attivo
-            ? TextButton(
-                onPressed: () => proponiAggiornamento(context, c, forza: true),
-                child: const Text('Controlla aggiornamenti'),
+        subtitle: stretto && bottone != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  nota,
+                  Padding(padding: const EdgeInsets.only(top: 4), child: bottone),
+                ],
               )
-            : null,
+            : nota,
+        trailing: stretto ? null : bottone,
       ),
     );
   }

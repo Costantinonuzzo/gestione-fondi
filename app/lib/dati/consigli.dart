@@ -8,6 +8,7 @@ import 'stagionalita.dart';
 import 'piani.dart' show contiPerObiettivi;
 import 'piano_risparmio.dart' show ArchivioPianoRisparmio;
 import 'rate.dart' show ArchivioRate;
+import 'viaggi.dart' show ArchivioViaggi;
 
 const _uuid = Uuid();
 
@@ -314,12 +315,16 @@ class ArchivioConsigli {
       );
     }
 
-    // scadenze da pagare nei prossimi 30 giorni, per vedere se il saldo le copre
+    // scadenze da pagare nei prossimi 30 giorni, per vedere se il saldo le copre;
+    // con quello che resta del budget dei viaggi in partenza, come nella previsione
     final prossime = -Previsione.calcola(
       oggi: adesso,
       al: DateTime(adesso.year, adesso.month, adesso.day + 30),
       saldoOggiCent: 0,
-      scadenze: [for (final s in await archivio.scadenze.elenco()) s.prevista],
+      scadenze: [
+        for (final s in await archivio.scadenze.elenco()) s.prevista,
+        for (final v in await ArchivioViaggi(archivio, oggi: () => adesso).previsti()) v.prevista,
+      ],
     ).usciteFisseCent;
 
     // spese detraibili: fino a settembre quelle dell'anno prima (il 730 in corso)

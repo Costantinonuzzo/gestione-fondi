@@ -220,7 +220,7 @@ Future<int?> _chiediImporto(
           FilledButton(
             onPressed: () {
               try {
-                final c = centesimiDaTesto(testo.text).abs();
+                final c = centesimiDigitati(testo.text).abs();
                 if (c == 0) throw const FormatException();
                 Navigator.pop(context, c);
               } on FormatException {

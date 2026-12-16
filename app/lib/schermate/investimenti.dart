@@ -29,7 +29,7 @@ String _testoQuantita(double q) {
 
 int? _cent(String testo) {
   try {
-    return centesimiDaTesto(testo);
+    return centesimiDigitati(testo);
   } on FormatException {
     return null;
   }

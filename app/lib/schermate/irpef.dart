@@ -44,7 +44,7 @@ class _DialogoLordoNettoState extends State<_DialogoLordoNetto> {
   CalcoloNetto? get _calcolo {
     final int cent;
     try {
-      cent = centesimiDaTesto(_campo.text).abs();
+      cent = centesimiDigitati(_campo.text).abs();
     } on FormatException {
       return null;
     }

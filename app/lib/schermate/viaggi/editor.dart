@@ -33,8 +33,8 @@ class _EditorViaggioState extends State<_EditorViaggio> {
   DateTime? _cambioBce;
 
   /// Riempie il cambio con la quotazione BCE piu' recente della valuta scelta.
-  Future<void> _cambioDallaBce() async {
-    final q = await Servizi.of(context).archivio.cambi.quotazione(_valuta);
+  Future<void> _cambioDallaBce({bool forza = false}) async {
+    final q = await Servizi.of(context).archivio.cambi.quotazione(_valuta, forza: forza);
     if (!mounted) return;
     setState(() {
       if (q == null) {
@@ -79,7 +79,7 @@ class _EditorViaggioState extends State<_EditorViaggio> {
     int? budget;
     if (_budget.text.trim().isNotEmpty) {
       try {
-        budget = centesimiDaTesto(_budget.text).abs();
+        budget = centesimiDigitati(_budget.text).abs();
         if (budget == 0) budget = null;
       } on FormatException {
         return setState(() => _errore = 'Budget non valido');
@@ -131,6 +131,8 @@ class _EditorViaggioState extends State<_EditorViaggio> {
         width: 440,
         child: SingleChildScrollView(
           child: Column(
+            // spazio tra i campi: l'etichetta di un campo non copre la nota di quello sopra
+            spacing: 12,
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -161,7 +163,6 @@ class _EditorViaggioState extends State<_EditorViaggio> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Budget (€)', helperText: 'Facoltativo'),
               ),
-              const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _valuta,
                 isExpanded: true,
@@ -195,7 +196,7 @@ class _EditorViaggioState extends State<_EditorViaggio> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    onPressed: _cambioDallaBce,
+                    onPressed: () => _cambioDallaBce(forza: true),
                     icon: const Icon(Icons.currency_exchange, size: 18),
                     label: const Text('Usa il cambio BCE di oggi'),
                   ),
@@ -213,7 +214,6 @@ class _EditorViaggioState extends State<_EditorViaggio> {
                 controller: _note,
                 decoration: const InputDecoration(labelText: 'Note'),
               ),
-              const SizedBox(height: 12),
               Text(
                 'Le spese del viaggio sono i movimenti con l\'etichetta "${_nome.text.trim().isEmpty ? 'nome del viaggio' : _nome.text.trim()}".',
                 style: testo.bodySmall,
@@ -277,16 +277,20 @@ class _NuovaSpesaState extends State<_NuovaSpesa> {
     );
   }
 
+  bool _salvataggio = false;
+
   Future<void> _salva() async {
+    if (_salvataggio) return;
     final archivio = Servizi.of(context).archivio;
     final int cent;
     try {
-      cent = centesimiDaTesto(_importo.text).abs();
+      cent = centesimiDigitati(_importo.text).abs();
       if (cent == 0) throw const FormatException();
     } on FormatException {
       return setState(() => _errore = 'Importo non valido');
     }
     if (_conto == null) return setState(() => _errore = 'Scegli il conto');
+    _salvataggio = true;
     await archivio.viaggi.nuovaSpesa(
       widget.v,
       accountId: _conto!,
@@ -303,7 +307,7 @@ class _NuovaSpesaState extends State<_NuovaSpesa> {
     final v = widget.v;
     int? cent;
     try {
-      cent = _importo.text.trim().isEmpty ? null : centesimiDaTesto(_importo.text).abs();
+      cent = _importo.text.trim().isEmpty ? null : centesimiDigitati(_importo.text).abs();
     } on FormatException {
       cent = null;
     }
@@ -313,6 +317,8 @@ class _NuovaSpesaState extends State<_NuovaSpesa> {
         width: 420,
         child: SingleChildScrollView(
           child: Column(
+            // spazio tra i campi: l'etichetta di un campo non copre la nota di quello sopra
+            spacing: 12,
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -342,11 +348,13 @@ class _NuovaSpesaState extends State<_NuovaSpesa> {
                       : null,
                 ),
                 onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _salva(),
               ),
               TextField(
                 controller: _descrizione,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(labelText: 'Per cosa', hintText: 'Es. Cena, taxi, museo'),
+                onSubmitted: (_) => _salva(),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,

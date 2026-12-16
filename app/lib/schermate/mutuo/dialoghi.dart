@@ -72,7 +72,7 @@ class _DialogoPianoState extends State<_DialogoPiano> {
   int? _cent(TextEditingController c, {bool obbligatorio = false}) {
     if (c.text.trim().isEmpty) return obbligatorio ? null : 0;
     try {
-      return centesimiDaTesto(c.text).abs();
+      return centesimiDigitati(c.text).abs();
     } on FormatException {
       return null;
     }
@@ -348,9 +348,9 @@ class _DialogoSimulatoreState extends State<_DialogoSimulatore> {
 
   (int, double, int)? get _valori {
     try {
-      final importo = _importo.text.trim().isEmpty ? 0 : centesimiDaTesto(_importo.text).abs();
+      final importo = _importo.text.trim().isEmpty ? 0 : centesimiDigitati(_importo.text).abs();
       final tasso = double.tryParse(_tasso.text.trim().replaceAll(',', '.'));
-      final spese = _spese.text.trim().isEmpty ? 0 : centesimiDaTesto(_spese.text).abs();
+      final spese = _spese.text.trim().isEmpty ? 0 : centesimiDigitati(_spese.text).abs();
       if (importo <= 0 || tasso == null || tasso < 0 || tasso > 50) return null;
       return (importo, tasso, spese);
     } on FormatException {

@@ -222,7 +222,7 @@ class _EditorObiettivoState extends State<_EditorObiettivo> {
     final piani = Servizi.of(context).archivio.piani;
     final int cent;
     try {
-      cent = centesimiDaTesto(_importo.text).abs();
+      cent = centesimiDigitati(_importo.text).abs();
       if (cent == 0) throw const FormatException();
     } on FormatException {
       return setState(() => _errore = 'Importo non valido');

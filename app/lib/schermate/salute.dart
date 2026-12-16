@@ -276,7 +276,9 @@ class _Fondo extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             riga('Soldi sui conti', f.liquidiCent),
-            riga(f.soloEssenziali ? 'Spese essenziali al mese' : 'Spese al mese', f.speseMensiliCent),
+            // "essenziali" = casa, utenze, spesa, salute, trasporti; qui sotto "necessarie"
+            // conta anche le importanti: due cifre diverse, quindi due nomi diversi
+            riga(f.soloEssenziali ? 'Spese essenziali al mese (casa, utenze, spesa...)' : 'Spese al mese', f.speseMensiliCent),
             if (f.suMisura)
               riga('Obiettivo su misura: $obiettivo mesi', f.obiettivoCent)
             else ...[
@@ -385,7 +387,7 @@ class _Autonomia extends StatelessWidget {
                       Text('Con le spese di adesso: ${quando(a.finoAl, a.mesi)}'),
                       const SizedBox(height: 4),
                       Text(
-                        'Tagliando il superfluo (solo spese necessarie): '
+                        'Tagliando il superfluo (solo essenziali e importanti): '
                         '${quando(a.finoAlSoloNecessita, a.mesiSoloNecessita)}',
                       ),
                     ],
@@ -396,7 +398,7 @@ class _Autonomia extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               '${euro(a.liquidiCent)} sui conti e nei risparmi, contro ${euro(a.speseMensiliCent)} di spese '
-              'al mese (${euro(a.necessitaMensiliCent)} quelle necessarie), in media negli ultimi mesi.',
+              'al mese (${euro(a.necessitaMensiliCent)} tra essenziali e importanti), in media negli ultimi mesi.',
               style: testo.bodySmall,
             ),
           ],

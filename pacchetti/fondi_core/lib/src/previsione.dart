@@ -242,6 +242,15 @@ class Previsione {
     }
     return (giorno: DateTime(oggi.year, oggi.month, oggi.day + i), saldoCent: andamento[i]);
   }
+
+  /// Primo giorno in cui il saldo previsto va sotto zero (null se non ci va).
+  /// Puo' venire molto prima del [minimo]: e' il giorno da cui servono soldi.
+  DateTime? get primoSottoZero {
+    for (var k = 0; k < andamento.length; k++) {
+      if (andamento[k] < 0) return DateTime(oggi.year, oggi.month, oggi.day + k);
+    }
+    return null;
+  }
 }
 
 /// Spese variabili giorno per giorno da movimenti singoli (uscite negative,

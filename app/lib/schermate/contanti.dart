@@ -17,7 +17,7 @@ const _cifre = [FontFeature.tabularFigures()];
 
 int? _cent(String testo) {
   try {
-    final v = centesimiDaTesto(testo).abs();
+    final v = centesimiDigitati(testo).abs();
     return v == 0 ? null : v;
   } on FormatException {
     return null;
@@ -408,7 +408,7 @@ class _PaginaContantiState extends State<PaginaContanti> {
             FilledButton(
               onPressed: () {
                 try {
-                  centesimiDaTesto(valore.text);
+                  centesimiDigitati(valore.text);
                 } on FormatException {
                   aggiorna(() => errore = 'Importo non valido');
                   return;
@@ -422,7 +422,7 @@ class _PaginaContantiState extends State<PaginaContanti> {
       ),
     );
     if (ok != true) return;
-    final nuovo = centesimiDaTesto(valore.text);
+    final nuovo = centesimiDigitati(valore.text);
     final id = await archivio.contanti.conteggio(contoId: q.contoId, saldoCent: nuovo);
     messaggi.showSnackBar(
       SnackBar(
@@ -763,7 +763,8 @@ class _DialogoResoState extends State<_DialogoReso> {
               ),
               onSubmitted: (_) => _salva(),
             ),
-            const SizedBox(height: 8),
+            // la nota "Mancano ..." sta sotto il campo: piu' spazio, o l'etichetta sotto la copre
+            const SizedBox(height: 16),
             _CampoData(etichetta: 'Quando', valore: _data, onCambia: (d) => setState(() => _data = d)),
           ],
         ),

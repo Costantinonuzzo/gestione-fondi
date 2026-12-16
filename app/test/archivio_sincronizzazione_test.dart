@@ -95,10 +95,13 @@ void main() {
     expect(richieste, hasLength(3));
     expect((await cambi.tabella())!.giorni, 3);
     expect(richieste, hasLength(3));
+    // ma se l'utente preme "Usa il cambio BCE di oggi" si riprova subito
+    expect((await cambi.tabella(forza: true))!.giorni, 3);
+    expect(richieste, hasLength(4));
     adesso = DateTime(2026, 12, 12, 9, 11);
     risposta = 'non e\' xml';
     expect((await cambi.tabella())!.giorni, 3); // file rotto: si tengono i vecchi
-    expect(richieste, hasLength(4));
+    expect(richieste, hasLength(5));
     expect(descriviCambio(1.0812, DateTime(2026, 12, 10), 'USD'), '1 € = 1,0812 USD (BCE 10/12)');
     expect(testoCambio(168.45), '168,45');
   });

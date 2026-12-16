@@ -122,8 +122,8 @@ class _PaginaBenvenutoState extends State<PaginaBenvenuto> with Ascolti {
     final int saldo;
     final int saldoCointestato;
     try {
-      saldo = centesimiDaTesto(_saldo.text.trim().isEmpty ? '0' : _saldo.text);
-      saldoCointestato = centesimiDaTesto(
+      saldo = centesimiDigitati(_saldo.text.trim().isEmpty ? '0' : _saldo.text);
+      saldoCointestato = centesimiDigitati(
         _saldoCointestato.text.trim().isEmpty ? '0' : _saldoCointestato.text,
       );
     } on FormatException {

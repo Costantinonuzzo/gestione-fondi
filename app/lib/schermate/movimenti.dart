@@ -108,6 +108,9 @@ class _MovimentiState extends State<Movimenti> {
 
   void _avvisa(String testo) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testo)));
 
+  /// "1 movimento", "3 movimenti".
+  static String _nMovimenti(int n) => n == 1 ? '1 movimento' : '$n movimenti';
+
   Future<void> _categoriaATutti() async {
     final scelti = _selezionati;
     if (scelti.isEmpty) return;
@@ -124,8 +127,8 @@ class _MovimentiState extends State<Movimenti> {
     setState(_scelti.clear);
     final saltati = scelti.length - n;
     _avvisa(
-      'Categoria "${c.nome}" a $n movimenti'
-      '${saltati > 0 ? ' ($saltati saltati: trasferimenti, divisi o di altro tipo)' : ''}',
+      'Categoria "${c.nome}" a ${_nMovimenti(n)}'
+      '${saltati > 0 ? ' (${saltati == 1 ? '1 saltato' : '$saltati saltati'}: trasferimenti, divisi o di altro tipo)' : ''}',
     );
   }
 
@@ -148,7 +151,7 @@ class _MovimentiState extends State<Movimenti> {
     }
     if (!mounted) return;
     setState(_scelti.clear);
-    _avvisa('Etichetta #${perSpazio.values.first.nome} a ${scelti.length} movimenti');
+    _avvisa('Etichetta #${perSpazio.values.first.nome} a ${_nMovimenti(scelti.length)}');
   }
 
   Future<String?> _chiediNome() {
@@ -177,7 +180,7 @@ class _MovimentiState extends State<Movimenti> {
     final n = await Servizi.of(context).archivio.segnaTrasferimentoATutti(scelti, trasferimento: true);
     if (!mounted) return;
     setState(_scelti.clear);
-    _avvisa('$n movimenti segnati come trasferimento interno');
+    _avvisa(n == 1 ? '1 movimento segnato come trasferimento interno' : '$n movimenti segnati come trasferimento interno');
   }
 
   PreferredSizeWidget _barraSelezione() => AppBar(
@@ -426,17 +429,22 @@ class _MovimentiState extends State<Movimenti> {
           lista = ElencoAGiorni(
             sopra: sopra,
             voci: elenco,
-            riga: (m) => RigaVoce(
-              m,
-              albero: albero,
-              selezionato: _scelti.isEmpty ? null : _scelti.contains(m.id),
-              evidenziato: due && _scelti.isEmpty && m.id == _aperto,
-              onTap: () => _scelti.isEmpty
-                  ? due
-                        ? setState(() => _aperto = m.id)
-                        : apriMovimento(context, m, albero)
-                  : _scegli(m),
-              onLongPress: () => _scegli(m),
+            // sul PC il clic destro seleziona, come tenere premuto sul telefono
+            riga: (m) => GestureDetector(
+              excludeFromSemantics: true,
+              onSecondaryTap: () => _scegli(m),
+              child: RigaVoce(
+                m,
+                albero: albero,
+                selezionato: _scelti.isEmpty ? null : _scelti.contains(m.id),
+                evidenziato: due && _scelti.isEmpty && m.id == _aperto,
+                onTap: () => _scelti.isEmpty
+                    ? due
+                          ? setState(() => _aperto = m.id)
+                          : apriMovimento(context, m, albero)
+                    : _scegli(m),
+                onLongPress: () => _scegli(m),
+              ),
             ),
           );
         }

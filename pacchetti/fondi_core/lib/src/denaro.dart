@@ -46,6 +46,19 @@ int centesimiDaTesto(String testo) {
   return negativo ? -cent : cent;
 }
 
+/// Come [centesimiDaTesto], ma per un importo scritto a mano in italiano:
+/// la virgola e' sempre il separatore dei decimali. "12,345" non e' 12.345 €
+/// (come in un estratto conto inglese) ma un errore: troppi decimali.
+/// "1.234" resta 1.234 € e "1.234,56" resta 1.234,56 €.
+int centesimiDigitati(String testo) {
+  final s = testo.trim();
+  final virgola = s.lastIndexOf(',');
+  if (virgola >= 0 && RegExp(r'^\d{3,}$').hasMatch(s.substring(virgola + 1).replaceAll(RegExp(r'[\s €]'), ''))) {
+    throw FormatException('Importo con troppi decimali', testo);
+  }
+  return centesimiDaTesto(testo);
+}
+
 /// Formatta centesimi in stile italiano: `-1.234,56 €`.
 String formattaEuro(int centesimi, {String simbolo = '€'}) {
   final negativo = centesimi < 0;
