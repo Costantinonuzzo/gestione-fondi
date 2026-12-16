@@ -1,6 +1,6 @@
-﻿; Installer di Gestione Fondi per Windows (Inno Setup 6 o 7).
+﻿; Installer di Contadue per Windows (Inno Setup 6 o 7).
 ; Installa per l'utente corrente, senza permessi di amministratore, in
-; %LOCALAPPDATA%\Programs\Gestione Fondi. Aprire il setup di una versione
+; %LOCALAPPDATA%\Programs\Contadue. Aprire il setup di una versione
 ; nuova aggiorna quella installata: chiude l'app, sostituisce i file e la
 ; riapre. I dati non stanno qui ma nel profilo dell'utente: restano.
 ;
@@ -11,7 +11,7 @@
 #ifndef Versione
   #define Versione "0"
 #endif
-#define Nome "Gestione Fondi"
+#define Nome "Contadue"
 #define Eseguibile "gestione_fondi.exe"
 #define IdApp "0565E19C-D22B-4D8C-81BB-C90DB985C893"
 
@@ -47,6 +47,9 @@ Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 [InstallDelete]
 ; i file di Flutter della versione precedente
 Type: filesandordirs; Name: "{app}\data"
+; i collegamenti col vecchio nome dell'app (Gestione Fondi, prima del cambio di nome del 16/12/2026)
+Type: files; Name: "{autoprograms}\Gestione Fondi.lnk"
+Type: files; Name: "{autodesktop}\Gestione Fondi.lnk"
 
 [Files]
 Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

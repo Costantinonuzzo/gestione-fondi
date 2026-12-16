@@ -116,7 +116,7 @@ def json_ld(nome, titolo, descrizione, corpo):
     dati = []
     if nome in ('index.html', 'scarica.html'):
         dati.append({
-            '@context': 'https://schema.org', '@type': 'SoftwareApplication', 'name': 'Gestione Fondi',
+            '@context': 'https://schema.org', '@type': 'SoftwareApplication', 'name': 'Contadue',
             'operatingSystem': 'Android 7.0+, Windows 10/11', 'applicationCategory': 'FinanceApplication',
             'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'EUR'},
             'description': descrizione, 'url': SITO, 'inLanguage': 'it',
@@ -135,7 +135,7 @@ def pagina(nome, titolo, descrizione, corpo, largo=False):
     corpo = prepara(corpo)
     nav = ''.join(
         f'<a href="{h}"{" aria-current=\"page\"" if h == nome else ""}>{t}</a>' for h, t in NAV)
-    titolo_tab = 'Gestione Fondi' if nome == 'index.html' else f'{titolo} · Gestione Fondi'
+    titolo_tab = 'Contadue' if nome == 'index.html' else f'{titolo} · Contadue'
     largo = largo or nome in CON_INDICE
     classe = 'contenitore' if largo else 'contenitore stretto'
     url = SITO + ('' if nome == 'index.html' else nome)
@@ -169,7 +169,7 @@ def pagina(nome, titolo, descrizione, corpo, largo=False):
 <div class="progresso" aria-hidden="true"></div>
 <header class="sito">
   <div class="contenitore">
-    <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Gestione Fondi</a>
+    <a class="marchio" href="index.html"><img src="img/icona.png" alt="" width="34" height="34">Contadue</a>
     <nav class="principale" id="navigazione" aria-label="Pagine del sito">{nav}</nav>
     <div class="azioni">
       <button class="icona-b cerca-b" type="button" data-apri-ricerca aria-label="Cerca nel sito">{ICONE['cerca']}<span class="parola">Cerca</span><kbd>/</kbd></button>
@@ -190,7 +190,7 @@ def pagina(nome, titolo, descrizione, corpo, largo=False):
       <div><strong>Aiuto</strong><a href="assistenza.html#domande">Domande frequenti</a><a href="assistenza.html#segnala">Segnala un problema</a><a href="collegamento-banca.html">Collegare la banca</a><a href="https://github.com/Costantinonuzzo/gestione-fondi">Codice su GitHub</a></div>
       <div><strong>Note legali</strong><a href="privacy.html">Privacy</a><a href="termini.html">Termini di servizio</a><a href="cancellazione-account.html">Cancellazione dell'account</a></div>
     </nav>
-    <span class="riga">Gestione Fondi è un progetto personale e gratuito. Non è consulenza finanziaria.</span>
+    <span class="riga">Contadue è un progetto personale e gratuito. Non è consulenza finanziaria.</span>
   </div>
 </footer>
 <button class="sopra" type="button" aria-label="Torna in alto">{ICONE['su']}</button>
@@ -212,7 +212,7 @@ def rimando(nome, titolo, dove, ancora):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(titolo)} · Gestione Fondi</title>
+<title>{html.escape(titolo)} · Contadue</title>
 <meta name="robots" content="noindex">
 <link rel="canonical" href="{SITO}{dove}">
 <script>location.replace('{dove}' + (location.hash || '{ancora}'))</script>
@@ -242,7 +242,7 @@ if __name__ == '__main__':
         f.write('window.RICERCA=' + json.dumps(ricerca, ensure_ascii=False, separators=(',', ':')) + ';\n')
     with open(os.path.join(out, 'manifest.webmanifest'), 'w', encoding='utf-8') as f:
         json.dump({
-            'name': 'Gestione Fondi', 'short_name': 'Gestione Fondi', 'start_url': './', 'display': 'browser',
+            'name': 'Contadue', 'short_name': 'Contadue', 'start_url': './', 'display': 'browser',
             'background_color': '#ffffff', 'theme_color': '#3d63c9', 'lang': 'it',
             'description': PAGINE[0][2], 'icons': [{'src': 'img/icona.png', 'sizes': '192x192', 'type': 'image/png'}],
         }, f, ensure_ascii=False, indent=1)

@@ -270,7 +270,7 @@ class _Impaginatore {
       final pg = doc.pagine[i];
       final yy = PaginaPdf.altezza - 32;
       pg.linea(_margine, yy - 12, _margine + _larghezza, yy - 12, ColorePdf.grigioChiaro);
-      pg.testo(_margine, yy, 'Gestione Fondi · ${r.spazio}', corpo: 8, colore: ColorePdf.grigio);
+      pg.testo(_margine, yy, 'Contadue · ${r.spazio}', corpo: 8, colore: ColorePdf.grigio);
       pg.testo(_margine + _larghezza, yy, 'Pagina ${i + 1} di $n',
           corpo: 8, colore: ColorePdf.grigio, allinea: AllineamentoPdf.destra);
     }

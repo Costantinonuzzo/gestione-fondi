@@ -84,7 +84,7 @@ NOVITA = '''
 # La pagina Aiuto: segnalare un problema, domande frequenti, account e dati
 ASSISTENZA = '''
 <h1>Aiuto</h1>
-<p class="data">Le risposte alle domande più comuni e come chiedere aiuto. Gestione Fondi è un progetto personale: l'assistenza la fa chi sviluppa l'app, nel tempo che ha, e le segnalazioni vengono lette tutte.</p>
+<p class="data">Le risposte alle domande più comuni e come chiedere aiuto. Contadue è un progetto personale: l'assistenza la fa chi sviluppa l'app, nel tempo che ha, e le segnalazioni vengono lette tutte.</p>
 
 <h2 id="segnala">Segnala un problema</h2>
 <ol class="passi">
@@ -130,7 +130,7 @@ PRIVACY = '''
 <h1>Informativa sulla privacy</h1>
 <p class="data">Ultimo aggiornamento: 16 dicembre 2026</p>
 
-<p>Gestione Fondi è un'app per tenere in ordine le proprie finanze, da soli o in coppia. Questa pagina spiega quali dati tratta, perché, dove stanno e quali sono i tuoi diritti, come previsto dal Regolamento (UE) 2016/679 (GDPR).</p>
+<p>Contadue è un'app per tenere in ordine le proprie finanze, da soli o in coppia. Questa pagina spiega quali dati tratta, perché, dove stanno e quali sono i tuoi diritti, come previsto dal Regolamento (UE) 2016/679 (GDPR).</p>
 
 <h2>Titolare del trattamento</h2>
 <p>Il titolare è lo sviluppatore dell'app, indicato con nome e indirizzo email nella scheda dell'app sullo store. Per qualunque richiesta su questi dati puoi scrivere a quell'indirizzo.</p>
@@ -197,10 +197,10 @@ TERMINI = '''
 <h1>Termini di servizio</h1>
 <p class="data">Ultimo aggiornamento: 16 dicembre 2026</p>
 
-<p>Usando Gestione Fondi accetti queste condizioni. Sono scritte in modo semplice perché vogliamo che siano chiare, non perché siano meno vincolanti.</p>
+<p>Usando Contadue accetti queste condizioni. Sono scritte in modo semplice perché vogliamo che siano chiare, non perché siano meno vincolanti.</p>
 
 <h2>1. Cos'è l'app</h2>
-<p>Gestione Fondi è uno strumento per registrare e analizzare le proprie finanze personali e di coppia: conti, movimenti, scadenze, budget, risparmi, prestiti e investimenti. È gratuita e viene offerta così com'è. L'app per Android mostra annunci pubblicitari di Google AdMob, come descritto nell'<a href="privacy.html">informativa sulla privacy</a>.</p>
+<p>Contadue è uno strumento per registrare e analizzare le proprie finanze personali e di coppia: conti, movimenti, scadenze, budget, risparmi, prestiti e investimenti. È gratuita e viene offerta così com'è. L'app per Android mostra annunci pubblicitari di Google AdMob, come descritto nell'<a href="privacy.html">informativa sulla privacy</a>.</p>
 
 <h2>2. Nessuna consulenza finanziaria</h2>
 <p>Previsioni, consigli, punteggi, confronti fra piani bancari, calcoli su mutui, tasse e investimenti sono informazioni di carattere generale, calcolate dai dati che inserisci con regole pubbliche e semplificate. <strong>Non sono consulenza finanziaria, fiscale o legale</strong> e possono contenere errori o non tenere conto della tua situazione. Prima di decidere su soldi, tasse o investimenti verifica con la tua banca, un consulente o il tuo commercialista.</p>
@@ -229,7 +229,7 @@ TERMINI = '''
 
 CANCELLAZIONE = '''
 <h1>Come cancellare l'account</h1>
-<p>Puoi cancellare il tuo account di <strong>Gestione Fondi</strong> e tutti i dati collegati direttamente dall'app, in qualunque momento. La cancellazione è immediata e non si può annullare.</p>
+<p>Puoi cancellare il tuo account di <strong>Contadue</strong> e tutti i dati collegati direttamente dall'app, in qualunque momento. La cancellazione è immediata e non si può annullare.</p>
 
 <h2>Dall'app</h2>
 <ol class="passi">

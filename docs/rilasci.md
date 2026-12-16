@@ -5,7 +5,7 @@ GitHub > Releases con tre file:
 
 - `GestioneFondi-Setup.exe`: installer per Windows. Installa l'app per il tuo
   utente (senza permessi di amministratore) in
-  `%LOCALAPPDATA%\Programs\Gestione Fondi`, con l'icona nel menu Start e sul
+  `%LOCALAPPDATA%\Programs\Contadue`, con l'icona nel menu Start e sul
   desktop. Aprire l'installer di una versione nuova aggiorna quella installata:
   chiude l'app, sostituisce i file e la riapre. I dati restano, perché stanno nel
   profilo di Windows e sul server.

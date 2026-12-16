@@ -172,7 +172,7 @@ class GestioneFondiApp extends StatelessWidget {
 
   Widget _app(ThemeMode modo, ImpostazioniAccessibilita accessibilita) {
     return MaterialApp(
-      title: 'Gestione Fondi',
+      title: 'Contadue',
       debugShowCheckedModeBanner: false,
       locale: const Locale('it', 'IT'),
       supportedLocales: const [Locale('it', 'IT')],

@@ -72,10 +72,10 @@ class Backup {
     try {
       j = jsonDecode(utf8.decode(byte));
     } on FormatException {
-      throw const FormatException('Il file non è un backup di Gestione Fondi.');
+      throw const FormatException('Il file non è un backup di Contadue.');
     }
     if (j is! Map<String, Object?> || j['formato'] != formatoBackup || j['tabelle'] is! Map) {
-      throw const FormatException('Il file non è un backup di Gestione Fondi.');
+      throw const FormatException('Il file non è un backup di Contadue.');
     }
     final versione = j['versione'];
     if (versione is! int || versione > versioneBackup) {

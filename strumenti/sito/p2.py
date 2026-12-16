@@ -4,7 +4,7 @@ SITO = 'https://costantinonuzzo.github.io/gestione-fondi/'
 RITORNO = 'https://nvnaxqrtyxozflxwqddr.supabase.co/functions/v1/banca/ritorno'
 COME_INIZIARE = '''
 <h1>Guida all'app</h1>
-<p>Come si usa Gestione Fondi, area per area. In quattro righe: crea i conti, porta dentro i movimenti (estratto conto o a mano), lascia che l'app li metta in ordine e guarda il Cruscotto. Al primo avvio l'app ti accompagna con una guida in quattro passi; qui trovi la stessa guida per esteso. Cosa fa ogni area è in <a href="funzioni.html">Funzioni</a>.</p>
+<p>Come si usa Contadue, area per area. In quattro righe: crea i conti, porta dentro i movimenti (estratto conto o a mano), lascia che l'app li metta in ordine e guarda il Cruscotto. Al primo avvio l'app ti accompagna con una guida in quattro passi; qui trovi la stessa guida per esteso. Cosa fa ogni area è in <a href="funzioni.html">Funzioni</a>.</p>
 
 <div class="indice"><strong>In questa pagina</strong>
 <ol>

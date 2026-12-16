@@ -11,7 +11,12 @@ rispondono a:
 
 ## Nome e descrizioni
 
-**Nome dell'app** (max 30 caratteri): `Gestione Fondi`
+**Nome dell'app** (max 30 caratteri): `Contadue: spese e budget`
+
+Il marchio è **Contadue**; nel titolo dello store si aggiungono le parole che la gente
+cerca ("spese", "budget"), perché Play e Microsoft Store le usano nella ricerca. Sul
+telefono, sotto l'icona, resta solo "Contadue". Prima di pubblicare conviene una
+verifica del nome su https://www.tmdn.org/tmview/ (marchi UE e italiani, gratis).
 
 **Descrizione breve** (max 80 caratteri):
 `Conti, spese, scadenze e risparmi in ordine, da soli o in coppia.`
@@ -19,7 +24,7 @@ rispondono a:
 **Descrizione completa** (max 4000 caratteri):
 
 ```
-Gestione Fondi tiene in ordine i tuoi soldi, da solo o in coppia, su telefono e PC.
+Contadue tiene in ordine i tuoi soldi, da solo o in coppia, su telefono e PC.
 
 CONTI E MOVIMENTI
 • Tutti i conti in un posto: correnti, conti deposito, salvadanai, carte, contanti, investimenti e prestiti.

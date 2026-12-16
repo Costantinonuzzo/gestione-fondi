@@ -1,4 +1,4 @@
-/* Gestione Fondi: interazioni del sito. Niente librerie: tema, menu, ricerca,
+/* Contadue: interazioni del sito. Niente librerie: tema, menu, ricerca,
    galleria, indice che segue la lettura, filtri, release da GitHub, calcolatori.
    Senza script il sito resta leggibile e completo. */
 (() => {
