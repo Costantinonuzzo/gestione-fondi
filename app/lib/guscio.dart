@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:home_widget/home_widget.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'comune/pubblicita.dart';
+
 import 'dati/aggiornamenti.dart';
 import 'dati/backup.dart';
 import 'dati/backup_automatico.dart';
@@ -46,6 +48,10 @@ const _sezioni = <_Sezione>[
   _Sezione('Analisi', Icons.insights_outlined, Icons.insights, Analisi()),
   _Sezione('Profilo', Icons.account_circle_outlined, Icons.account_circle, Profilo()),
 ];
+
+/// Le aree con il banner pubblicitario in fondo (solo Android, vedi
+/// dati/pubblicita.dart): mai nei moduli di inserimento ne' nei dialoghi.
+const _conPubblicita = {0, 1};
 
 class _GuscioState extends State<Guscio> {
   int _indice = 0;
@@ -194,6 +200,7 @@ class _GuscioState extends State<Guscio> {
                 children: [
                   const StrisciaStato(),
                   Expanded(child: pagina),
+                  if (_conPubblicita.contains(_indice)) const BannerPubblicita(),
                 ],
               ),
             ),
@@ -207,6 +214,7 @@ class _GuscioState extends State<Guscio> {
           children: [
             Expanded(child: pagina),
             const StrisciaStato(),
+            if (_conPubblicita.contains(_indice)) const BannerPubblicita(),
           ],
         ),
       ),

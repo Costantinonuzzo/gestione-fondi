@@ -3,6 +3,11 @@ from p2 import DOMANDE_ELENCO
 # Le novita' versione per versione: sezione in fondo a Scarica (scarica.html#novita)
 NOVITA = '''
 
+<h3>16 dicembre 2026 <span class="etichetta">pubblicità su Android</span></h3>
+<ul>
+  <li><strong>Banner pubblicitario</strong> di Google in fondo al Cruscotto e ai Movimenti, solo sull'app Android. Al primo avvio compare il modulo di consenso di Google; le scelte si cambiano da Profilo › App › Scelte sulla pubblicità. I dati finanziari non vengono mai usati per gli annunci.</li>
+</ul>
+
 <h3>15 dicembre 2026 <span class="etichetta">interfaccia più pulita</span></h3>
 <ul>
   <li><strong>Cruscotto su misura</strong>: ⋮ › "Personalizza il cruscotto" per scegliere quali moduli vedere e in che ordine. Nuovi moduli Prossime scadenze, Budget del mese e Obiettivi di risparmio.</li>
@@ -123,7 +128,7 @@ ASSISTENZA = '''
 
 PRIVACY = '''
 <h1>Informativa sulla privacy</h1>
-<p class="data">Ultimo aggiornamento: 11 dicembre 2026</p>
+<p class="data">Ultimo aggiornamento: 16 dicembre 2026</p>
 
 <p>Gestione Fondi è un'app per tenere in ordine le proprie finanze, da soli o in coppia. Questa pagina spiega quali dati tratta, perché, dove stanno e quali sono i tuoi diritti, come previsto dal Regolamento (UE) 2016/679 (GDPR).</p>
 
@@ -140,7 +145,16 @@ PRIVACY = '''
   <tr><td>Indirizzo email di chi inviti nello spazio di coppia</td><td>Far arrivare l'invito alla persona giusta</td><td>Esecuzione del contratto</td></tr>
   <tr><td>Segnalazioni di problemi che scegli di inviare da "Segnala un problema": il testo, la versione dell'app, il sistema usato, l'email del tuo account e, solo se lo attivi, il registro degli errori (messaggi tecnici, senza i tuoi movimenti)</td><td>Capire e correggere il problema e risponderti</td><td>Consenso (art. 6.1.a): decidi tu se e cosa inviare</td></tr>
 </table>
-<p>L'app <strong>non</strong> raccoglie dati di navigazione, non contiene pubblicità, non usa strumenti di analisi o di tracciamento e non vende né cede i dati a nessuno.</p>
+<p>L'app <strong>non</strong> usa strumenti di analisi, non vende i tuoi dati e non li cede a nessuno. I tuoi dati finanziari (conti, movimenti, saldi, scontrini) non vengono mai usati per la pubblicità né passati agli inserzionisti.</p>
+
+<h2>Pubblicità (solo app Android)</h2>
+<p>L'app per Android mostra un banner pubblicitario in fondo al Cruscotto e ai Movimenti, fornito da <strong>Google AdMob</strong> (Google Ireland Limited). La versione per Windows non ha pubblicità.</p>
+<ul>
+  <li><strong>Cosa raccoglie Google</strong>: l'indirizzo IP (da cui può stimare la zona approssimativa), l'ID pubblicità del dispositivo e l'ID del set di app, le interazioni con gli annunci (visualizzazioni e tocchi) e dati tecnici sul funzionamento degli annunci. Servono a mostrare gli annunci, misurarli e prevenire le frodi.</li>
+  <li><strong>Il tuo consenso</strong>: al primo avvio, nello Spazio economico europeo, nel Regno Unito e in Svizzera, compare il modulo di consenso di Google, dove scegli se accettare cookie, identificatori e annunci personalizzati (base giuridica: consenso, art. 6.1.a). Se non acconsenti, Google può mostrare solo annunci limitati, senza usare l'ID pubblicità per profilarti.</li>
+  <li><strong>Cambiare idea</strong>: in qualunque momento da Profilo › App › Scelte sulla pubblicità. Puoi anche azzerare o eliminare l'ID pubblicità dalle impostazioni di Android (Google › Annunci).</li>
+  <li>Google tratta questi dati come titolare autonomo secondo la <a href="https://policies.google.com/privacy?hl=it">sua informativa</a>, che spiega anche <a href="https://policies.google.com/technologies/partner-sites?hl=it">come usa i dati delle app che usano i suoi servizi</a>.</li>
+</ul>
 
 <h2>Dove stanno i dati</h2>
 <ul>
@@ -181,12 +195,12 @@ PRIVACY = '''
 
 TERMINI = '''
 <h1>Termini di servizio</h1>
-<p class="data">Ultimo aggiornamento: 10 dicembre 2026</p>
+<p class="data">Ultimo aggiornamento: 16 dicembre 2026</p>
 
 <p>Usando Gestione Fondi accetti queste condizioni. Sono scritte in modo semplice perché vogliamo che siano chiare, non perché siano meno vincolanti.</p>
 
 <h2>1. Cos'è l'app</h2>
-<p>Gestione Fondi è uno strumento per registrare e analizzare le proprie finanze personali e di coppia: conti, movimenti, scadenze, budget, risparmi, prestiti e investimenti. È gratuita e viene offerta così com'è.</p>
+<p>Gestione Fondi è uno strumento per registrare e analizzare le proprie finanze personali e di coppia: conti, movimenti, scadenze, budget, risparmi, prestiti e investimenti. È gratuita e viene offerta così com'è. L'app per Android mostra annunci pubblicitari di Google AdMob, come descritto nell'<a href="privacy.html">informativa sulla privacy</a>.</p>
 
 <h2>2. Nessuna consulenza finanziaria</h2>
 <p>Previsioni, consigli, punteggi, confronti fra piani bancari, calcoli su mutui, tasse e investimenti sono informazioni di carattere generale, calcolate dai dati che inserisci con regole pubbliche e semplificate. <strong>Non sono consulenza finanziaria, fiscale o legale</strong> e possono contenere errori o non tenere conto della tua situazione. Prima di decidere su soldi, tasse o investimenti verifica con la tua banca, un consulente o il tuo commercialista.</p>

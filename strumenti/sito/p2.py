@@ -215,7 +215,7 @@ DOMANDE_ELENCO = '''
 
 <div id="elenco-domande">
 <h3>L'app</h3>
-<details><summary>Quanto costa?</summary><p>Niente. È un progetto personale, gratuito, senza pubblicità, senza abbonamenti e senza tracciamento.</p></details>
+<details><summary>Quanto costa?</summary><p>Niente. È un progetto personale e gratuito, senza abbonamenti. L'app per Android si mantiene con un piccolo banner pubblicitario di Google in fondo al Cruscotto e ai Movimenti; quella per Windows non ha pubblicità. Le scelte sugli annunci si cambiano da Profilo › App › Scelte sulla pubblicità.</p></details>
 <details><summary>Su quali dispositivi funziona?</summary><p>Android (7.0 o più recente) e Windows (10 o 11, 64 bit), con lo stesso account su tutti. iPhone e Mac non ancora. <a href="scarica.html">Scarica e installa</a>.</p></details>
 <details><summary>Funziona senza connessione?</summary><p>Sì. Tutto si salva prima sul dispositivo; appena c'è la rete si sincronizza con il server e con gli altri tuoi dispositivi. Servono la rete solo per registrarsi, collegare la banca, invitare qualcuno e cancellare l'account.</p></details>
 <details><summary>Non riesco a registrarmi: "le registrazioni sono chiuse".</summary><p>L'app è in fase di prova e le registrazioni vengono aperte a gruppi. Riprova più avanti, oppure chiedi un invito a chi ti ha parlato dell'app.</p></details>

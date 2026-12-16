@@ -11,6 +11,7 @@ import '../comune/formati.dart';
 import '../comune/moduli.dart';
 import '../comune/tema.dart';
 import '../configurazione.dart';
+import '../dati/pubblicita.dart';
 import '../dati/accessibilita.dart';
 import '../dati/archivio.dart';
 import '../dati/aspetto.dart';
@@ -262,6 +263,21 @@ class _ProfiloState extends State<Profilo> with Ascolti {
               ),
               RigaSegnalazione(
                 leading: IconaModulo(Icons.feedback_outlined),
+              ),
+              // in Europa Google chiede un modo per cambiare il consenso alla pubblicita'
+              ValueListenableBuilder<bool>(
+                valueListenable: Pubblicita.istanza.serveSceltaPrivacy,
+                builder: (context, serve, _) => !serve
+                    ? const SizedBox.shrink()
+                    : Card(
+                        child: ListTile(
+                          leading: IconaModulo(Icons.ads_click_outlined),
+                          title: const Text('Scelte sulla pubblicità'),
+                          subtitle: const Text('Consenso agli annunci personalizzati e ai cookie di Google'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: Pubblicita.istanza.cambiaScelte,
+                        ),
+                      ),
               ),
               Card(
                 child: ListTile(

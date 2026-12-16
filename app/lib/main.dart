@@ -24,6 +24,7 @@ import 'dati/coppia.dart';
 import 'dati/interessi_deposito.dart';
 import 'dati/lettura_scontrini.dart';
 import 'dati/notifiche.dart';
+import 'dati/pubblicita.dart';
 import 'dati/schema.dart';
 import 'dati/scontrini.dart';
 import 'dati/segnalazioni.dart';
@@ -112,6 +113,10 @@ Future<void> main() async {
   );
 
   avvisi?.avvia();
+  // pubblicita' (solo Android): consenso GDPR con il modulo di Google, poi i banner
+  if (Pubblicita.supportata) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(Pubblicita.istanza.avvia()));
+  }
   // spese personali che le regole della coppia segnano come spese di coppia
   DivisioneAutomatica(archivio).avvia();
   // interessi dei conti deposito, ogni giorno come la banca

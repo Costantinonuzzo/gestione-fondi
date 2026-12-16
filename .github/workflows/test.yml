@@ -169,10 +169,13 @@ jobs:
           mkdir -p ~/.gradle/init.d
           cp "$GITHUB_WORKSPACE/.github/gradle-init/specchio-maven-central.gradle" ~/.gradle/init.d/
       # Se qualcosa va storto nella rete si riprova comunque fino a tre volte
+      # Pubblicita' AdMob (vedi docs/rilasci.md): senza i secret restano gli ID di prova di Google
       - name: flutter build apk
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
         run: |
           for tentativo in 1 2 3; do
-            flutter build apk --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }} && exit 0
+            flutter build apk --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }} --dart-define=ADMOB_BANNER_ID=${{ secrets.ADMOB_BANNER_ID }} && exit 0
             echo "Build fallita (tentativo $tentativo di 3): riprovo tra 60 secondi"
             sleep 60
           done
@@ -184,7 +187,9 @@ jobs:
       # Il pacchetto per il Play Store (.aab), solo con la chiave di firma vera
       - name: flutter build appbundle
         if: steps.firma.outputs.firmato == 'true'
-        run: flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }}
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+        run: flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=VERSIONE_APP=${{ github.run_number }} --dart-define=ADMOB_BANNER_ID=${{ secrets.ADMOB_BANNER_ID }}
       - uses: actions/upload-artifact@v4
         if: steps.firma.outputs.firmato == 'true'
         with:

@@ -54,13 +54,13 @@ FUNZIONA OVUNQUE
 • Blocco con PIN o impronta, backup in un file, esportazione in CSV, Excel e PDF.
 • Testo grande e contrasto alto per chi ne ha bisogno.
 
-Niente pubblicità, niente tracciamento. I dati sono tuoi: li esporti e li cancelli quando vuoi.
+Gratuita, con un piccolo banner pubblicitario su Android. I tuoi dati finanziari non vengono mai usati per la pubblicità: sono tuoi, li esporti e li cancelli quando vuoi.
 Le informazioni e i consigli dell'app sono di carattere generale e non sono consulenza finanziaria.
 ```
 
 ## Google Play Console
 
-- **Categoria**: Finanza. **Tipo**: App. **Gratuita**, senza acquisti in-app, senza annunci.
+- **Categoria**: Finanza. **Tipo**: App. **Gratuita**, senza acquisti in-app. **Contiene annunci: sì** (banner Google AdMob in Cruscotto e Movimenti).
 - **Email di contatto** (pubblica): `[indirizzo di assistenza]`. **Sito web**: https://costantinonuzzo.github.io/gestione-fondi/
 - **Norme sulla privacy**: l'URL della pagina privacy qui sopra.
 - **Cancellazione account** (sezione "Eliminazione dei dati dell'app"): l'app offre la cancellazione dall'interno, URL della pagina di cancellazione qui sopra; vengono cancellati tutti i dati, nessuna conservazione oltre i 7 giorni delle copie di sicurezza.
@@ -73,9 +73,16 @@ Le informazioni e i consigli dell'app sono di carattere generale e non sono cons
   - *Informazioni finanziarie* > "Altre informazioni finanziarie" (saldi, movimenti, budget): raccolte, necessarie, per le funzionalità dell'app; non condivise. "Informazioni di pagamento dell'utente": no (nessun pagamento nell'app).
   - *Foto e video* > Foto: raccolte, facoltative, per le funzionalità dell'app (scontrini); non condivise.
   - *File e documenti*: facoltativi (estratti conto e PDF importati); non condivisi.
-  - *Attività nell'app*, *Posizione*, *Contatti*, *Identificatori del dispositivo*, *Dati diagnostici*: non raccolti.
-  - Nessuna condivisione con terze parti (Supabase, PowerSync ed Enable Banking agiscono per conto dell'app).
-- **Autorizzazioni dichiarate**: Internet, notifiche, avvio al riavvio (promemoria), biometria. Fotocamera e galleria passano dal selettore di sistema: nessuna autorizzazione dedicata.
+  - Dati raccolti e **condivisi** dall'SDK Google Mobile Ads (AdMob), secondo la [tabella di Google](https://developers.google.com/admob/android/privacy/play-data-disclosure), per *Pubblicità o marketing*, *Analisi* e *Prevenzione delle frodi, sicurezza e conformità*, raccolta automatica (non facoltativa per l'utente, ma con il consenso UMP):
+    - *Posizione* > Posizione approssimativa (dall'indirizzo IP).
+    - *Attività nell'app* > Interazioni con l'app (tocchi e visualizzazioni degli annunci).
+    - *Informazioni e prestazioni dell'app* > Log degli arresti anomali e Diagnostica.
+    - *Identificatori del dispositivo o di altro tipo* > ID pubblicità e ID set di app.
+  - *Contatti*: non raccolti.
+  - Supabase, PowerSync ed Enable Banking agiscono per conto dell'app (non è "condivisione"); Google AdMob invece sì.
+- **ID pubblicità** (Contenuti dell'app > ID pubblicità): "La tua app usa l'ID pubblicità?" sì, per *Pubblicità o marketing*. Il permesso `com.google.android.gms.permission.AD_ID` arriva dalla libreria di AdMob.
+- **Annunci** (Contenuti dell'app > Annunci): "La tua app contiene annunci?" sì.
+- **Autorizzazioni dichiarate**: Internet, notifiche, avvio al riavvio (promemoria), biometria, ID pubblicità (AdMob). Fotocamera e galleria passano dal selettore di sistema: nessuna autorizzazione dedicata.
 - **Test chiuso**: almeno 12 tester per 14 giorni prima di chiedere la produzione (account personali creati dopo il 13/11/2023).
 
 ## Microsoft Store (Partner Center)
