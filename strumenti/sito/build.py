@@ -190,7 +190,7 @@ def pagina(nome, titolo, descrizione, corpo, largo=False):
       <div><strong>Aiuto</strong><a href="assistenza.html#domande">Domande frequenti</a><a href="assistenza.html#segnala">Segnala un problema</a><a href="collegamento-banca.html">Collegare la banca</a><a href="https://github.com/Costantinonuzzo/gestione-fondi">Codice su GitHub</a></div>
       <div><strong>Note legali</strong><a href="privacy.html">Privacy</a><a href="termini.html">Termini di servizio</a><a href="cancellazione-account.html">Cancellazione dell'account</a></div>
     </nav>
-    <span class="riga">Gestione Fondi è un progetto personale, gratuito e senza pubblicità. Non è consulenza finanziaria.</span>
+    <span class="riga">Gestione Fondi è un progetto personale e gratuito. Non è consulenza finanziaria.</span>
   </div>
 </footer>
 <button class="sopra" type="button" aria-label="Torna in alto">{ICONE['su']}</button>

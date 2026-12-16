@@ -19,5 +19,21 @@ abstract final class Configurazione {
     defaultValue: 'https://6b174d74d1877570e4eb36d7.powersync.journeyapps.com',
   );
 
+  /// Unita' pubblicitaria AdMob del banner (solo Android). Di base quella di
+  /// prova di Google, che mostra annunci finti "Test Ad": si sostituisce con
+  /// il secret ADMOB_BANNER_ID del repo (vedi docs/rilasci.md, "Pubblicita'").
+  /// Un valore vuoto passato dalla CI vale come "non impostato"; "spenta"
+  /// toglie i banner.
+  static const _admobBanner = String.fromEnvironment('ADMOB_BANNER_ID');
+  static String get admobBanner => switch (_admobBanner) {
+    '' => admobBannerProva,
+    'spenta' => '',
+    final id => id,
+  };
+  static const admobBannerProva = 'ca-app-pub-3940256099942544/9214589741';
+
+  /// true finche' non c'e' un'unita' AdMob vera: banner "Test Ad" di Google.
+  static bool get annunciDiProva => admobBanner == admobBannerProva;
+
   static bool get sincronizzazioneConfigurata => powersyncUrl.isNotEmpty;
 }

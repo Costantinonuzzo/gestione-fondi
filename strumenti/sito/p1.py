@@ -15,7 +15,7 @@ INDEX = f'''
       <a class="bottone chiaro" href="{EXE}">Scarica per Windows</a>
       <a class="bottone contorno" style="color:#fff;border-color:#fff" href="come-iniziare.html">Guida</a>
     </div>
-    <p class="piccolo">Gratuita, senza pubblicità e senza tracciamento. È una versione di prova: le registrazioni possono essere momentaneamente chiuse. <a href="scarica.html" style="color:#fff">Istruzioni per installare</a>.</p>
+    <p class="piccolo">Gratuita, senza abbonamenti; su Android un piccolo banner pubblicitario. È una versione di prova: le registrazioni possono essere momentaneamente chiuse. <a href="scarica.html" style="color:#fff">Istruzioni per installare</a>.</p>
   </div>
   <div class="vetrina">
     <div class="telefono"><img id="eroe-img" src="img/schermate/cruscotto.png" alt="Il Cruscotto dell'app sul telefono: saldo disponibile, quanto posso spendere, scadenze in arrivo" width="360" height="780"></div>
@@ -33,7 +33,7 @@ INDEX = f'''
   <div class="numero"><b>250</b><span>sottocategorie assegnate da sole</span></div>
   <div class="numero"><b>25</b><span>settori di scadenze riconosciute, 128 voci</span></div>
   <div class="numero"><b>12</b><span>strumenti di calcolo finanziario</span></div>
-  <div class="numero"><b>0 €</b><span>gratuita, senza pubblicità né tracciamento</span></div>
+  <div class="numero"><b>0 €</b><span>gratuita, senza abbonamenti</span></div>
 </div>
 
 <h2 id="cosa-fa">Cosa fa</h2>
@@ -45,7 +45,7 @@ INDEX = f'''
   <div class="carta"><span class="icona">📈</span><h3>Analisi</h3><p>Il mese, l'anno, il confronto con l'anno scorso, com'è fatto il tuo anno (i mesi cari e quelli leggeri), il patrimonio netto nel tempo e il resoconto annuale.</p></div>
   <div class="carta"><span class="icona">💑</span><h3>In coppia</h3><p>Uno spazio in comune per il conto cointestato: ogni spesa dice chi ha pagato e a fine mese l'app calcola chi deve a chi, a metà o in proporzione al reddito. Più "Amici e rimborsi".</p></div>
   <div class="carta"><span class="icona">🏦</span><h3>Risparmi, investimenti, mutui</h3><p>Interessi del conto deposito calcolati come fa la banca, proiezioni a 1, 3, 5 e 10 anni al netto dell'inflazione, portafoglio titoli con imposte stimate, piano del mutuo e estinzione anticipata.</p></div>
-  <div class="carta"><span class="icona">🔒</span><h3>Sicurezza e controllo</h3><p>PIN o impronta, backup completo, dati su un server in Europa e sul tuo dispositivo, cancellazione dell'account in un tocco. Nessuna pubblicità, nessun tracciamento.</p></div>
+  <div class="carta"><span class="icona">🔒</span><h3>Sicurezza e controllo</h3><p>PIN o impronta, backup completo, dati su un server in Europa e sul tuo dispositivo, cancellazione dell'account in un tocco. I tuoi dati finanziari non vengono mai usati per la pubblicità.</p></div>
 </div>
 <p><a href="funzioni.html">Tutte le funzioni, area per area →</a></p>
 
@@ -201,7 +201,7 @@ FUNZIONI = '''
   <li><strong>Senza connessione</strong>: tutto funziona offline e si sincronizza dopo; una riga di stato dice se ci sono modifiche in attesa.</li>
   <li><strong>Cancellazione dell'account</strong> dall'app, immediata; lo spazio di coppia passa all'altra persona.</li>
   <li><strong>Segnala un problema</strong>: dal Profilo, con il registro degli errori se vuoi allegarlo; funziona anche offline.</li>
-  <li>Nessuna pubblicità, nessun tracciamento, codice pubblico.</li>
+  <li>Su Android un banner pubblicitario di Google, solo in Cruscotto e Movimenti e con il tuo consenso per quelli personalizzati; su Windows nessuna pubblicità. I dati finanziari non vengono mai usati per gli annunci. Codice pubblico.</li>
 </ul>
 
 <h2 id="ovunque">Telefono, PC e accessibilità</h2>

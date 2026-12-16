@@ -49,6 +49,10 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_saldo_info" />
         </receiver>
+        <!-- Pubblicita' AdMob: ID dell'app dal build.gradle.kts (secret ADMOB_APP_ID, di base quello di prova di Google) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

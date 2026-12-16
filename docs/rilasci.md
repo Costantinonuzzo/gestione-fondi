@@ -100,6 +100,28 @@ un APK firmato con la chiave nuova **non si installa sopra** quello firmato con 
 chiave di debug: sui telefoni che hanno già l'app va disinstallata e reinstallata
 una volta (i dati stanno sul server e tornano con la sincronizzazione).
 
+## Pubblicità (Google AdMob, solo Android)
+
+L'app Android mostra un banner in fondo al Cruscotto e ai Movimenti (`app/lib/guscio.dart`, `_conPubblicita`). Il codice sta in `app/lib/dati/pubblicita.dart` (consenso GDPR con il modulo di Google, UMP) e `app/lib/comune/pubblicita.dart` (il banner). Windows non ha pubblicità.
+
+Finché non ci sono i secret qui sotto, l'app usa gli **ID di prova di Google**: compaiono banner finti con la scritta "Test Ad", che non pagano nulla ma mostrano dove sta la pubblicità. Per passare agli annunci veri:
+
+1. Crea l'account su [admob.google.com](https://admob.google.com) (stesso account Google della Play Console) e compila i dati di pagamento.
+2. **App › Aggiungi app** › Android. Se l'app non è ancora sul Play Store scegli "No" alla domanda "È pubblicata?"; potrai collegarla dopo.
+3. Copia l'**ID app** (formato `ca-app-pub-1234567890123456~1234567890`).
+4. **Unità pubblicitarie › Aggiungi › Banner**, nome per esempio "Banner Cruscotto". Copia l'**ID unità** (formato `ca-app-pub-1234567890123456/1234567890`).
+5. **Privacy e messaggi › GDPR › Crea messaggio**: scegli l'app, lingua italiano (e inglese), l'URL della privacy `https://costantinonuzzo.github.io/gestione-fondi/privacy.html`, lascia "Gestisci opzioni" e "Rifiuta" attivi e **pubblica** il messaggio. Senza questo passo il modulo di consenso non compare e in Europa gli annunci veri non partono.
+6. Nel repo su GitHub: **Settings › Secrets and variables › Actions › New repository secret**:
+   - `ADMOB_APP_ID` = l'ID app del punto 3;
+   - `ADMOB_BANNER_ID` = l'ID unità del punto 4.
+7. Avvia una build nuova. Da quella build in poi gli annunci sono veri.
+
+Attenzione: **non toccare mai i tuoi banner veri** sul tuo telefono (né farli toccare da altri per aiutarti): AdMob lo considera traffico non valido e può sospendere l'account. Per provare tu, in AdMob vai in **Impostazioni › Dispositivi di test** e aggiungi il tuo telefono.
+
+Per togliere i banner senza cambiare il codice: secret `ADMOB_BANNER_ID` = `spenta`.
+
+Facoltativo, consigliato da AdMob: il file `app-ads.txt` va messo nella radice del dominio del "sito web dello sviluppatore" indicato nella Play Console. Con GitHub Pages servirebbe un repository `costantinonuzzo.github.io`; si può fare in seguito, gli annunci funzionano anche senza.
+
 ## Versioni bloccate
 
 Le build usano sempre la stessa versione di Flutter (`flutter-version` in

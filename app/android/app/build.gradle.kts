@@ -42,6 +42,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // ID dell'app AdMob: variabile d'ambiente ADMOB_APP_ID (la CI la prende dal
+        // secret del repo); se manca, l'ID di prova di Google (annunci "Test Ad").
+        manifestPlaceholders["admobAppId"] =
+            System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
+                ?: "ca-app-pub-3940256099942544~3347511713"
     }
 
     // Il controllo lint "vital" della release si blocca su image_picker_android
